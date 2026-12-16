@@ -1,0 +1,5 @@
+node_modules/
+coverage/
+.autobuild/
+.nightaudit/
+.env*

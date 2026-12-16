@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { COMMANDS, helpText, parseCli } from "../../src/cli/parser.ts";
+
+describe("parseCli", () => {
+  it.each(["init", "run", "status", "report", "replay", "drill"])("accepts the %s command", (name) => {
+    expect(parseCli([name])).toEqual({ kind: "command", name, options: {} });
+  });
+
+  it.each([[[]], [["--help"]], [["-h"]], [["run", "--help"]]])("shows help for %j", (argv) => {
+    expect(parseCli(argv)).toEqual({ kind: "help" });
+  });
+
+  it.each(["--version", "-v"])("recognises %s", (flag) => {
+    expect(parseCli([flag])).toEqual({ kind: "version" });
+  });
+
+  it("reads command options in both forms", () => {
+    expect(parseCli(["replay", "--count", "3", "--interval=20m"])).toEqual({
+      kind: "command",
+      name: "replay",
+      options: { count: "3", interval: "20m" },
+    });
+  });
+
+  it.each([
+    ["an unknown command", ["deploy"], "Unknown command: deploy"],
+    ["an inherited object key", ["toString"], "Unknown command: toString"],
+    ["an unknown global option", ["--nope"], "Unknown option: --nope"],
+    ["another command's option", ["status", "--hours", "2"], "--hours"],
+    ["a missing option value", ["run", "--hours"], "--hours"],
+    ["an extra positional", ["run", "extra"], "extra"],
+  ])("rejects %s", (_label, argv, message) => {
+    expect(parseCli(argv)).toEqual({
+      kind: "error",
+      message: expect.stringContaining(message) as string,
+    });
+  });
+});
+
+describe("helpText", () => {
+  it("lists every command", () => {
+    for (const name of Object.keys(COMMANDS)) expect(helpText()).toContain(`  ${name}`);
+  });
+});

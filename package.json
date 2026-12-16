@@ -1,0 +1,30 @@
+{
+  "name": "night-audit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Your agents ship all day. This checks their work all night.",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "nightaudit": "src/cli/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "pnpm lint && pnpm typecheck && vitest run --coverage"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.17.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  }
+}

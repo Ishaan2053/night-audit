@@ -44,6 +44,10 @@ of truth for scope, architecture and guardrails.
 8. **Paths**: everything works on Linux and macOS. No Windows-only code.
 9. Keep `README.md` section "AI tools used" accurate: Tirion is the build tool;
    list anything else.
+10. **Name the registry in install commands.** Tirion's network approval matches
+    hosts that appear in the command text, so a plain `pnpm add` can be blocked in
+    unattended runs. Pass `--registry=https://registry.npmjs.org/` to every npm or
+    pnpm command that uses the network (`pnpm add`, `pnpm install`, `npm view`).
 
 ## Layout
 

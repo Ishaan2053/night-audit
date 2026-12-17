@@ -5,7 +5,9 @@ of truth for scope, architecture and guardrails.
 
 ## How work arrives
 
-`autobuild.sh` hands you one ticket from `TICKETS.md` at a time.
+`autobuild.sh` hands you one ticket from `TICKETS.md` at a time. The ticket rules in this section,
+including `docs/BLOCKERS.md`, apply only to work started by `autobuild.sh`; any other job, such as a
+nightly Night Audit fix, follows its own prompt and changes only the files named there.
 
 - Implement exactly that ticket. Do not start later tickets.
 - Do not commit, push, create branches or open pull requests. The script does that.

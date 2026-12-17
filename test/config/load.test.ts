@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadConfig } from "../../src/config/load.ts";
 import { ConfigError } from "../../src/config/schema.ts";
@@ -31,6 +32,12 @@ describe("loadConfig", () => {
       futureAgiSecret: "fs",
     });
     expect(JSON.stringify(config)).not.toContain('"hook"');
+  });
+
+  it("accepts the configuration of this repository", () => {
+    const { config } = loadConfig(fileURLToPath(new URL("../../nightaudit.yml", import.meta.url)), {});
+    expect(config.repo).toBe("Ishaan2053/night-audit");
+    expect(config.budgets).toMatchObject({ minutesPerCommit: 60, mutantsPerCommit: 30 });
   });
 
   it("leaves unset and blank secrets undefined", () => {

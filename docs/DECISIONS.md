@@ -1,5 +1,14 @@
 # Decisions
 
+## T18: Forks and their SonarQube projects
+
+- The project key is `<organization>_<repo>` as the ticket says. `init` derives it from the GitHub owner,
+  whose case differs here, so the script corrects the key in the two generated files.
+- The ufo fork is reset only while its `main` has nothing but upstream commits. A second run therefore
+  never removes replayed commits or merged fixes.
+- SonarQube has no gate status after the first analysis, so the script runs CI a second time.
+- Upstream workflows on the forks stay on. Those that block merges on humanize are in `docs/FORKS.md`.
+
 ## T16: Run loop, heartbeat and the drill
 
 - `run --hours` polls every five minutes. When the time is up, a commit that was begun is finished and

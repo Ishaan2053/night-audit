@@ -43,3 +43,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T39 | SonarQube MCP client and spike script | 2026-12-17 22:14:48 | sess_b1b3110f781545bd | 1 |
 | T40 | Analyst brief module | 2026-12-17 22:30:33 | sess_4c5201c90cd3c7f7 | 1 |
 | T41 | Analyst brief in the pipeline | 2026-12-17 22:51:29 | sess_fa87b45006404435 | 1 |
+| T42 | Mutant triage agent | 2026-12-17 23:08:23 | sess_daa16a9ebf0fdb76 | 1 |

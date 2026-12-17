@@ -21,8 +21,11 @@ issues. Nothing merges unless CI and the SonarQube quality gate pass. In the mor
 ## The six agents
 
 The pipeline is a checkpointed Omega workflow with one step per commit and stage. The Fixer asks a
-model; with `agents.model: claude-plan` the Analyst can ask one too, but only for advice that Tirion
-reads. The issues and the lines that may change always come from fixed code, as do the decisions of
+model; with `agents.model: claude-plan` the Analyst and the Fixer can ask one too, but only for advice that
+Tirion reads: the Analyst writes a brief, and the Fixer has a triage agent rank the surviving mutants, name
+what of `scope.mustNeverBreak` each may break and say which are likely equivalent. The triage changes
+only the order and text of Tirion's prompt and the attempts of a likely equivalent mutant; it never
+hides a survivor. The issues and the lines that may change always come from fixed code, as do the decisions of
 the other agents, so they do not depend on a prompt.
 
 | Agent | Job | Works with |
@@ -180,7 +183,7 @@ On WSL2 the cron service must be running, [see below](#windows-wsl2).
 | `sonar.projectKey` | required | SonarQube Cloud project key |
 | `budgets.minutesPerCommit` | `25` | working time per commit; waiting for CI or for a plan limit does not count |
 | `budgets.mutantsPerCommit` | `80` | mutants per commit; what is cut off is recorded |
-| `budgets.maxAttemptsPerMutant` | `2` | Tirion attempts before a mutant is reported as not killed |
+| `budgets.maxAttemptsPerMutant` | `2` | Tirion attempts before a mutant is reported as not killed; at most 1 for a mutant that the triage agent finds likely equivalent |
 | `budgets.mutationWorkers` | `2` | parallel mutation workers |
 | `budgets.planWaitHours` | `6` | hours to wait for a model provider that refuses, such as at a plan limit; `0` means three short waits, 21 minutes in all |
 | `report.markdownDir` | `reports` | where reports go |

@@ -1,4 +1,5 @@
-import type { RepoAdapter } from "../adapters/types.ts";
+import type { Mutant, RepoAdapter } from "../adapters/types.ts";
+import { triageMutants, type Triage } from "../agents/triage.ts";
 import type { Git } from "../git/command.ts";
 import { branchFor, inCheckout } from "./checkout.ts";
 import { FixCheckout } from "./fix-checkout.ts";
@@ -26,6 +27,37 @@ export interface FixJob {
   meter: Meter;
   /** The Tirion sessions of this fix only. */
   sessions: string[];
+  /** Advice on the surviving mutants. Only an answer of a model changes the work. */
+  triage?: Triage | undefined;
+}
+
+const TRIAGE_MAX_MS = 5 * 60_000;
+
+/**
+ * Asks the triage agent about the survivors. Undefined when there are no agents, too little time is
+ * left, or one survivor and nothing that must never break leave nothing to rank.
+ */
+async function askForTriage(context: StageContext, meter: Meter, survivors: readonly Mutant[]): Promise<Triage | undefined> {
+  const { agents, config, git, log } = context.deps;
+  const { mustNeverBreak } = config.scope;
+  if (agents === undefined || survivors.length === 0) return undefined;
+  if (meter.remainingMs < TRIAGE_MAX_MS) return undefined;
+  if (survivors.length === 1 && mustNeverBreak.length === 0) return undefined;
+  const { base } = resultOf(context, "intake");
+  const timeoutMs = Math.min(TRIAGE_MAX_MS, meter.remainingMs);
+  const triage = await meter.time(() =>
+    triageMutants({
+      agents,
+      commit: context.sha,
+      mutants: survivors,
+      mustNeverBreak,
+      readSource: (file) => git.run(["show", `${base}:${file}`]),
+      timeoutMs,
+    }),
+  );
+  // Advice only: without it, the fixed rules decide.
+  if (triage.use.source === "rules") log(`fixer: no triage from the model, the fixed rules decide: ${triage.use.reason ?? "no reason given"}`);
+  return triage;
 }
 
 /** A fix that is finished is worth recording, also when the other one fails. That one is not tried again. */
@@ -75,8 +107,12 @@ export async function fixerStage(context: StageContext): Promise<FixerResult> {
   const earlierIssues = reusable("analyst");
 
   // The tests come first: they are what can be merged without a person.
-  const tests = reusable("mutator") ?? (await fix("mutator", survivors.length, earlierIssues, killMutants));
+  const earlierTests = reusable("mutator");
+  const triage = earlierTests === undefined ? await askForTriage(context, meter, survivors) : undefined;
+  const kill: Work = (job) => killMutants({ ...job, triage });
+  const tests = earlierTests ?? (await fix("mutator", survivors.length, earlierIssues, kill));
   const found = resultOf(context, "analyst").issues.length;
   const issues = earlierIssues ?? (await fix("analyst", found, tests, fixIssues));
-  return { fixes: [tests, issues], used: meter.used };
+  const result: FixerResult = { fixes: [tests, issues], used: meter.used };
+  return triage === undefined ? result : { ...result, triage, agents: [triage.use] };
 }

@@ -1,5 +1,15 @@
 # Decisions
 
+## T42: Mutant triage agent
+
+- The triage is asked in the Fixer, not in the Mutator, so the steps of the workflow stay the same. It is skipped
+  when the mutation fix is reused after a retry: nothing would read it.
+- Mutants with the same `mutantKey` go to the model once. Mutants after the first 40 keep the defaults
+  (importance 2, `no`), and so does each one the model leaves out; `Triage.mutants` has every survivor once.
+- The source context is numbered `<line>: <text>` and read from `base`. A file that cannot be read is sent without it.
+- Only a triage from a model changes anything. One from the rules is still stored, with its reason, in
+  `FixerResult.triage` and `agents`.
+
 ## T41: Analyst brief in the pipeline
 
 - **The brief is advice.** Tirion reads it in a section "Analyst notes (advice, not rules)" before the rules. The

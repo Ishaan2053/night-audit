@@ -1,5 +1,6 @@
 import type { Mutant, RepoAdapter } from "../adapters/types.ts";
 import type { AnalystBrief } from "../agents/analyst-brief.ts";
+import { modelTriage, triageOf, type Triage } from "../agents/triage.ts";
 import type { LineRange } from "../git/diff.ts";
 import type { IssueLocation, SonarIssue, TouchedFile } from "../sonar/issues.ts";
 
@@ -20,6 +21,8 @@ export interface KillMutantsJob {
   mustNeverBreak?: readonly string[];
   /** Advice of the Analyst's agent. Only an answer of a model changes the prompt. */
   brief?: AnalystBrief | undefined;
+  /** Advice of the triage agent. Only an answer of a model changes the prompt; the order is the caller's. */
+  triage?: Triage | undefined;
 }
 
 export interface FixIssuesJob {
@@ -103,11 +106,17 @@ export function killMutantsPrompt(job: KillMutantsJob): string {
   const { mutants, adapter, mustNeverBreak = [] } = job;
   if (mutants.length === 0) throw new RangeError("There are no mutants to kill");
   const testFiles = new Set(mutants.map(({ file }) => adapter.testFileFor(file)));
+  const triage = modelTriage(job.triage);
+  const title = triage === undefined ? "Surviving mutants" : "Surviving mutants, most important first";
+  const describeTriaged = (mutant: Mutant): string => {
+    const breaks = triageOf(triage, mutant)?.breaks ?? null;
+    return breaks === null ? describeMutant(mutant) : `${describeMutant(mutant)}; may break: ${JSON.stringify(breaks)}`;
+  };
   return buildPrompt(
     "Write tests that kill the surviving mutants below. A mutant is a small change to the source that no test " +
       "noticed. A test kills it when it passes on the current code and would fail with the change.",
     [
-      ["Surviving mutants", mutants.map(describeMutant)],
+      [title, mutants.map(describeTriaged)],
       ["Where the tests belong", [...testFiles].map((file) => JSON.stringify(file))],
       ["Parts that must never break", mustNeverBreak],
       mutantNotes(job),

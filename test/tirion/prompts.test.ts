@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Mutant } from "../../src/adapters/types.ts";
 import type { AnalystBrief } from "../../src/agents/analyst-brief.ts";
+import { mutantKey } from "../../src/pipeline/guardrails.ts";
 import type { SonarIssue } from "../../src/sonar/issues.ts";
 import { fixIssuesPrompt, killMutantsPrompt } from "../../src/tirion/prompts.ts";
 
@@ -48,6 +49,18 @@ describe("killMutantsPrompt", () => {
 
   it("refuses an empty list", () => {
     expect(() => killMutantsPrompt({ mutants: [], adapter })).toThrow("no mutants");
+  });
+
+  it("says what may break only with a triage of a model, and keeps the order it is given", () => {
+    const mutants = [mutant({ line: 340 }), mutant()];
+    const entry = { key: mutantKey(mutant({ line: 340 })), importance: 1, breaks: "auth", equivalent: "no", reason: "" } as const;
+    const use = { name: "triage", source: "model", calls: 1, tokens: 1 } as const;
+    const plain = killMutantsPrompt({ mutants, adapter });
+    expect(killMutantsPrompt({ mutants, adapter, triage: { use: { ...use, source: "rules" }, mutants: [] } })).toBe(plain);
+    const prompt = killMutantsPrompt({ mutants, adapter, triage: { use, mutants: [entry] } });
+    expect(prompt).toContain(
+      '## Surviving mutants, most important first\n\n- "src/utils.ts" line 340 (Regex): replaced with "/a/"; may break: "auth"\n- "src/utils.ts" line 333 (Regex): replaced with "/a/"\n',
+    );
   });
 });
 

@@ -52,18 +52,22 @@ function networkReason(error: unknown): string {
   return code === "" ? error.message : code;
 }
 
+/** Returns the token when it can be sent as a header. `Headers` would repeat an invalid one in its error. */
+export function usableToken(token: string | undefined): string {
+  if (token === undefined) throw new SonarError("unauthorized", "SONAR_TOKEN is not set");
+  if (!/^[\w.~+/=-]+$/.test(token)) {
+    throw new SonarError("unauthorized", "SONAR_TOKEN contains characters that no token has");
+  }
+  return token;
+}
+
 /** Read-only access to the SonarQube Web API. Errors never contain the token. */
 export class SonarApi {
   readonly #options: SonarApiOptions;
   readonly #headers: Readonly<Record<string, string>>;
 
   constructor(options: SonarApiOptions) {
-    const { token } = options;
-    if (token === undefined) throw new SonarError("unauthorized", "SONAR_TOKEN is not set");
-    // `fetch` would repeat an invalid header, and so the token, in its error.
-    if (!/^[\w.~+/=-]+$/.test(token)) {
-      throw new SonarError("unauthorized", "SONAR_TOKEN contains characters that no token has");
-    }
+    const token = usableToken(options.token);
     this.#options = options;
     this.#headers = { Authorization: `Bearer ${token}`, Accept: "application/json" };
   }

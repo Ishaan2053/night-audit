@@ -1,5 +1,14 @@
 # Decisions
 
+## T39: SonarQube MCP client
+
+- **Omega's `importMcpTools` is not used.** By default it makes every tool of this server need an approval,
+  which nobody gives at night. Its `trustedServer` option would believe the server's own hints instead. We call
+  the client directly and choose the tools in code.
+- The client checks the token's characters first, like the Web API client: `Headers` repeats an invalid value in its error.
+- The spike fails when the issue search is missing or any call fails. Other missing tools are only printed.
+- **The spike was not run**, only tested with a fake `fetch`. Tool names and reply shapes are unconfirmed.
+
 ## T38: Reset script for the demo forks
 
 - **The script was not run on the real forks**, only against fakes of `gh` and SonarQube with real git. `init` was

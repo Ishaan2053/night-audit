@@ -10,8 +10,9 @@ sonar:
   organization: ishaan2053
   projectKey: Ishaan2053_night-audit
 budgets:
-  minutesPerCommit: 25
-  mutantsPerCommit: 80
+  # One mutation run of a central file takes about 6 minutes here, and the Fixer repeats it after each attempt.
+  minutesPerCommit: 60
+  mutantsPerCommit: 30
   maxAttemptsPerMutant: 2
   mutationWorkers: 2
 report:

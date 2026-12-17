@@ -1,5 +1,17 @@
 # Decisions
 
+## T35: Tirion-built commits
+
+- **The line of `autobuild.sh` counts as a co-author**, `Tirion` without an address. The commits that are
+  already on `main` have no trailer, and their history is not rewritten.
+- Only the start of a line in the body counts, so a commit that quotes the phrase within a sentence stays a
+  person's. The subject does not count. Anyone can write the line: like a trailer, it is a trace, not a proof.
+- GitHub's squash merges keep the line at the start of a line, also when the pull request had several commits.
+- A trailer that names Tirion, in any case and with any address, is kept and no second entry is added.
+- This repository gets 60 minutes and 30 mutants per commit. One mutation run of a central file takes about 6
+  minutes, and the Fixer repeats it after each attempt. The defaults for other repositories stay.
+- It is audited from a second clone, because a run writes reports into its checkout.
+
 ## T34: StrykerJS on slow suites
 
 - **Only tests that import a mutated file run**, directly or through other files. Stryker runs its tests once

@@ -347,14 +347,36 @@ nightaudit replay --once                    # one more commit, then stop
   it runs all of them. Tests that reach the code only through a child process or a lazy import can be missed,
   so a mutant that they would kill can be reported as not killed.
 - mutmut skips module-level code, nested classes and most decorated functions.
-- "Agent-written" in the report comes from the commit's author and co-author lines. An agent that leaves
-  no trace there counts as a person.
+- "Agent-written" in the report comes from the commit's author and co-author lines, and from the line
+  `Implemented by Tirion (headless)` that `autobuild.sh` writes into its commits. An agent that leaves none
+  of these traces counts as a person.
 - A parked commit is not audited again by itself. `nightaudit retry` puts it back in the queue, but not while
   a run is alive, and not when it has a suspected bug: a person must judge that. It starts at the stage that
   was parked; finished stages and fixes are kept, and no pull request is opened or merged twice. If nothing
   has changed, it is parked again.
 - Commits that were parked by a version without causes are not found by `--machine`; give their SHA.
 - On a protected `main` the report cannot be committed; Slack and the exit code then say so.
+
+## Auditing this repository
+
+Night Audit can audit its own code. Use a second clone, with its own `.nightaudit/`, and start the CLI from
+that clone:
+
+```sh
+git clone https://github.com/Ishaan2053/night-audit.git night-audit-self
+cd night-audit-self
+pnpm install --frozen-lockfile --registry=https://registry.npmjs.org/
+node src/cli/index.ts run --hours 7                  # starts with the newest commit of main
+node src/cli/index.ts run --hours 7 --since <sha>    # or: every commit after this one
+```
+
+- `<sha>` is the last commit **before** the work to audit.
+- **Not in the clone where `autobuild.sh` works:** a run writes reports into its checkout. They would block
+  `autobuild.sh` or end up in the pull request of a ticket.
+- **Never while `autobuild.sh` works**, not even in the second clone: both load the machine, and tests then
+  run into their timeouts.
+- The secrets are the same as in the [Quick start](#quick-start). The budgets in `nightaudit.yml` are set for
+  this repository: more minutes and fewer mutants per commit, because its tests are slow.
 
 ## Development
 

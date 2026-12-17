@@ -28,16 +28,25 @@ export async function changedFiles(git: Git, sha: string): Promise<ChangedFile[]
   return diffFiles(git, base, sha);
 }
 
-const LOG_FORMAT = "%H%x00%an%x00%ae%x00%s%x00%(trailers:key=Co-authored-by,valueonly,unfold)%x00";
-const LOG_FIELDS = 5;
+const LOG_FORMAT = "%H%x00%an%x00%ae%x00%s%x00%(trailers:key=Co-authored-by,valueonly,unfold)%x00%b%x00";
+const LOG_FIELDS = 6;
+
+/** `autobuild.sh` writes this line into its commits instead of a co-author trailer. */
+const BUILT_BY_TIRION = /^Implemented by Tirion \(headless\)/m;
+const TIRION: Person = { name: "Tirion", email: "" };
+
+function readCoAuthors(trailers: string, body: string): Person[] {
+  const coAuthors = trailers.split("\n").filter((line) => line.trim() !== "").map(parsePerson);
+  const isNamed = coAuthors.some(({ name }) => name.toLowerCase() === TIRION.name.toLowerCase());
+  return BUILT_BY_TIRION.test(body) && !isNamed ? [...coAuthors, TIRION] : coAuthors;
+}
 
 function parseLog(stdout: string): CommitInfo[] {
   const fields = stdout.split("\0");
   const commits: CommitInfo[] = [];
   for (let i = 0; i + LOG_FIELDS <= fields.length; i += LOG_FIELDS) {
-    const [sha = "", name = "", email = "", subject = "", trailers = ""] = fields.slice(i, i + LOG_FIELDS);
-    const coAuthors = trailers.split("\n").filter((line) => line.trim() !== "").map(parsePerson);
-    commits.push({ sha: sha.trim(), subject, author: { name, email }, coAuthors });
+    const [sha = "", name = "", email = "", subject = "", trailers = "", body = ""] = fields.slice(i, i + LOG_FIELDS);
+    commits.push({ sha: sha.trim(), subject, author: { name, email }, coAuthors: readCoAuthors(trailers, body) });
   }
   return commits;
 }

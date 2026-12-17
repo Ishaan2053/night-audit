@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { isAgentAuthored } from "../../src/git/authorship.ts";
 import { changedFiles, commitsAfter, readCommit } from "../../src/git/history.ts";
 import { touchedPaths } from "../../src/git/diff.ts";
 import { TempRepo } from "./temp-repo.ts";
@@ -61,6 +62,48 @@ describe("readCommit", () => {
     const commit = await readCommit(repo.git, mergeFeature());
     expect(commit).toMatchObject({ subject: "Merge feature", author: { name: "Jane" } });
     expect(commit.coAuthors.map(({ name }) => name).sort()).toEqual(["Bob", "Claude"]);
+  });
+
+  describe("with the line of autobuild.sh", () => {
+    const BUILT = "Implemented by Tirion (headless) via autobuild.sh. Session: sess_1";
+
+    it.each([
+      ["as the whole body", `T1: Scaffold\n\n${BUILT}`],
+      ["after other lines", `T1: Scaffold (#1)\n\n* T1: Scaffold\n\n${BUILT}\n\n* more`],
+    ])("names Tirion as co-author: %s", async (_label, message) => {
+      const commit = await readCommit(repo.git, repo.commit(message));
+      expect(commit.coAuthors).toEqual([{ name: "Tirion", email: "" }]);
+      expect(isAgentAuthored(commit)).toBe(true);
+    });
+
+    it("does not add Tirion to a trailer that names it", async () => {
+      const sha = repo.commit(`T1: Scaffold\n\n${BUILT}\n\nCo-authored-by: tirion <tirion@example.com>`);
+      expect((await readCommit(repo.git, sha)).coAuthors).toEqual([{ name: "tirion", email: "tirion@example.com" }]);
+    });
+
+    it.each([
+      ["in the middle of a line", `Explain the log\n\nCommits say: ${BUILT}`],
+      ["in the subject", BUILT],
+    ])("takes the commit for a person's when the phrase is %s", async (_label, message) => {
+      const commit = await readCommit(repo.git, repo.commit(message));
+      expect(commit.coAuthors).toEqual([]);
+      expect(isAgentAuthored(commit)).toBe(false);
+    });
+
+    it("credits Tirion once for a merge of several such commits", async () => {
+      repo.commit("first");
+      repo.run("switch", "--quiet", "--create", "ticket");
+      repo.commit(`T1: Scaffold\n\n${BUILT}`);
+      repo.commit("By hand\n\nTwo lines\nof text.", "--author=Bob <bob@example.com>");
+      repo.commit(`T1: Scaffold again\n\n${BUILT}`);
+      repo.run("switch", "--quiet", "main");
+      repo.run("merge", "--quiet", "--no-ff", "-m", "Merge ticket", "-m", "Some\nbody.", "ticket");
+
+      const commit = await readCommit(repo.git, repo.run("rev-parse", "HEAD"));
+      expect(commit).toMatchObject({ subject: "Merge ticket", author: { name: "Jane" } });
+      expect(commit.coAuthors.map(({ name }) => name).sort()).toEqual(["Bob", "Tirion"]);
+      expect(isAgentAuthored(commit)).toBe(true);
+    });
   });
 });
 

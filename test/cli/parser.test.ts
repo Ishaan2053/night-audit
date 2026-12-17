@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { COMMANDS, helpText, parseCli } from "../../src/cli/parser.ts";
 
 describe("parseCli", () => {
-  it.each(["init", "run", "status", "report", "replay", "drill"])("accepts the %s command", (name) => {
+  it.each(["init", "run", "status", "report", "retry", "replay", "drill"])("accepts the %s command", (name) => {
     expect(parseCli([name])).toEqual({ kind: "command", name, options: {} });
   });
 
@@ -31,6 +31,11 @@ describe("parseCli", () => {
     });
   });
 
+  it("reads the argument of retry", () => {
+    expect(parseCli(["retry", "abc1234"])).toEqual({ kind: "command", name: "retry", argument: "abc1234", options: {} });
+    expect(parseCli(["retry", "--machine"])).toEqual({ kind: "command", name: "retry", options: { machine: true } });
+  });
+
   it("reads a flag, which takes no value", () => {
     expect(parseCli(["replay", "--once"])).toEqual({ kind: "command", name: "replay", options: { once: true } });
     expect(parseCli(["replay", "--once=yes"])).toMatchObject({ kind: "error" });
@@ -45,6 +50,7 @@ describe("parseCli", () => {
     ["an extra positional", ["run", "extra"], "extra"],
     ["a missing action", ["schedule"], "install, remove, status, tick"],
     ["an unknown action", ["schedule", "start"], "start"],
+    ["a second argument", ["retry", "abc1234", "def5678"], "takes one sha; got \"abc1234 def5678\""],
     ["a second action", ["schedule", "status", "remove"], "status remove"],
   ])("rejects %s", (_label, argv, message) => {
     expect(parseCli(argv)).toEqual({

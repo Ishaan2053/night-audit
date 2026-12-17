@@ -8,12 +8,15 @@ interface CommandSpec {
   flags?: readonly string[];
   /** What the command can do, when its first argument says so. */
   actions?: readonly string[];
+  /** The name of the one argument that the command can take. Not together with `actions`. */
+  argument?: string;
 }
 
 export const COMMANDS = {
   init: { summary: "write nightaudit.yml, sonar-project.properties and a CI workflow", options: [] },
   run: { summary: "audit the queue; resumes automatically after a kill", options: ["hours"] },
   status: { summary: "show the queue, parked items and last heartbeat", options: [] },
+  retry: { summary: "put a parked commit, or all that the machine failed, back in the queue", options: [], flags: ["machine"], argument: "sha" },
   report: { summary: "rebuild report outputs", options: ["date"] },
   replay: {
     summary: "feed upstream commits onto main",
@@ -36,15 +39,29 @@ export type CliOptions = Readonly<Record<string, string | true>>;
 export type ParsedCli =
   | { kind: "help" }
   | { kind: "version" }
-  | { kind: "command"; name: CommandName; options: CliOptions; action?: string }
+  | { kind: "command"; name: CommandName; options: CliOptions; action?: string; argument?: string }
   | { kind: "error"; message: string };
 
 function isCommandName(value: string): value is CommandName {
   return Object.hasOwn(COMMANDS, value);
 }
 
+/** What the arguments that are not options mean for a command. Throws when they do not fit. */
+function readPositionals({ actions, argument }: CommandSpec, positionals: readonly string[]): { action?: string; argument?: string } {
+  const [first, ...extra] = positionals;
+  if (actions !== undefined) {
+    if (first === undefined || extra.length > 0 || !actions.includes(first)) {
+      throw new Error(`say one of ${actions.join(", ")}; got "${positionals.join(" ")}"`);
+    }
+    return { action: first };
+  }
+  if (extra.length > 0) throw new Error(`takes one ${argument ?? "argument"}; got "${positionals.join(" ")}"`);
+  return first === undefined ? {} : { argument: first };
+}
+
 function parseCommand(name: CommandName, args: string[]): ParsedCli {
-  const { options: valued, flags = [], actions }: CommandSpec = COMMANDS[name];
+  const command: CommandSpec = COMMANDS[name];
+  const { options: valued, flags = [], actions, argument } = command;
   const spec: Record<string, { type: "string" | "boolean" }> = {};
   for (const option of valued) spec[option] = { type: "string" };
   for (const flag of flags) spec[flag] = { type: "boolean" };
@@ -53,17 +70,14 @@ function parseCommand(name: CommandName, args: string[]): ParsedCli {
       args,
       options: { ...spec, help: { type: "boolean", short: "h" } },
       strict: true,
-      allowPositionals: actions !== undefined,
+      allowPositionals: actions !== undefined || argument !== undefined,
     });
     if (values.help === true) return { kind: "help" };
     const options: Record<string, string | true> = {};
     for (const [key, value] of Object.entries(values)) {
       if (typeof value === "string" || value) options[key] = value;
     }
-    if (actions === undefined) return { kind: "command", name, options };
-    const [action = "", ...extra] = positionals;
-    if (extra.length > 0 || !actions.includes(action)) throw new Error(`say one of ${actions.join(", ")}; got "${positionals.join(" ")}"`);
-    return { kind: "command", name, options, action };
+    return { kind: "command", name, options, ...readPositionals(command, positionals) };
   } catch (error) {
     return { kind: "error", message: `${name}: ${error instanceof Error ? error.message : String(error)}` };
   }
@@ -80,10 +94,11 @@ export function parseCli(argv: readonly string[]): ParsedCli {
 }
 
 export function helpText(): string {
-  const commands = Object.entries<CommandSpec>(COMMANDS).map(([name, { summary, options, flags = [], actions }]) => {
+  const commands = Object.entries<CommandSpec>(COMMANDS).map(([name, { summary, options, flags = [], actions, argument }]) => {
     const values = options.map((option) => `[--${option} <value>]`);
     const action = actions === undefined ? [] : [`<${actions.join("|")}>`];
-    const usage = [name, ...action, ...values, ...flags.map((flag) => `[--${flag}]`)].join(" ");
+    const positional = argument === undefined ? [] : [`[<${argument}>]`];
+    const usage = [name, ...action, ...positional, ...values, ...flags.map((flag) => `[--${flag}]`)].join(" ");
     // A long usage has the summary on its own line.
     return usage.length < 46 ? `  ${usage.padEnd(46)}${summary}` : `  ${usage}\n${" ".repeat(48)}${summary}`;
   });

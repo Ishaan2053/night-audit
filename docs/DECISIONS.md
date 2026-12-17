@@ -1,5 +1,25 @@
 # Decisions
 
+## T27: The retry command
+
+- `nightaudit retry` only writes `retry` entries to the ledger. It needs no config and no secrets, and loads
+  no Omega, so `main.ts` imports it directly; only `run` is loaded lazily.
+- Exit codes: a SHA of fewer than 7 characters is a usage error (2), like giving both or neither of the SHA
+  and `--machine`. A missing ledger is a refusal (1), also with `--machine`: it is probably the wrong folder.
+  `--machine` without a match is not an error (0).
+- **The Fixer makes only a parked fix again.** The others are taken unchanged from its last `done` entry, also
+  those with state `none`. Their branch may be pushed already, and a branch is pushed once.
+- The rule of T26 now holds in both directions: if the tests fail again while the SonarQube fix is kept from
+  before, the tests are recorded as parked and the Fixer is not tried again.
+- The Fixer gets a new budget after a retry: what the Mutator used, without what the Fixer used before. The
+  report of the new night counts only the new use. When the Mutator alone used up the minutes, a retry helps
+  only with a higher `budgets.minutesPerCommit`.
+- A commit with one problem of its own and one of the machine has the cause `commit` (T26), so `--machine`
+  does not take it.
+- When the time of `--hours` is up, a retried commit counts as not begun until one of its steps starts again.
+  Before, a finished Intake was enough, so it would have been started after the end.
+- The rules for a stage whose previous stage is not done, and for the batch id `-r2`, came with T25.
+
 ## T26: Retry machine failures
 
 - `recordStep` starts a step again after 1, 5 and 15 minutes when `classifyFailure` says that the machine

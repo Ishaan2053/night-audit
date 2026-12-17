@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runStatus } from "../../src/cli/status.ts";
 import { lastBeat, readBeats } from "../../src/heartbeat/beats.ts";
-import { CONFIG, DONE, parked, SOURCE_FILE, TEST_FILE, World, write } from "../pipeline/world.ts";
+import { BrokenInstall, CONFIG, DONE, parked, SOURCE_FILE, TEST_FILE, World, write } from "../pipeline/world.ts";
 import { TempFork } from "../replay/fork.ts";
 
 const NIGHT = "2026-12-18";
@@ -188,6 +188,14 @@ describe("nightaudit status", () => {
     world.tirion = () => parked("failed", "refused very-secret-value");
     await world.run();
     expect(status()).toMatch(/Parked: {3}1\n {2}\w{7} gatekeeper, 2026-12-18 20:00:00: .*refused \[redacted\]/);
+    expect(status()).not.toContain("machine");
+  });
+
+  it("marks what the machine failed and names the command", async () => {
+    fork.pushToOrigin(SOURCE_FILE, "weak\n");
+    world.adapter = (dir) => new BrokenInstall(dir);
+    await world.run();
+    expect(status()).toMatch(/\w{7} mutator \(machine\), 2026-12-18 .*EXDEV.*\n.*'nightaudit retry --machine'/);
   });
 
   it("recognises a process by its number", () => {

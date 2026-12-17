@@ -4,7 +4,7 @@ import { join, posix } from "node:path";
 const SOURCE_FILE = /\.[cm]?[jt]sx?$/;
 const DECLARATIONS = /\.d\.[cm]?ts$/;
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
-const TEST_DIR = /^(?:tests?|spec)\/|(?:^|\/)__tests__\//;
+const TEST_DIR = /(?:^(?:tests?|spec)\/)|(?:(?:^|\/)__tests__\/)/;
 
 /**
  * Whether a path, relative to the repository, holds only test code. Guardrails rely on this,

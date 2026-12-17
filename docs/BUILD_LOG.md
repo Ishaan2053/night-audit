@@ -37,3 +37,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T33 | Audit from a given commit | 2026-12-17 18:38:57 | sess_0aecb926e6270450 | 1 |
 | T34 | StrykerJS on slow suites | 2026-12-17 18:51:22 | sess_36b8937614e47947 | 1 |
 | T35 | Recognise Tirion-built commits | 2026-12-17 19:08:21 | sess_f01a7c0a46cf9f04 | 1 |
+| T36 | Preview the replay supply | 2026-12-17 19:24:55 | sess_bebca4bf005dc2c4 | 1 |

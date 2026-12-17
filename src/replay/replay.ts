@@ -1,12 +1,12 @@
 import type { Clock } from "../clock.ts";
 import { cherryPick, findCherryPick, type PickResult } from "../git/cherry-pick.ts";
 import type { Git } from "../git/command.ts";
-import { commitsAfter, readCommit } from "../git/history.ts";
+import { readCommit } from "../git/history.ts";
 import { fetchBranch, pushCommit, remoteBranch, RemoteError, resolveCommit, type RemoteBranch } from "../git/remote.ts";
 import { withWorktree } from "../git/worktree.ts";
 import type { Ledger, Reconciled } from "../ledger/ledger.ts";
 import { withRetry } from "../retry.ts";
-import { parseUpstream, resolveSource, saveSource, type ReplaySource } from "./source.ts";
+import { listUpstream, saveSource, type ReplaySource } from "./source.ts";
 
 /** Apart from the audit's ledger, which allows one writer: both run at the same time. */
 export const REPLAY_LEDGER_FILE = ".nightaudit/replay.jsonl";
@@ -34,17 +34,9 @@ export interface ReplaySummary {
 
 /** Fetches upstream, remembers the source and lists its commits, oldest first. */
 async function upstreamCommits(options: ReplayOptions, main: RemoteBranch): Promise<string[]> {
-  const { git, ledger } = options;
-  const source = resolveSource(ledger, options.source);
-  const upstream = await parseUpstream(git, source.upstream);
-  if (upstream.ref === main.ref) throw new Error(`cannot replay ${source.upstream} onto itself`);
-  await fetchBranch(git, upstream);
-  const from = await resolveCommit(git, source.from);
-  if ((await git.run(["merge-base", from, upstream.ref]).catch(() => "")).trim() !== from) {
-    throw new Error(`${source.from} is not a commit of ${source.upstream}`);
-  }
-  saveSource(ledger, { upstream: source.upstream, from });
-  return commitsAfter(git, from, upstream.ref);
+  const { source, commits } = await listUpstream(options.git, options.ledger, options.source, main);
+  saveSource(options.ledger, source);
+  return commits;
 }
 
 /** Works in a worktree on top of the remote's `main`, so the user's checkout is never touched. */

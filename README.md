@@ -129,6 +129,7 @@ alias nightaudit="node $PWD/src/cli/index.ts"
 | `nightaudit retry --machine` | the same for every commit that was parked because the machine or a service failed |
 | `nightaudit report [--date YYYY-MM-DD]` | writes the report files again; publishes nothing |
 | `nightaudit replay` | feeds upstream commits to a fork, [see below](#replay-mode-disclosure) |
+| `nightaudit replay --plan` | shows which upstream commits are left and which will be skipped; changes nothing |
 | `nightaudit drill [--repo <dir>]` | runs the pull-the-plug drill |
 | `nightaudit schedule install --at 23:00 --hours 7` | starts a run every night, [see below](#every-night) |
 | `nightaudit schedule status` | shows the schedule, the last night and whether cron runs |
@@ -303,6 +304,7 @@ says so.
 
 ```sh
 git remote add upstream https://github.com/unjs/ufo.git
+nightaudit replay --plan --upstream upstream/main --from <sha>   # only look at what is left
 nightaudit replay --upstream upstream/main --from <sha> --count 18 --interval 20m
 nightaudit replay --once                    # one more commit, then stop
 ```
@@ -315,6 +317,10 @@ nightaudit replay --once                    # one more commit, then stop
   that file to start over.
 - A commit that does not apply cleanly, or that changes nothing, is recorded, skipped and not counted.
   The next one is tried right away.
+- `--plan` lists the commits that are left: the changed files and lines in `scope.include`, and whether each
+  one applies or why it will be skipped. Then it says how long the clean ones last at `--interval`. It fetches,
+  tries the commits in a temporary worktree and removes that again. Nothing is pushed or recorded, so it also
+  works while a replay runs. `--once` and `--count` do not go with it.
 - `--interval` takes `s`, `m` or `h` and defaults to `20m`. Failed fetches and pushes of `main` are
   retried for about five minutes.
 - On GitHub, pushing a commit that changes a workflow file needs a token with the `workflow` scope.

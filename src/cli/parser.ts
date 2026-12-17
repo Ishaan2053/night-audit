@@ -21,7 +21,7 @@ export const COMMANDS = {
   replay: {
     summary: "feed upstream commits onto main",
     options: ["upstream", "from", "count", "interval"],
-    flags: ["once"],
+    flags: ["once", "plan"],
   },
   drill: { summary: "pull-the-plug drill: kill mid-step, restart, check for duplicates", options: ["repo"] },
   schedule: {

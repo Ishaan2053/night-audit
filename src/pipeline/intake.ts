@@ -1,5 +1,5 @@
-import { posix } from "node:path";
 import type { FileRanges } from "../adapters/types.ts";
+import { isInScope } from "../config/scope.ts";
 import { isAgentAuthored } from "../git/authorship.ts";
 import { linesFrom } from "../git/blame.ts";
 import { changedFiles, commitsAfter, readCommit } from "../git/history.ts";
@@ -83,10 +83,9 @@ export async function intakeStage({ deps, sha }: StageContext): Promise<IntakeRe
     throw new Error(`the commit is no longer part of ${config.mainBranch}`);
   }
   const commit = await readCommit(git, sha);
-  const inScope = (path: string): boolean => config.scope.include.some((glob) => posix.matchesGlob(path, glob));
   const files: FileRanges[] = [];
   for (const { path, status } of await changedFiles(git, sha)) {
-    if (status === "deleted" || !inScope(path)) continue;
+    if (status === "deleted" || !isInScope(config.scope.include, path)) continue;
     const ranges = await linesFrom(git, sha, path, base);
     if (ranges !== undefined) files.push({ path, ranges });
   }

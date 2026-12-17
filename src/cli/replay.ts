@@ -3,9 +3,12 @@ import { systemClock, type Clock } from "../clock.ts";
 import { CONFIG_FILE, loadConfig, type Env } from "../config/load.ts";
 import { openGit } from "../git/command.ts";
 import { openLedger } from "../ledger/ledger.ts";
+import { planReplay } from "../replay/plan.ts";
 import { replay, REPLAY_LEDGER_FILE, type ReplayOptions } from "../replay/replay.ts";
+import type { ReplaySource } from "../replay/source.ts";
 import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
 import type { CliOptions } from "./parser.ts";
+import { planLines, type Interval } from "./replay-plan.ts";
 
 const DEFAULT_INTERVAL = "20m";
 const UNIT_MS: Readonly<Record<string, number>> = { s: 1000, m: 60_000, h: 3_600_000 };
@@ -26,13 +29,28 @@ function parseCount(text: string | undefined): number {
   return Number(text);
 }
 
+function textOption(options: CliOptions, name: string): string | undefined {
+  const value = options[name];
+  return typeof value === "string" ? value : undefined;
+}
+
+function parseSource(options: CliOptions): Partial<ReplaySource> {
+  const [upstream, from] = [textOption(options, "upstream"), textOption(options, "from")];
+  return { ...(upstream !== undefined && { upstream }), ...(from !== undefined && { from }) };
+}
+
+/** Reads the options of `nightaudit replay --plan`. Throws when they make no sense. */
+export function parsePlanOptions(options: CliOptions): { interval: Interval; source: Partial<ReplaySource> } {
+  if ((options["once"] ?? options["count"]) !== undefined) {
+    throw new Error("--plan cannot be combined with --once or --count");
+  }
+  const text = textOption(options, "interval") ?? DEFAULT_INTERVAL;
+  return { interval: { text, ms: parseInterval(text) }, source: parseSource(options) };
+}
+
 /** Reads the options of `nightaudit replay`. Throws when they make no sense. */
 export function parseReplayOptions(options: CliOptions): Pick<ReplayOptions, "count" | "intervalMs" | "source"> {
-  const text = (name: string): string | undefined => {
-    const value = options[name];
-    return typeof value === "string" ? value : undefined;
-  };
-  const [upstream, from, count, interval] = [text("upstream"), text("from"), text("count"), text("interval")];
+  const [count, interval] = [textOption(options, "count"), textOption(options, "interval")];
   const once = options["once"] === true;
   if (once && (count ?? interval) !== undefined) {
     throw new Error("--once cannot be combined with --count or --interval");
@@ -40,7 +58,7 @@ export function parseReplayOptions(options: CliOptions): Pick<ReplayOptions, "co
   return {
     count: once ? 1 : parseCount(count),
     intervalMs: parseInterval(interval ?? DEFAULT_INTERVAL),
-    source: { ...(upstream !== undefined && { upstream }), ...(from !== undefined && { from }) },
+    source: parseSource(options),
   };
 }
 
@@ -70,6 +88,14 @@ async function replayIn(
   }
 }
 
+async function planIn(cwd: string, env: Env, parsed: ReturnType<typeof parsePlanOptions>, output: CliOutput): Promise<void> {
+  const { mainBranch, scope } = loadConfig(join(cwd, CONFIG_FILE), env).config;
+  const ledgerPath = join(cwd, REPLAY_LEDGER_FILE);
+  const { source, interval } = parsed;
+  const plan = await planReplay({ git: openGit(cwd), ledgerPath, mainBranch, source, include: scope.include });
+  for (const line of planLines(plan, interval)) output.out(line);
+}
+
 export async function runReplay(
   cwd: string,
   env: Env,
@@ -77,15 +103,21 @@ export async function runReplay(
   output: CliOutput,
   clock: Clock = systemClock,
 ): Promise<number> {
-  let parsed;
+  let work: () => Promise<void>;
   try {
-    parsed = parseReplayOptions(options);
+    if (options["plan"] === true) {
+      const parsed = parsePlanOptions(options);
+      work = () => planIn(cwd, env, parsed, output);
+    } else {
+      const parsed = parseReplayOptions(options);
+      work = () => replayIn(cwd, env, parsed, output, clock);
+    }
   } catch (error) {
     output.err(message(error));
     return EXIT_USAGE;
   }
   try {
-    await replayIn(cwd, env, parsed, output, clock);
+    await work();
     return EXIT_OK;
   } catch (error) {
     output.err(message(error));

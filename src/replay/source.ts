@@ -1,6 +1,8 @@
 import type { Git } from "../git/command.ts";
-import { remoteBranch, type RemoteBranch } from "../git/remote.ts";
+import { commitsAfter } from "../git/history.ts";
+import { fetchBranch, remoteBranch, resolveCommit, type RemoteBranch } from "../git/remote.ts";
 import type { Ledger } from "../ledger/ledger.ts";
+import type { LedgerView } from "../ledger/view.ts";
 
 /** Where replayed commits come from. */
 export interface ReplaySource {
@@ -21,7 +23,7 @@ export async function parseUpstream(git: Git, upstream: string): Promise<RemoteB
   return remoteBranch(remote, upstream.slice(remote.length + 1));
 }
 
-function savedSources(ledger: Ledger): ReplaySource[] {
+function savedSources(ledger: LedgerView): ReplaySource[] {
   return ledger.entries().flatMap((entry) =>
     entry.type === "step" && entry.state === "done" && entry.key.endsWith(":source")
       ? // Only `saveSource` records this stage.
@@ -31,7 +33,7 @@ function savedSources(ledger: Ledger): ReplaySource[] {
 }
 
 /** Fills in what was not given from the last replay in this repository. */
-export function resolveSource(ledger: Ledger, given: Partial<ReplaySource>): ReplaySource {
+export function resolveSource(ledger: LedgerView, given: Partial<ReplaySource>): ReplaySource {
   const saved = savedSources(ledger).at(-1);
   const upstream = given.upstream ?? saved?.upstream;
   const from = given.from ?? saved?.from;
@@ -39,6 +41,27 @@ export function resolveSource(ledger: Ledger, given: Partial<ReplaySource>): Rep
     throw new Error("the first replay in a repository needs --upstream <remote/branch> and --from <sha>");
   }
   return { upstream, from };
+}
+
+/**
+ * Fetches upstream and lists the commits after the starting point, oldest first, whether they were
+ * replayed or not. The returned source has the full SHA. Writes nothing to the ledger.
+ */
+export async function listUpstream(
+  git: Git,
+  ledger: LedgerView,
+  given: Partial<ReplaySource>,
+  main: RemoteBranch,
+): Promise<{ source: ReplaySource; commits: string[] }> {
+  const source = resolveSource(ledger, given);
+  const upstream = await parseUpstream(git, source.upstream);
+  if (upstream.ref === main.ref) throw new Error(`cannot replay ${source.upstream} onto itself`);
+  await fetchBranch(git, upstream);
+  const from = await resolveCommit(git, source.from);
+  if ((await git.run(["merge-base", from, upstream.ref]).catch(() => "")).trim() !== from) {
+    throw new Error(`${source.from} is not a commit of ${source.upstream}`);
+  }
+  return { source: { upstream: source.upstream, from }, commits: await commitsAfter(git, from, upstream.ref) };
 }
 
 export function saveSource(ledger: Ledger, { upstream, from }: ReplaySource): void {

@@ -1,7 +1,8 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CliOptions } from "../../src/cli/parser.ts";
-import { parseReplayOptions, runReplay } from "../../src/cli/replay.ts";
+import { parsePlanOptions, parseReplayOptions, runReplay } from "../../src/cli/replay.ts";
 import { openLedger } from "../../src/ledger/ledger.ts";
 import { REPLAY_LEDGER_FILE } from "../../src/replay/replay.ts";
 import { FakeClock, TempFork } from "../replay/fork.ts";
@@ -29,6 +30,16 @@ describe("parseReplayOptions", () => {
     [{ once: true, interval: "1m" }, "cannot be combined"],
   ] as [CliOptions, string][])("rejects %j", (options, message) => {
     expect(() => parseReplayOptions(options)).toThrow(message);
+  });
+});
+
+describe("parsePlanOptions", () => {
+  it("reads the source and the interval, which defaults to 20m", () => {
+    expect(parsePlanOptions({ plan: true })).toEqual({ interval: { text: "20m", ms: 1_200_000 }, source: {} });
+    expect(parsePlanOptions({ plan: true, interval: "90s", upstream: "up/main", from: "abc" })).toEqual({
+      interval: { text: "90s", ms: 90_000 },
+      source: { upstream: "up/main", from: "abc" },
+    });
   });
 });
 
@@ -63,6 +74,42 @@ describe("runReplay", () => {
     expect(first.out).toContain("2026-12-18T20:00:00.000Z done: 1 replayed, 0 skipped");
     expect((await run({ once: true })).out).toContain("no more commits");
     expect(fork.subjects()).toEqual(["base", "add b"]);
+  });
+
+  it("shows the plan without replaying anything", async () => {
+    writeConfig();
+    fork.pushToOrigin("a.txt", "fork\n");
+    fork.upstream.write("src/a.ts", "1\n2\n");
+    const code = fork.upstream.commit("code");
+    const docs = fork.addUpstream("b");
+    fork.upstream.write("a.txt", "two\n");
+    const conflict = fork.upstream.commit("conflict");
+    const { code: exitCode, out, err } = await run({ plan: true, upstream: "upstream/main", from: fork.base, interval: "45m" });
+    expect({ exitCode, err }).toEqual({ exitCode: 0, err: "" });
+    expect(out.split("\n")).toEqual([
+      "Commit   Files  Lines  Subject   Pick",
+      `${code.slice(0, 7)}      1      2  code      clean`,
+      `${docs.slice(0, 7)}      0      0  add b     clean`,
+      `${conflict.slice(0, 7)}      0      0  conflict  does not apply cleanly: a.txt`,
+      "",
+      "Already done:     0 replayed, 0 skipped",
+      "Remaining:        3",
+      "Code in scope:    1",
+      "Will be skipped:  1",
+      "Clean ones last:  1 h 30 min (2 at one per 45m)",
+    ]);
+    expect(existsSync(join(fork.clone.dir, REPLAY_LEDGER_FILE))).toBe(false);
+    expect(fork.subjects()).toEqual(["base", "fork changes a.txt"]);
+  });
+
+  it("shows only the totals when nothing is left", async () => {
+    writeConfig();
+    const { out } = await run({ plan: true, upstream: "upstream/main", from: fork.base });
+    expect(out).toMatch(/^Already done:[^]*Remaining: +0\n[^]*last: +0 s \(0 at one per 20m\)$/);
+  });
+
+  it.each([{ once: true }, { count: "3" }, { interval: "20" }] as CliOptions[])("rejects --plan with %j", async (options) => {
+    expect(await run({ plan: true, ...options })).toMatchObject({ code: 2, out: "" });
   });
 
   it("fails with a message when it cannot run", async () => {

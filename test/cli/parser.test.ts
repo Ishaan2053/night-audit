@@ -22,6 +22,11 @@ describe("parseCli", () => {
     });
   });
 
+  it("reads a flag, which takes no value", () => {
+    expect(parseCli(["replay", "--once"])).toEqual({ kind: "command", name: "replay", options: { once: true } });
+    expect(parseCli(["replay", "--once=yes"])).toMatchObject({ kind: "error" });
+  });
+
   it.each([
     ["an unknown command", ["deploy"], "Unknown command: deploy"],
     ["an inherited object key", ["toString"], "Unknown command: toString"],

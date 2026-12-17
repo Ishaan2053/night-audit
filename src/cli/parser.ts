@@ -1,20 +1,35 @@
 import { parseArgs } from "node:util";
 
+interface CommandSpec {
+  summary: string;
+  /** Options that take a value. */
+  options: readonly string[];
+  /** Options without a value. */
+  flags?: readonly string[];
+}
+
 export const COMMANDS = {
   init: { summary: "write nightaudit.yml, sonar-project.properties and a CI workflow", options: [] },
   run: { summary: "audit the queue; resumes automatically after a kill", options: ["hours"] },
   status: { summary: "show the queue, parked items and last heartbeat", options: [] },
   report: { summary: "rebuild report outputs", options: ["date"] },
-  replay: { summary: "feed upstream commits onto main", options: ["count", "interval"] },
+  replay: {
+    summary: "feed upstream commits onto main",
+    options: ["upstream", "from", "count", "interval"],
+    flags: ["once"],
+  },
   drill: { summary: "pull-the-plug drill: kill mid-step, restart, check for duplicates", options: [] },
-} as const satisfies Record<string, { summary: string; options: readonly string[] }>;
+} as const satisfies Record<string, CommandSpec>;
 
 export type CommandName = keyof typeof COMMANDS;
+
+/** Given options by name: the value, or true for a flag. */
+export type CliOptions = Readonly<Record<string, string | true>>;
 
 export type ParsedCli =
   | { kind: "help" }
   | { kind: "version" }
-  | { kind: "command"; name: CommandName; options: Record<string, string> }
+  | { kind: "command"; name: CommandName; options: CliOptions }
   | { kind: "error"; message: string };
 
 function isCommandName(value: string): value is CommandName {
@@ -22,9 +37,10 @@ function isCommandName(value: string): value is CommandName {
 }
 
 function parseCommand(name: CommandName, args: string[]): ParsedCli {
-  const spec = Object.fromEntries(
-    COMMANDS[name].options.map((option) => [option, { type: "string" as const }]),
-  );
+  const { options: valued, flags = [] }: CommandSpec = COMMANDS[name];
+  const spec: Record<string, { type: "string" | "boolean" }> = {};
+  for (const option of valued) spec[option] = { type: "string" };
+  for (const flag of flags) spec[flag] = { type: "boolean" };
   try {
     const { values } = parseArgs({
       args,
@@ -33,9 +49,9 @@ function parseCommand(name: CommandName, args: string[]): ParsedCli {
       allowPositionals: false,
     });
     if (values.help === true) return { kind: "help" };
-    const options: Record<string, string> = {};
+    const options: Record<string, string | true> = {};
     for (const [key, value] of Object.entries(values)) {
-      if (typeof value === "string") options[key] = value;
+      if (typeof value === "string" || value) options[key] = value;
     }
     return { kind: "command", name, options };
   } catch (error) {
@@ -54,9 +70,11 @@ export function parseCli(argv: readonly string[]): ParsedCli {
 }
 
 export function helpText(): string {
-  const commands = Object.entries(COMMANDS).map(([name, { summary, options }]) => {
-    const usage = [name, ...options.map((option) => `[--${option} <value>]`)].join(" ");
-    return `  ${usage.padEnd(46)}${summary}`;
+  const commands = Object.entries<CommandSpec>(COMMANDS).map(([name, { summary, options, flags = [] }]) => {
+    const values = options.map((option) => `[--${option} <value>]`);
+    const usage = [name, ...values, ...flags.map((flag) => `[--${flag}]`)].join(" ");
+    // A long usage has the summary on its own line.
+    return usage.length < 46 ? `  ${usage.padEnd(46)}${summary}` : `  ${usage}\n${" ".repeat(48)}${summary}`;
   });
   return [
     "Usage: nightaudit <command> [options]",

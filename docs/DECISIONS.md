@@ -1,5 +1,17 @@
 # Decisions
 
+## T08: Replay mode
+
+- `--from` is exclusive: replay starts with the commit after it, like `lastAuditedSha`. To feed
+  `5cd9e67` first, pass `--from 5cd9e67~1`.
+- Replay has its own ledger, `.nightaudit/replay.jsonl`, because the audit's ledger allows one
+  writer and both run at the same time. A skipped commit is a parked step there.
+- Commits go from a worktree straight to `origin/<mainBranch>`. The local `main` does not move, so
+  Intake (T14) must fetch and read `origin/main`; it needs that for merged fix PRs anyway.
+- The line added by `cherry-pick -x` is how `reconcile` finds a commit that was already pushed.
+- `--count` counts applied commits per start. Skipped ones use up neither the count nor an interval.
+- `--upstream` and `--from` are remembered, so `replay --count 18 --interval 20m` works alone.
+
 ## T07: Git and GitHub layer
 
 - `gh pr checks` has no JSON output in the installed gh 2.45, so checks come from

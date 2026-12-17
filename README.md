@@ -2,7 +2,7 @@
 
 **Your agents ship all day. This checks their work all night.**
 
-> Status: early scaffold. Only `nightaudit init` is implemented so far.
+> Status: early scaffold. Only `nightaudit init` and `nightaudit replay` are implemented so far.
 
 ## What it does
 
@@ -56,9 +56,33 @@ the Windows pnpm installs Windows binaries that do not work in WSL2.
 
 ## Replay mode disclosure
 
-`nightaudit replay` will feed existing upstream commits onto a fork's `main` at an
-interval, to give demos a steady flow of merges. Replayed commits are real upstream
-history, not new work, and any demo that uses replay will say so.
+`nightaudit replay` gives a fork a steady flow of "daily merges" for demos. It takes the
+next commit from the upstream project, cherry-picks it onto the fork's `main` and pushes
+it, once per interval.
+
+**Replayed commits are real upstream history, not new work.** The code, message and author
+are those of the upstream commit. Only the timing and the commit SHA are ours, and each
+message ends with `(cherry picked from commit <upstream sha>)`, so every commit can be
+traced. Any demo that uses replay says so.
+
+```sh
+git remote add upstream https://github.com/unjs/ufo.git
+nightaudit replay --upstream upstream/main --from <sha> --count 18 --interval 20m
+nightaudit replay --once                    # one more commit, then stop
+```
+
+- Replay starts with the commit **after** `--from`. A merge counts as one commit.
+- Run it in the fork, with a `nightaudit.yml`. It pushes to the `mainBranch` of `origin`,
+  never with force, and does not touch your checkout or your local `main`.
+- Its position is kept in `.nightaudit/replay.jsonl`. Start it again and it continues;
+  `--upstream` and `--from` are then optional. `--count` counts from each start.
+  After resetting the fork's `main`, delete that file to start over.
+- A commit that does not apply cleanly, or that changes nothing, is recorded, skipped and
+  not counted. The next one is tried right away.
+- `--interval` takes `s`, `m` or `h` and defaults to `20m`. Failed fetches and pushes of
+  `main` are retried for about five minutes.
+- On GitHub, pushing a commit that changes a workflow file needs a token with the
+  `workflow` scope.
 
 ## AI tools used
 

@@ -1,0 +1,219 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { Baseline, FileRanges, Mutant, MutationResult, RepoAdapter, TestRun } from "../../src/adapters/types.ts";
+import { runRun } from "../../src/cli/run.ts";
+import { findGit } from "../../src/git/executable.ts";
+import { LEDGER_FILE } from "../../src/ledger/ledger.ts";
+import { readLedger, type LedgerView } from "../../src/ledger/view.ts";
+import type { PipelineDeps } from "../../src/pipeline/types.ts";
+import type { SonarIssue } from "../../src/sonar/issues.ts";
+import type { TirionRequest, TirionRun } from "../../src/tirion/run.ts";
+import { FakeGh } from "../git/fake-gh.ts";
+import { FakeClock } from "../replay/fork.ts";
+
+export const CONFIG = `repo: acme/shop
+sonar:
+  organization: acme
+  projectKey: acme_shop
+`;
+
+export const TEST_FILE = "test/price.test.ts";
+export const SOURCE_FILE = "src/price.ts";
+
+export const DONE: TirionRun = { status: "done", sessionId: "sess_1", finalText: "", attempts: 1, vortexReady: false };
+
+export function parked(reason: "failed" | "permission_fail" | "connection-lost", detail: string): TirionRun {
+  return { ...DONE, status: "parked", reason, detail };
+}
+
+function read(dir: string, path: string): string {
+  return existsSync(join(dir, path)) ? readFileSync(join(dir, path), "utf8") : "";
+}
+
+export function write(dir: string, path: string, text: string): void {
+  mkdirSync(dirname(join(dir, path)), { recursive: true });
+  writeFileSync(join(dir, path), text);
+}
+
+/**
+ * The text of the files decides what happens. A source line with `weak` has a mutant that survives
+ * until the new tests contain `kills`; with `hard`, it always survives. Other lines have a mutant
+ * that is killed. New tests with `BUG` fail, and so do all tests when the source has `broken`.
+ */
+export class FakeAdapter implements RepoAdapter {
+  readonly #dir: string;
+
+  constructor(dir: string) {
+    this.#dir = dir;
+  }
+
+  install(): Promise<void> {
+    write(this.#dir, "lockfile", "created by the installation\n");
+    return Promise.resolve();
+  }
+
+  runTests(): Promise<TestRun> {
+    const broken = read(this.#dir, SOURCE_FILE).includes("broken");
+    const tests: TestRun["tests"] = [];
+    if (read(this.#dir, "test/old.test.ts") !== "") {
+      tests.push({ file: "test/old.test.ts", name: "old", status: broken ? "failed" : "passed" });
+    }
+    const added = read(this.#dir, TEST_FILE);
+    if (added !== "") {
+      const failed = added.includes("BUG");
+      tests.push({ file: TEST_FILE, name: "new", status: failed ? "failed" : "passed", ...(failed && { failure: "expected 1, got 2" }) });
+    }
+    return Promise.resolve({ passed: tests.every(({ status }) => status === "passed"), tests });
+  }
+
+  baselineFlaky(): Promise<Baseline> {
+    return Promise.resolve({ flaky: [], failing: [] });
+  }
+
+  mutate(files: readonly FileRanges[]): Promise<MutationResult> {
+    const tested = read(this.#dir, TEST_FILE).includes("kills");
+    const mutants = files.flatMap(({ path, ranges }) => {
+      const lines = read(this.#dir, path).split("\n");
+      return lines.flatMap((text, index): Mutant[] => {
+        const line = index + 1;
+        if (!ranges.some(({ start, end }) => start <= line && line <= end)) return [];
+        const survives = text.includes("hard") || (text.includes("weak") && !tested);
+        return [{ file: path, line, mutator: "Regex", status: survives ? "survived" : "killed", replacement: "/x/", killedBy: [] }];
+      });
+    });
+    return Promise.resolve({ status: "tested", mutants, skipped: [] });
+  }
+
+  isTestPath(path: string): boolean {
+    return path.startsWith("test/");
+  }
+
+  testFileFor(): string {
+    return TEST_FILE;
+  }
+}
+
+/** What has to survive when a test kills the process: GitHub does not forget, and calls are counted. */
+interface FakeState {
+  pulls: FakeGh["pulls"];
+  creates: number;
+  merges: number;
+  tirionCalls: string[];
+}
+
+/** Fakes of everything outside the pipeline except git, for one clone. Runs the real command. */
+export class World {
+  readonly clone: string;
+  readonly clock = new FakeClock();
+  readonly gh = new FakeGh();
+  readonly lines: string[] = [];
+  readonly analysed: { target: unknown; commit: string }[] = [];
+  readonly requests: TirionRequest[] = [];
+  checks: Record<string, string>[] = [{ name: "test", status: "COMPLETED", conclusion: "SUCCESS" }];
+  gate: "passed" | "failed" | "none" = "passed";
+  /** Called for every line of output and for some moments within a step. */
+  onEvent: (event: string) => void = () => undefined;
+  /** Does the work in the worktree. `call` counts from 1. */
+  tirion: (request: TirionRequest, prompt: string, call: number) => TirionRun | Promise<TirionRun> = (request, prompt) => {
+    if (prompt.includes("kill the surviving mutants")) write(request.cwd, TEST_FILE, "kills\n");
+    else write(request.cwd, SOURCE_FILE, read(request.cwd, SOURCE_FILE).replaceAll(" smell", ""));
+    return DONE;
+  };
+  adapter: (dir: string) => RepoAdapter | undefined = (dir) => new FakeAdapter(dir);
+  readonly #origin: string;
+  readonly #stateFile: string;
+  readonly #state: FakeState = { pulls: [], creates: 0, merges: 0, tirionCalls: [] };
+
+  constructor(clone: string, origin: string) {
+    this.clone = clone;
+    this.#origin = origin;
+    this.#stateFile = join(clone, ".nightaudit", "fakes.json");
+    if (!existsSync(this.#stateFile)) return;
+    this.#state = JSON.parse(readFileSync(this.#stateFile, "utf8")) as FakeState;
+    this.gh.pulls.push(...this.#state.pulls);
+  }
+
+  get state(): Readonly<FakeState> {
+    return this.#state;
+  }
+
+  get ledger(): LedgerView {
+    return readLedger(join(this.clone, LEDGER_FILE));
+  }
+
+  /** One `nightaudit run` process. */
+  async run(): Promise<{ code: number; err: string[] }> {
+    const err: string[] = [];
+    const output = {
+      out: (line: string) => {
+        this.lines.push(line);
+        this.onEvent(line);
+      },
+      err: (line: string) => err.push(line),
+    };
+    const services = { sonar: this.#sonar(), tirion: this.#runTirion, adapters: { detect: (dir: string) => this.adapter(dir) } };
+    const code = await runRun(this.clone, {}, {}, output, { gh: this.#runGh, clock: this.clock, services });
+    return { code, err };
+  }
+
+  #git(...args: string[]): string {
+    return execFileSync(findGit(), args, { cwd: this.#origin, encoding: "utf8", timeout: 10_000 }).trim();
+  }
+
+  #save(): void {
+    this.#state.pulls = this.gh.pulls;
+    write(this.clone, ".nightaudit/fakes.json", JSON.stringify(this.#state));
+  }
+
+  readonly #runGh = async (args: readonly string[]): Promise<string> => {
+    const reply = await this.gh.run(args);
+    const last = this.gh.pulls.at(-1);
+    if (args[1] === "create" && last !== undefined) {
+      this.#state.creates += 1;
+      last.headRefOid = this.#git("rev-parse", `refs/heads/${last.headRefName}`);
+      last.statusCheckRollup = this.checks;
+    }
+    const merged = args[1] === "merge" ? this.gh.pulls.find(({ number }) => String(number) === args[2]) : undefined;
+    if (merged !== undefined) {
+      this.#state.merges += 1;
+      const identity = ["-c", "user.name=GitHub", "-c", "user.email=noreply@github.com"];
+      const oid = this.#git(...identity, "commit-tree", `${merged.headRefOid}^{tree}`, "-p", "main", "-m", "squashed");
+      this.#git("update-ref", "refs/heads/main", oid);
+      merged.mergeCommit = { oid };
+    }
+    this.#save();
+    this.onEvent(`gh ${args[1] ?? ""}`);
+    return reply;
+  };
+
+  readonly #runTirion = async (request: TirionRequest): Promise<TirionRun> => {
+    const prompt = readFileSync(request.promptFile, "utf8");
+    this.requests.push(request);
+    this.#state.tirionCalls.push(prompt.includes("kill the surviving mutants") ? "mutants" : "issues");
+    this.#save();
+    this.onEvent("tirion");
+    return this.tirion(request, prompt, this.#state.tirionCalls.length);
+  };
+
+  /** Each line of the analysed `main` with ` smell` has an issue. */
+  #sonar(): PipelineDeps["sonar"] {
+    return {
+      waitForAnalysis: (target, commit) => {
+        this.analysed.push({ target, commit });
+        return Promise.resolve({ commit, date: "2026-12-18T20:00:00+0000" });
+      },
+      newIssues: (_target, touched = []) => {
+        const source = this.#git("show", `main:${SOURCE_FILE}`).split("\n");
+        const issues = source.flatMap((text, index): SonarIssue[] => {
+          const lines = { start: index + 1, end: index + 1 };
+          const isTouched = touched.some(({ ranges }) => ranges.some(({ start, end }) => start <= lines.start && lines.end <= end));
+          if (!text.includes(" smell") || !isTouched) return [];
+          return [{ key: "i1", rule: "typescript:S1", message: "Smells", severity: "MAJOR", type: "CODE_SMELL", path: SOURCE_FILE, lines, related: [] }];
+        });
+        return Promise.resolve(issues);
+      },
+      qualityGate: () => Promise.resolve({ status: this.gate, conditions: [] }),
+    };
+  }
+}

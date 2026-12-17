@@ -11,6 +11,11 @@ export interface WorktreeSpec {
   branch: string;
   /** Commit to start from. */
   base: string;
+  /**
+   * Counted from 1. Each attempt gets its own directory, because a program that an interrupted
+   * attempt started can still be writing to the earlier one.
+   */
+  attempt?: number;
 }
 
 /** Deletes a worktree in any state, including one that a kill left half created. */
@@ -30,15 +35,18 @@ async function removeWorktree(git: Git, path: string): Promise<void> {
  */
 export async function withWorktree<T>(
   git: Git,
-  { branch, base }: WorktreeSpec,
+  { branch, base, attempt = 1 }: WorktreeSpec,
   work: (worktree: Git) => T | Promise<T>,
 ): Promise<T> {
   // Only our own branches: the branch is reset, and its name becomes a directory.
   const name = /^nightaudit\/([\w-]+)$/.exec(branch)?.[1];
   if (name === undefined) throw new Error(`Invalid fix branch "${branch}": expected nightaudit/<name>`);
-  const path = join(realpathSync(git.dir), WORKTREE_DIR, name);
+  const pathOf = (number: number): string =>
+    join(realpathSync(git.dir), WORKTREE_DIR, number === 1 ? name : `${name}.${String(number)}`);
+  const path = pathOf(attempt);
 
-  await removeWorktree(git, path);
+  // git does not check out a branch that another worktree still has.
+  for (let number = 1; number <= attempt; number += 1) await removeWorktree(git, pathOf(number));
   await mkdir(dirname(path), { recursive: true });
   try {
     // The repository's own hooks could install packages or wait for input.

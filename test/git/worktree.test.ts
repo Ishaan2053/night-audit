@@ -79,6 +79,16 @@ describe("withWorktree", () => {
     expectNoWorktree();
   });
 
+  it("gives a later attempt its own directory and removes that of the earlier one", async () => {
+    repo.run("worktree", "add", "--quiet", "-b", branch, path);
+    await withWorktree(repo.git, { branch, base, attempt: 2 }, (worktree) => {
+      expect(worktree.dir).toBe(`${path}.2`);
+      expect(existsSync(path)).toBe(false);
+    });
+    expect(existsSync(`${path}.2`)).toBe(false);
+    expectNoWorktree();
+  });
+
   it("does not run the repository's hooks", async () => {
     const hook = join(repo.dir, ".git/hooks/post-checkout");
     mkdirSync(join(repo.dir, ".git/hooks"), { recursive: true });

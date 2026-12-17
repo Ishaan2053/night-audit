@@ -1,5 +1,40 @@
 # Decisions
 
+## T14: The Omega workflow
+
+- The ledger decides what is finished; the Omega checkpoint (`.nightaudit/workflow.json`) only says
+  where to continue. Step results are in the ledger only, since every checkpoint repeats the output
+  of all steps. A lost or unusable checkpoint is safe: a new workflow skips finished steps.
+- Omega needs its steps in advance, so the queue is filled before the workflow is built. The Intake
+  step then reads one commit. The Reporter is one step per workflow, `batch-<first sha>:reporter`.
+  It only sums up; T15 writes the report.
+- `run` repeats this until no commit is left. `--hours` is refused until T16 builds it.
+- The first run starts with the newest commit of `main`. Merges that Night Audit made are not
+  audited: their pull requests were checked.
+- All stages of a commit work on the head of `main` at Intake (`base`), not on the commit itself.
+  A fix must fit the current `main`, and SonarQube knows the lines of its latest analysis only.
+  `git blame` finds the commit's lines there; lines that were replaced since are not audited. When
+  `main` moves while the Analyst waits, the newer analysis can shift the lines of issues.
+- Tests and SonarQube fixes get separate branches and pull requests. Together, `tests-only` could
+  merge neither. `<stage>` in the branch and effect keys is the stage that found the problem:
+  `nightaudit/<shortsha>-mutator` and `-analyst`, `<sha>:mutator:pr`, `:push`, `:merge`. Mutation
+  runs on the local branch `-audit`.
+- Checks on Tirion's work, in code: new tests may touch only test paths; a SonarQube fix may change
+  only lines of the commit; no test that passed may be gone or skipped. A loosened assertion in an
+  old test is not detected. Surviving mutants are tested again; only tests that kill one are kept.
+  That second mutation run does not count towards `mutantsPerCommit`.
+- A suspected bug gets a pull request that is never merged, and the commit is parked. A parked
+  step has no result in the ledger, so T15 must take the links from the `:pr` effects.
+- The minutes budget counts work, not waiting for CI, SonarQube (30 minutes each at most) or a rate
+  limit. What an interrupted step used is not counted.
+- Tirion has no exit code for a 429, so its error text is matched. That pattern is a guess: we have
+  not seen a real one. Night Audit waits 1, 5, 15 and 30 minutes and continues the same session.
+- Omega asks for approval only when a model calls a tool, not for our fixed steps. The handler
+  refuses everything, for agents that may be added. For Tirion, `fail-on-ask` does this.
+- After a kill, Tirion can go on for a while in the old worktree. A restarted step therefore uses a
+  new directory, `<name>.<attempt>`.
+- `withRetry` and the fetch and push helpers moved out of `src/replay/`, since both use them.
+
 ## T13: Guardrails and merge policy
 
 - `decideMerge` parks on red CI, a failed quality gate or an empty diff under every policy. A good

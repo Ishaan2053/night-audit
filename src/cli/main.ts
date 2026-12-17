@@ -28,6 +28,11 @@ export async function main(argv: readonly string[], output: CliOutput, context?:
     case "command":
       if (parsed.name === "init") return runInit(cwd, env, output);
       if (parsed.name === "replay") return await runReplay(cwd, env, parsed.options, output);
+      if (parsed.name === "run") {
+        // Loaded only here: Omega is large and would slow down every other command.
+        const { runRun } = await import("./run.ts");
+        return await runRun(cwd, env, parsed.options, output);
+      }
       // Stub: fails so that nothing mistakes an unbuilt command for a finished audit.
       output.err(`nightaudit ${parsed.name}: not implemented yet`);
       return EXIT_FAILED;

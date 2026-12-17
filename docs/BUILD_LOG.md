@@ -16,3 +16,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T11 | SonarQube client | 2026-12-17 09:46:14 | sess_c3e257b8923805ab | 1 |
 | T12 | Tirion bridge | 2026-12-17 10:00:42 | sess_6a920f70229c8a96 | 1 |
 | T13 | Guardrails and merge policy | 2026-12-17 10:06:31 | sess_9fd51879b6b74ee8 | 1 |
+| T14 | The Omega workflow | 2026-12-17 10:32:24 | sess_d880559e808b4d40 | 1 |

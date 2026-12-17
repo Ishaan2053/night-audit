@@ -30,7 +30,7 @@ describe("main", () => {
   });
 
   it("fails for a stub command", async () => {
-    expect(await runMain(["run"])).toEqual({ code: 1, out: "", err: "nightaudit run: not implemented yet" });
+    expect(await runMain(["drill"])).toEqual({ code: 1, out: "", err: "nightaudit drill: not implemented yet" });
   });
 
   it("runs as a script under plain Node", () => {

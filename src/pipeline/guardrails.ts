@@ -131,7 +131,7 @@ export function checkBudget(limits: Readonly<CommitBudget>, used: Readonly<Commi
 export type MutantAttempts = Readonly<Record<string, number>>;
 
 /** Two equal mutations on one line share a key, since reports do not tell the column. */
-function mutantKey({ file, line, mutator, replacement }: Mutant): string {
+export function mutantKey({ file, line, mutator, replacement }: Mutant): string {
   return JSON.stringify([file, line, mutator, replacement]);
 }
 

@@ -1,4 +1,5 @@
 import type { Git } from "../git/command.ts";
+import { remoteBranch, type RemoteBranch } from "../git/remote.ts";
 import type { Ledger } from "../ledger/ledger.ts";
 
 /** Where replayed commits come from. */
@@ -7,17 +8,6 @@ export interface ReplaySource {
   upstream: string;
   /** Replay starts with the commit after this one. */
   from: string;
-}
-
-export interface RemoteBranch {
-  remote: string;
-  branch: string;
-  /** The remote-tracking ref. */
-  ref: string;
-}
-
-export function remoteBranch(remote: string, branch: string): RemoteBranch {
-  return { remote, branch, ref: `refs/remotes/${remote}/${branch}` };
 }
 
 /** Splits `<remote>/<branch>` by the remotes that exist, since both names can contain a slash. */

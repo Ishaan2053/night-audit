@@ -1,23 +1,17 @@
 import type { Clock } from "../clock.ts";
 import { cherryPick, findCherryPick, type PickResult } from "../git/cherry-pick.ts";
-import { CommandError, type Git } from "../git/command.ts";
+import type { Git } from "../git/command.ts";
 import { commitsAfter, readCommit } from "../git/history.ts";
+import { fetchBranch, pushCommit, remoteBranch, RemoteError, resolveCommit, type RemoteBranch } from "../git/remote.ts";
 import { withWorktree } from "../git/worktree.ts";
 import type { Ledger, Reconciled } from "../ledger/ledger.ts";
-import {
-  parseUpstream,
-  remoteBranch,
-  resolveSource,
-  saveSource,
-  type RemoteBranch,
-  type ReplaySource,
-} from "./source.ts";
+import { withRetry } from "../retry.ts";
+import { parseUpstream, resolveSource, saveSource, type ReplaySource } from "./source.ts";
 
 /** Apart from the audit's ledger, which allows one writer: both run at the same time. */
 export const REPLAY_LEDGER_FILE = ".nightaudit/replay.jsonl";
 
 const REPLAY_BRANCH = "nightaudit/replay";
-const RETRY_DELAYS_MS = [15_000, 60_000, 240_000];
 
 export interface ReplayOptions {
   /** The fork: commits are pushed to its `origin`. */
@@ -36,29 +30,6 @@ export interface ReplayOptions {
 export interface ReplaySummary {
   applied: number;
   skipped: number;
-}
-
-/** A fetch or push failed, so trying again later can help. */
-class RemoteError extends Error {
-  override readonly name = "RemoteError";
-}
-
-async function runRemote(git: Git, args: readonly string[]): Promise<void> {
-  try {
-    await git.run(args);
-  } catch (error) {
-    if (error instanceof CommandError) throw new RemoteError(error.message, { cause: error });
-    throw error;
-  }
-}
-
-async function fetchBranch(git: Git, { remote, branch, ref }: RemoteBranch): Promise<void> {
-  const refspec = `+refs/heads/${branch}:${ref}`;
-  await runRemote(git, ["fetch", "--quiet", "--no-tags", "--end-of-options", remote, refspec]);
-}
-
-async function resolveCommit(git: Git, revision: string): Promise<string> {
-  return (await git.run(["rev-parse", "--verify", "--end-of-options", `${revision}^{commit}`])).trim();
 }
 
 /** Fetches upstream, remembers the source and lists its commits, oldest first. */
@@ -84,8 +55,7 @@ async function pickAndPush(git: Git, main: RemoteBranch, sha: string): Promise<P
     const picked = await cherryPick(worktree, sha);
     if (picked.state === "applied") {
       // Never forced: when something else was merged meanwhile, this fails and is tried again.
-      const target = `HEAD:refs/heads/${main.branch}`;
-      await runRemote(worktree, ["-c", "core.hooksPath=/dev/null", "push", "--quiet", main.remote, target]);
+      await pushCommit(worktree, "HEAD", main.remote, main.branch);
     }
     return picked;
   });
@@ -97,21 +67,8 @@ async function findPushed(git: Git, main: RemoteBranch, sha: string): Promise<Re
   return commit === undefined ? { happened: false } : { happened: true, result: { state: "applied", commit } };
 }
 
-async function withRetry<T>(work: () => Promise<T>, { clock, log }: ReplayOptions): Promise<T> {
-  for (const delay of RETRY_DELAYS_MS) {
-    try {
-      return await work();
-    } catch (error) {
-      if (!(error instanceof RemoteError)) throw error;
-      log(`${error.message}; trying again in ${String(delay / 1000)} s`);
-      await clock.sleep(delay);
-    }
-  }
-  return work();
-}
-
 async function replayCommit(options: ReplayOptions, main: RemoteBranch, sha: string): Promise<PickResult> {
-  const { git, ledger, log } = options;
+  const { git, ledger, log, clock } = options;
   const { subject } = await readCommit(git, sha);
   ledger.begin(`${sha}:replay`);
   const push = (): Promise<PickResult> =>
@@ -120,7 +77,7 @@ async function replayCommit(options: ReplayOptions, main: RemoteBranch, sha: str
       () => pickAndPush(git, main, sha),
       () => findPushed(git, main, sha),
     );
-  const result = await withRetry(push, options);
+  const result = await withRetry(push, { clock, log, isTemporary: (error) => error instanceof RemoteError });
   if (result.state === "applied") {
     ledger.complete(`${sha}:replay`, { commit: result.commit });
     log(`replayed ${sha.slice(0, 7)} as ${result.commit.slice(0, 7)}: ${subject}`);

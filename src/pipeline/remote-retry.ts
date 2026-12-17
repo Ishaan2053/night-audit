@@ -15,6 +15,6 @@ function isTemporary(error: unknown): boolean {
  * Repeats a git or GitHub operation after a connection problem. An operation with an effect must
  * go through the ledger's `once`, which first looks up whether the failed try worked after all.
  */
-export function retryRemote<T>({ clock, log }: PipelineDeps, work: () => Promise<T>): Promise<T> {
+export function retryRemote<T>({ clock, log }: Pick<PipelineDeps, "clock" | "log">, work: () => Promise<T>): Promise<T> {
   return withRetry(work, { clock, log, isTemporary });
 }

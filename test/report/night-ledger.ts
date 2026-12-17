@@ -1,0 +1,112 @@
+import type { Mutant } from "../../src/adapters/types.ts";
+import type { LedgerEntry, LedgerEvent, JsonValue } from "../../src/ledger/entries.ts";
+import type { SonarIssue } from "../../src/sonar/issues.ts";
+
+export const NIGHT = "2026-12-18";
+export const AT = "2026-12-18T20:00:00.000Z";
+
+/** Put together here, so that no scanner takes this file for a leak. */
+export const TOKENS = {
+  github: `ghp_${"a1B2".repeat(9)}`,
+  githubFine: `github_pat_${"a1B2_".repeat(8)}`,
+  sonar: `sqp_${"0a1b".repeat(10)}`,
+  oldSonar: "0a1b2c3d4e".repeat(4),
+  slack: `xoxb-${"1234-".repeat(4)}abcd`,
+  webhook: `https://hooks.slack.com/services/T000/B000/${"xYz1".repeat(6)}`,
+  model: `sk-ant-${"a1B2-".repeat(6)}`,
+  aws: `AKIA${"A1B2".repeat(4)}`,
+  google: `AIza${"a1B2-".repeat(7)}`,
+  jwt: `eyJ${"a1B2".repeat(5)}.${"c3D4".repeat(5)}.${"e5F6".repeat(5)}`,
+} as const;
+
+/** A secret without a known form. Only its value gives it away. */
+export const PLAIN_SECRET = "correct-horse-battery";
+
+export function entry(event: LedgerEvent, at = AT): LedgerEntry {
+  return { at, ...event };
+}
+
+export function done(key: string, result: unknown, at = AT): LedgerEntry {
+  return entry({ type: key.split(":").length === 2 ? "step" : "effect", key, state: "done", result: result as JsonValue }, at);
+}
+
+export function parkedStep(key: string, reason: string, at = AT): LedgerEntry {
+  return entry({ type: "step", key, state: "parked", reason }, at);
+}
+
+export function mutant(line: number, replacement = "/x/"): Mutant {
+  return { file: "src/price.ts", line, mutator: "Regex", status: "survived", replacement, killedBy: [] };
+}
+
+function issue(message: string): SonarIssue {
+  const lines = { start: 4, end: 4 };
+  return { key: "i1", rule: "typescript:S1", message, severity: "MAJOR", type: "CODE_SMELL", path: "src/price.ts", lines, related: [] };
+}
+
+export function pull(number: number): { number: number; url: string } {
+  return { number, url: `https://github.com/acme/shop/pull/${String(number)}` };
+}
+
+const intake = (subject: string, agentAuthored: boolean) => ({ subject, agentAuthored, base: "b".repeat(40), files: [] });
+const used = (minutes: number, mutants: number, tirionRuns: number) => ({ minutes, mutants, tirionRuns });
+const NO_FIX = { state: "none", reason: "nothing to fix" };
+
+function mutation(counts: Record<string, number>, survivors: Mutant[], extra: object = {}) {
+  const zero = { killed: 0, survived: 0, flakyKills: 0, errors: 0, unattributed: 0 };
+  return { baseline: { flaky: [], failing: [] }, counts: { ...zero, ...counts }, survivors, skipped: [], used: used(3.2, 17, 0), ...extra };
+}
+
+const [GOOD, BUG, FAILED, OPEN] = ["1", "2", "3", "4"].map((digit) => digit.repeat(40)) as [string, string, string, string];
+
+/** A night with everything in it. `text` is added wherever text comes from outside. */
+export function busyNight(text = ""): LedgerEntry[] {
+  const ready = { state: "ready", branch: "b", head: "c".repeat(40), note: "", killed: [], unkilled: [], issues: [] };
+  return [
+    ...[GOOD, BUG, FAILED, OPEN].map((sha) => entry({ type: "queued", sha })),
+    // New tests merged, and a source fix that waits for a person.
+    done(`${GOOD}:intake`, intake(`Round prices <b>up</b> & @everyone \`now\` ${text}`, true)),
+    done(`${GOOD}:analyst`, { issues: [issue(`Smells ${text}`)] }),
+    done(`${GOOD}:mutator`, mutation({ killed: 14, survived: 2, flakyKills: 1, unattributed: 1 }, [mutant(3), mutant(9, `"<i>" ${text}`)], {
+      baseline: { flaky: [{ file: "test/net.test.ts", name: `times out ${text}` }], failing: [] },
+      skipped: [{ file: "src/price.ts", start: 20, end: 24, reason: "budget" }],
+    })),
+    done(`${GOOD}:fixer`, {
+      fixes: [
+        { source: "mutator", ...ready, killed: [mutant(3)], unkilled: [mutant(9)] },
+        { source: "analyst", ...ready, issues: [issue("Smells")] },
+      ],
+      used: used(11.6, 17, 2),
+    }),
+    done(`${GOOD}:mutator:pr`, pull(1)),
+    done(`${GOOD}:mutator:merge`, { number: 1, mergeCommit: "d".repeat(40) }),
+    done(`${GOOD}:analyst:pr`, pull(2)),
+    done(`${GOOD}:gatekeeper`, {
+      pulls: [
+        { source: "mutator", ...pull(1), action: "merge", reason: "CI and the quality gate passed, and only tests changed" },
+        { source: "analyst", ...pull(2), action: "leave-pr", reason: `sources changed ${text}` },
+      ],
+    }),
+    // A new test fails on the current code.
+    done(`${BUG}:intake`, intake("Add discounts", false)),
+    done(`${BUG}:analyst`, { issues: [] }),
+    done(`${BUG}:mutator`, mutation({ killed: 4, survived: 1 }, [mutant(30)])),
+    done(`${BUG}:fixer`, {
+      fixes: [
+        {
+          source: "mutator",
+          state: "suspected-bug",
+          branch: "b",
+          head: "e".repeat(40),
+          failures: [{ file: "test/price.test.ts", name: "never goes below 0", output: `expected 0\n\n\`\`\`\ngot <-5> ${text}` }],
+        },
+        { source: "analyst", ...NO_FIX },
+      ],
+      used: used(5, 5, 1),
+    }),
+    done(`${BUG}:mutator:pr`, pull(3)),
+    parkedStep(`${BUG}:gatekeeper`, "https://github.com/acme/shop/pull/3: suspected bug"),
+    // Could not be read at all.
+    parkedStep(`${FAILED}:intake`, `git fetch failed\nfatal: ${text}`),
+    done(`${OPEN}:intake`, intake("Still running", false)),
+  ];
+}

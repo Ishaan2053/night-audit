@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<meta name="viewport" content="width=1200">
+<link rel="icon" href="data:,">
+<title>Night Audit, night of 2026-12-18</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b1020; color: #e6e9f5; font: 16px/1.5 system-ui, sans-serif; }
+.card { width: 1200px; height: 630px; padding: 56px 64px; overflow: hidden; display: flex; flex-direction: column;
+  justify-content: space-between; background: linear-gradient(135deg, #131a35, #0b1020 70%); }
+.card h1 { margin: 0; font-size: 56px; line-height: 1.1; }
+.card p { margin: 8px 0 0; font-size: 26px; color: #a9b2d3; }
+.card .quiet { margin: 0; font-size: 60px; font-weight: 700; color: #e6e9f5; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+.tile { padding: 24px; border: 1px solid #2b3563; border-radius: 16px; background: #161e3d; }
+.tile b { display: block; font-size: 60px; line-height: 1.1; color: #ffd479; }
+.tile span { display: block; margin-top: 8px; font-size: 21px; line-height: 1.3; color: #c5cce6; }
+main { max-width: 1200px; padding: 32px 64px 64px; }
+table { border-collapse: collapse; }
+th, td { padding: 6px 24px 6px 0; border-bottom: 1px solid #2b3563; text-align: left; vertical-align: top; }
+h2 { margin: 32px 0 8px; color: #ffd479; }
+a { color: #8fb8ff; }
+code, pre { font-family: ui-monospace, monospace; font-size: 14px; background: #161e3d; border-radius: 4px; }
+code { padding: 1px 5px; overflow-wrap: anywhere; }
+pre { padding: 12px; overflow-x: auto; }
+</style>
+</head>
+<body>
+<section class="card">
+<header><h1>Night Audit</h1><p>Night of 2026-12-18</p></header>
+<div class="tiles">
+<div class="tile"><b>3</b><span>commits audited, 1 agent-written</span></div>
+<div class="tile"><b>18</b><span>of 22 mutants killed, 1 more by new tests</span></div>
+<div class="tile"><b>1</b><span>fix merged</span></div>
+<div class="tile"><b>1</b><span>suspected bug, 1 PR waiting, 2 parked</span></div>
+</div>
+<footer><p>Budget used: 17 minutes, 22 mutants, 3 Tirion runs</p>
+<p>Your agents ship all day. This checks their work all night.</p></footer>
+</section>
+<main>
+<table>
+<tr><th>Commits audited</th><td>3 (1 agent-written, 1 human, 1 unknown), 1 not finished yet</td></tr>
+<tr><th>Mutants</th><td>22 generated, 18 killed, 3 survived, 1 inconclusive</td></tr>
+<tr><th>New tests</th><td>1 pull request, 1 merged, killing 1 surviving mutant</td></tr>
+<tr><th>SonarQube issues</th><td>1 found, 0 fixed, 1 with a fix waiting</td></tr>
+<tr><th>Pull requests waiting</th><td>1</td></tr>
+<tr><th>Suspected bugs</th><td>1</td></tr>
+<tr><th>Commits parked</th><td>2</td></tr>
+<tr><th>Budget used</th><td>17 minutes, 22 mutants, 3 Tirion runs</td></tr>
+</table>
+<h2>Suspected bugs</h2>
+<p>New tests fail on the current code. They were not edited to pass: please check who is right.</p>
+<ul>
+<li><code>test/price.test.ts: never goes below 0</code> fails on <code>2222222</code>, see <a href="https://github.com/acme/shop/pull/3">#3</a><pre>expected 0
+
+```
+got &lt;-5&gt; </pre></li>
+</ul>
+<h2>Pull requests waiting</h2>
+<ul>
+<li><a href="https://github.com/acme/shop/pull/2">#2</a> SonarQube fix for <code>1111111</code>: <code>sources changed </code></li>
+</ul>
+<h2>Parked</h2>
+<p>Night Audit gave up on these commits and did not finish them.</p>
+<ul>
+<li><code>2222222</code> gatekeeper: <code>https://github.com/acme/shop/pull/3: suspected bug</code></li>
+<li><code>3333333</code> intake: <code>git fetch failed
+fatal: </code></li>
+</ul>
+<h2>Merged</h2>
+<ul>
+<li><a href="https://github.com/acme/shop/pull/1">#1</a> tests for <code>1111111</code>: <code>CI and the quality gate passed, and only tests changed</code></li>
+</ul>
+<h2>Surviving mutants</h2>
+<p>No test notices these changes. Those that Tirion tried to kill are likely equivalent to the original code.</p>
+<ul>
+<li><code>src/price.ts:9</code> <code>Regex</code> replaced with <code>&quot;&lt;i&gt;&quot; </code> in <code>1111111</code></li>
+<li><code>src/price.ts:30</code> <code>Regex</code> replaced with <code>/x/</code> in <code>2222222</code></li>
+</ul>
+<h2>Unstable tests</h2>
+<p>These tests gave different results on the same code and were not trusted.</p>
+<ul>
+<li><code>test/net.test.ts: times out </code></li>
+</ul>
+<h2>Limits of this report</h2>
+<ul>
+<li>5 changed lines not mutated: the budget was used up.</li>
+<li>1 killed mutant may have been killed by an unstable test.</li>
+<li>1 mutant without a result: only unstable tests failed, or the tool had an error.</li>
+</ul>
+<h2>Commits</h2>
+<ul>
+<li><code>1111111</code> (agent) <code>Round prices &lt;b&gt;up&lt;/b&gt; &amp; @everyone `now` </code></li>
+<li><code>2222222</code> (human) <code>Add discounts</code></li>
+<li><code>3333333</code> (unknown)</li>
+</ul>
+</main>
+</body>
+</html>

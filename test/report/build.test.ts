@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+import { buildReport } from "../../src/report/build.ts";
+import { isReportPath, reportPath } from "../../src/report/files.ts";
+import { finishedCommits, isNight, nightOf } from "../../src/report/night.ts";
+import { nightsToReport } from "../../src/report/publish.ts";
+import { createRedactor } from "../../src/report/redact.ts";
+import { busyNight, done, entry, mutant, NIGHT, parkedStep, pull, TOKENS } from "./night-ledger.ts";
+
+describe("buildReport", () => {
+  it("adds up a night", () => {
+    const report = buildReport(busyNight(), NIGHT);
+    expect(report).toMatchObject({
+      commits: [
+        { sha: "1111111", author: "agent" },
+        { sha: "2222222", author: "human" },
+        { sha: "3333333", author: "unknown" },
+      ],
+      queued: 1,
+      mutants: { generated: 22, killed: 18, survived: 3, inconclusive: 1, unattributed: 1, killedByNewTests: 1 },
+      skippedLines: 5,
+      issues: { found: 1, fixMerged: 0, fixWaiting: 1 },
+      pulls: [{ number: 1, state: "merged" }, { number: 2, state: "waiting" }, { number: 3, state: "suspected-bug" }],
+      bugs: [{ sha: "2222222", pull: pull(3) }],
+      parked: [{ sha: "2222222", stage: "gatekeeper" }, { sha: "3333333", stage: "intake" }],
+      used: { mutants: 22, tirionRuns: 3 },
+    });
+    expect(report.survivors.map(({ commit, line }) => [commit, line])).toEqual([["1111111", 9], ["2222222", 30]]);
+  });
+
+  it("has a commit in the night in which it finished, and ignores later entries", () => {
+    const next = "2026-12-19T20:00:00.000Z";
+    const entries = [...busyNight(), parkedStep(`${"4".repeat(40)}:analyst`, "no analysis", next)];
+    expect(buildReport(entries, NIGHT)).toEqual(buildReport(busyNight(), NIGHT));
+    expect(buildReport(entries, "2026-12-19")).toMatchObject({ commits: [{ sha: "4444444" }], queued: 0, pulls: [] });
+    expect(buildReport(entries, "2026-12-17")).toMatchObject({ commits: [], queued: 0 });
+  });
+
+  it("finds a merge of a commit that was parked afterwards, and a fix without a pull request", () => {
+    const ready = { state: "ready", branch: "b", head: "h", note: "", killed: [mutant(1)], unkilled: [], issues: [] };
+    const fixer = { fixes: [{ source: "mutator", ...ready }], used: { minutes: 1, mutants: 1, tirionRuns: 1 } };
+    const counts = { killed: 0, survived: 1, flakyKills: 0, errors: 0, unattributed: 0 };
+    const mutator = { baseline: { flaky: [], failing: [] }, counts, survivors: [mutant(1)], skipped: [], used: fixer.used };
+    const start = [entry({ type: "queued", sha: "a" }), done("a:mutator", mutator), done("a:fixer", fixer)];
+    const end = parkedStep("a:gatekeeper", "the second fix failed");
+    expect(buildReport([...start, end], NIGHT)).toMatchObject({ pulls: [], survivors: [{ line: 1 }], mutants: { killedByNewTests: 0 } });
+    const merged = [...start, done("a:mutator:pr", pull(1)), done("a:mutator:merge", { number: 1, mergeCommit: "m" }), end];
+    expect(buildReport(merged, NIGHT)).toMatchObject({ pulls: [{ state: "merged", reason: "merged before the commit was parked" }], survivors: [] });
+    expect(buildReport([...start, done("a:mutator:pr", pull(1)), end], NIGHT)).toMatchObject({ pulls: [{ state: "waiting", reason: "the commit is parked" }] });
+  });
+});
+
+describe("nights", () => {
+  it("last from noon to noon in local time", () => {
+    const nights = [new Date(2026, 11, 18, 12), new Date(2026, 11, 18, 23, 59), new Date(2026, 11, 19, 11, 59), new Date(2027, 0, 1, 6)];
+    expect(nights.map(nightOf)).toEqual([NIGHT, NIGHT, NIGHT, "2026-12-31"]);
+  });
+
+  it("are valid dates", () => {
+    expect(["2026-12-18", "2026-02-30", "2026-13-01", "18.12.2026", "2026-12-18x"].map(isNight)).toEqual([true, false, false, false, false]);
+  });
+
+  it("count queued commits only, once", () => {
+    const entries = [entry({ type: "queued", sha: "a" }), parkedStep("a:analyst", "x"), done("a:gatekeeper", {}), parkedStep("batch-a:reporter", "y")];
+    expect([...finishedCommits(entries)]).toEqual([["a", { night: NIGHT, index: 1 }]]);
+  });
+
+  it("are reported when a commit finished after their last report", () => {
+    const [first, second] = ["2026-12-18T20:00:00.000Z", "2026-12-19T20:00:00.000Z"];
+    const now = new Date("2026-12-20T20:00:00Z");
+    const finish = (sha: string, at: string) => [entry({ type: "queued", sha }, at), parkedStep(`${sha}:intake`, "x", at)];
+    const report = (night: string) => done(`night-${night}:reporter:report-abc`, { commit: "c" }, second);
+    const both = [...finish("a", first), ...finish("b", second)];
+    expect(nightsToReport([], now)).toEqual(["2026-12-20"]);
+    expect(nightsToReport(both, now)).toEqual([NIGHT, "2026-12-19"]);
+    expect(nightsToReport([...both, report(NIGHT)], now)).toEqual(["2026-12-19"]);
+    expect(nightsToReport([...both, report(NIGHT), report("2026-12-19")], now)).toEqual(["2026-12-20"]);
+  });
+});
+
+describe("report paths", () => {
+  it("are recognised for the configured directory only", () => {
+    expect(reportPath("./docs/reports/", NIGHT, "md")).toBe("docs/reports/2026-12-18.md");
+    const paths = ["reports/2026-12-18.md", "reports/2026-12-18.html", "reports/notes.md", "src/2026-12-18.md", "reports/x/2026-12-18.md"];
+    expect(paths.map((path) => isReportPath("reports/", path))).toEqual([true, false, false, false, false]);
+  });
+});
+
+describe("createRedactor", () => {
+  const redact = createRedactor([undefined, "short", "my own secret"]);
+
+  it.each(Object.entries(TOKENS))("removes a token of the kind %s", (_kind, token) => {
+    expect(redact(`before ${token} after`)).toMatch(/^before (?:\[redacted\]|[0-9a-f]{7}) after$/);
+  });
+
+  it.each([
+    ["Authorization: Basic dXNlcjpwYXNz", "Authorization: Basic [redacted]"],
+    ["got Bearer abcdefghijklmnop1234", "got Bearer [redacted]"],
+    ['{"api_key":"abcdefgh1234"}', '{"api_key":"[redacted]"}'],
+    ["SONAR_TOKEN=abcdefgh1234 set", "SONAR_TOKEN=[redacted] set"],
+    ["https://me:pass@example.com/x", "https://[redacted]@example.com/x"],
+    ["this is my own secret.", "this is [redacted]."],
+    [`commit ${"ab12".repeat(10)}`, "commit ab12ab1"],
+  ])("removes the secret in %s", (text, expected) => {
+    expect(redact(text)).toBe(expected);
+  });
+
+  it("removes a private key, also when its end is cut off", () => {
+    const begin = ["-----BEGIN RSA", "PRIVATE KEY-----"].join(" ");
+    expect(redact(`key ${begin}\nMIIabc\nMIIdef`)).toBe("key [redacted]");
+  });
+
+  it("leaves ordinary text alone", () => {
+    const text = "short: npm_config_minimum_release_age, task-runner-configuration, src/a.ts:3 at https://github.com/acme/shop/pull/3";
+    expect(redact(text)).toBe(text);
+  });
+});

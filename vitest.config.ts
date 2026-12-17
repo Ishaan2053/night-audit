@@ -6,6 +6,8 @@ export default defineConfig({
     exclude: ["**/node_modules/**", "test/fixtures/**"],
     // Many tests use real git repositories and wait for the disk, which is slow when all run at once.
     testTimeout: 30_000,
+    // Reports are dated in local time.
+    env: { TZ: "UTC" },
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],

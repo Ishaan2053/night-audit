@@ -4,6 +4,7 @@ import { runInit } from "./init.ts";
 import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
 import { helpText, parseCli } from "./parser.ts";
 import { runReplay } from "./replay.ts";
+import { runReport } from "./report.ts";
 
 export interface CliContext {
   cwd: string;
@@ -28,6 +29,7 @@ export async function main(argv: readonly string[], output: CliOutput, context?:
     case "command":
       if (parsed.name === "init") return runInit(cwd, env, output);
       if (parsed.name === "replay") return await runReplay(cwd, env, parsed.options, output);
+      if (parsed.name === "report") return runReport(cwd, env, parsed.options, output);
       if (parsed.name === "run") {
         // Loaded only here: Omega is large and would slow down every other command.
         const { runRun } = await import("./run.ts");

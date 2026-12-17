@@ -1,0 +1,189 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { runReport } from "../../src/cli/report.ts";
+import { LEDGER_FILE } from "../../src/ledger/ledger.ts";
+import { CONFIG, SOURCE_FILE, World } from "../pipeline/world.ts";
+import { TempFork } from "../replay/fork.ts";
+
+const NIGHT = "2026-12-18";
+const MD = `reports/${NIGHT}.md`;
+const HTML = `reports/${NIGHT}.html`;
+const WEBHOOK = "https://slack.test/hook/very-secret-path";
+const HOUR = 3_600_000;
+
+let fork: TempFork;
+let world: World;
+beforeEach(() => {
+  fork = new TempFork();
+  fork.clone.write("nightaudit.yml", CONFIG);
+  world = new World(fork.clone.dir, fork.origin);
+  world.env = { NIGHTAUDIT_SLACK_WEBHOOK: WEBHOOK };
+});
+afterEach(() => {
+  fork.remove();
+});
+
+async function run(): Promise<void> {
+  expect(await world.run()).toEqual({ code: 0, err: [] });
+}
+
+function onMain(path: string): string {
+  return fork.clone.run("--git-dir", fork.origin, "show", `main:${path}`);
+}
+
+function reportCommits(): number {
+  return fork.subjects().filter((subject) => subject.startsWith("docs: Night Audit report")).length;
+}
+
+function queued(): number {
+  return world.ledger.entries().filter(({ type }) => type === "queued").length;
+}
+
+/** As if the process was killed after the effect, before the ledger had its result. */
+function forget(effect: string): void {
+  const file = join(fork.clone.dir, LEDGER_FILE);
+  const lines = readFileSync(file, "utf8").split("\n");
+  const kept = lines.filter((line) => !(line.includes(`:reporter:${effect}`) && line.includes('"state":"done"')));
+  expect(kept).toHaveLength(lines.length - 1);
+  writeFileSync(file, kept.join("\n"));
+}
+
+describe("the report of a run", () => {
+  it("is committed, posted and written once", async () => {
+    fork.pushToOrigin(SOURCE_FILE, "weak\n");
+    await run();
+    expect(onMain(MD)).toContain("| New tests | 1 pull request, 1 merged, killing 1 surviving mutant |");
+    expect(fork.clone.run("--git-dir", fork.origin, "show", "--name-only", "--format=", "main")).toBe(MD);
+    expect(readFileSync(join(fork.clone.dir, HTML), "utf8")).toContain("<!doctype html>");
+    // A copy in the checkout would be in the way of the next pull.
+    expect(existsSync(join(fork.clone.dir, MD))).toBe(false);
+    expect(world.slackPosts).toEqual([
+      { url: WEBHOOK, text: expect.stringContaining("<https://github.com/acme/shop/blob/main/reports/2026-12-18.md|Full report>") as string },
+    ]);
+    await run();
+    expect([reportCommits(), world.slackPosts.length, queued()]).toEqual([1, 1, 1]);
+  });
+
+  it("is committed again after more commits in the same night, without a second message", async () => {
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    await run();
+    fork.pushToOrigin(SOURCE_FILE, "fine\nalso fine\n");
+    await run();
+    expect(onMain(MD)).toContain("| Commits audited | 2 (");
+    expect([reportCommits(), world.slackPosts.length, queued()]).toEqual([2, 1, 2]);
+  });
+
+  it("says in the next night that nothing was merged", async () => {
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    await run();
+    await world.clock.sleep(24 * HOUR);
+    await run();
+    expect(onMain("reports/2026-12-19.md")).toContain("Nothing merged. Nothing to audit.");
+    expect(world.slackPosts[1]?.text).toContain("Nothing merged. Nothing to audit.");
+  });
+
+  it("is not committed twice after a kill, nor audited", async () => {
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    await run();
+    forget("report-");
+    await run();
+    expect([reportCommits(), queued()]).toEqual([1, 1]);
+  });
+
+  it("is not posted again when a kill leaves open whether it was", async () => {
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    await run();
+    forget("slack-");
+    const { code, err } = await world.run();
+    expect([code, err]).toEqual([1, [expect.stringContaining("may have posted the message")]]);
+    expect(world.slackPosts).toHaveLength(1);
+  });
+
+  it("is posted by a later run when Slack refused it", async () => {
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    world.slack = () => new Response("no_service", { status: 404 });
+    const { code, err } = await world.run();
+    expect([code, err]).toEqual([1, [expect.stringContaining("HTTP 404 (webhook from NIGHTAUDIT_SLACK_WEBHOOK)")]]);
+    world.slack = () => new Response("ok");
+    await run();
+    await run();
+    expect(world.slackPosts).toHaveLength(2);
+  });
+
+  it("waits when Slack is busy or cannot be reached", async () => {
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    const answers = [
+      () => new Response("", { status: 429 }),
+      () => Promise.reject(new TypeError("fetch failed", { cause: Object.assign(new Error("dns"), { code: "ENOTFOUND" }) })),
+      () => new Response("ok"),
+    ];
+    world.slack = () => (answers.shift() ?? (() => new Response("ok")))();
+    await run();
+    expect(world.slackPosts).toHaveLength(3);
+  });
+
+  it.each([
+    ["a server error", () => new Response("", { status: 500 })],
+    ["a lost connection", () => Promise.reject(new TypeError(`fetch failed for ${WEBHOOK}`))],
+  ])("does not try again after %s, and does not print the webhook", async (_name, answer) => {
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    world.slack = answer;
+    const { code, err } = await world.run();
+    expect([code, err]).toEqual([1, [expect.stringContaining("may have been posted")]]);
+    expect((await world.run()).code).toBe(1);
+    expect(world.slackPosts).toHaveLength(1);
+    const ledger = readFileSync(join(fork.clone.dir, LEDGER_FILE), "utf8");
+    expect([...world.lines, ...err, ledger].join("\n")).not.toContain("very-secret-path");
+  });
+
+  it("refuses a webhook that is not https, and follows the settings", async () => {
+    fork.clone.write("nightaudit.yml", `${CONFIG}report:\n  html: false\n  markdownDir: docs/nights\n`);
+    world.env = { NIGHTAUDIT_SLACK_WEBHOOK: "http://slack.test/very-secret-path" };
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    const { err } = await world.run();
+    expect(err).toEqual([expect.stringMatching(/not an https URL/)]);
+    expect(err.join()).not.toContain("very-secret-path");
+    expect(onMain(`docs/nights/${NIGHT}.md`)).toContain("# Night Audit");
+    expect(existsSync(join(fork.clone.dir, "docs/nights"))).toBe(false);
+    expect(world.slackPosts).toEqual([]);
+  });
+
+  it("still goes to Slack when it cannot be committed", async () => {
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    // Like a protected branch.
+    const hook = join(fork.origin, "hooks", "pre-receive");
+    writeFileSync(hook, "#!/bin/sh\necho protected >&2\nexit 1\n", { mode: 0o755 });
+    const { code, err } = await world.run();
+    expect([code, err]).toEqual([1, [expect.stringContaining("protected")]]);
+    expect(world.slackPosts).toMatchObject([{ text: expect.stringContaining("could not be committed") as string }]);
+  });
+});
+
+describe("nightaudit report", () => {
+  function report(options: Record<string, string> = {}) {
+    const [out, err]: [string[], string[]] = [[], []];
+    const output = { out: (line: string) => out.push(line), err: (line: string) => err.push(line) };
+    return { code: runReport(fork.clone.dir, {}, options, output, world.clock), out, err };
+  }
+
+  it("writes the files of the last night with a commit, and publishes nothing", async () => {
+    fork.pushToOrigin(SOURCE_FILE, "weak\n");
+    await run();
+    await world.clock.sleep(24 * HOUR);
+    expect(report()).toEqual({ code: 0, out: [`wrote ${MD}`, `wrote ${HTML}`], err: [] });
+    expect(readFileSync(join(fork.clone.dir, MD), "utf8").trim()).toBe(onMain(MD));
+    expect(report({ date: "2026-12-19" }).out).toEqual(["wrote reports/2026-12-19.md", "wrote reports/2026-12-19.html"]);
+    expect([reportCommits(), world.slackPosts.length]).toEqual([1, 1]);
+  });
+
+  it("refuses a night that the ledger does not cover", async () => {
+    expect(report()).toMatchObject({ code: 1, err: [expect.stringContaining("empty or missing") as string] });
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    await run();
+    for (const date of ["2026-12-17", "2026-12-19"]) {
+      expect(report({ date })).toMatchObject({ code: 1, err: [expect.stringContaining("covers the nights") as string] });
+    }
+    expect(report({ date: "yesterday" })).toMatchObject({ code: 2, err: [expect.stringContaining("--date") as string] });
+  });
+});

@@ -1,0 +1,202 @@
+import { testKey } from "../adapters/baseline.ts";
+import type { Mutant, TestRef } from "../adapters/types.ts";
+import type { PullRequestRef } from "../git/github.ts";
+import type { LedgerEntry } from "../ledger/entries.ts";
+import { LedgerView } from "../ledger/view.ts";
+import { mutantKey, NOTHING_USED, spend, type CommitBudget } from "../pipeline/guardrails.ts";
+import { shortSha, type CommitStage, type Fix, type FixSource, type StageResults } from "../pipeline/types.ts";
+import { finishedCommits, nightOf } from "./night.ts";
+import { createRedactor, redactEntry } from "./redact.ts";
+
+export interface ReportedCommit {
+  /** Shortened, as everywhere in the report. */
+  sha: string;
+  subject: string;
+  /** `unknown` when the commit could not be read. */
+  author: "agent" | "human" | "unknown";
+}
+
+export interface ReportedPull extends PullRequestRef {
+  sha: string;
+  source: FixSource;
+  state: "merged" | "waiting" | "suspected-bug";
+  /** Why it was merged or not. */
+  reason: string;
+}
+
+export interface SuspectedBug {
+  sha: string;
+  file: string;
+  name: string;
+  output: string;
+  pull?: PullRequestRef;
+}
+
+/** Everything that the Markdown, Slack and HTML outputs show about one night. */
+export interface NightReport {
+  night: string;
+  commits: ReportedCommit[];
+  /** Commits that are not finished yet. */
+  queued: number;
+  mutants: {
+    generated: number;
+    killed: number;
+    survived: number;
+    /** Only unstable tests failed, or the tool could not test the mutant. */
+    inconclusive: number;
+    /** The part of `killed` that an unstable test may have caused. */
+    unattributed: number;
+    /** Survivors that the tests in a pull request kill. */
+    killedByNewTests: number;
+  };
+  /** Survivors that no new test kills. */
+  survivors: (Mutant & { commit: string })[];
+  /** Changed lines that were not mutated, because the budget was used up. */
+  skippedLines: number;
+  issues: { found: number; fixMerged: number; fixWaiting: number };
+  pulls: ReportedPull[];
+  bugs: SuspectedBug[];
+  parked: { sha: string; stage: string; reason: string }[];
+  flakyTests: TestRef[];
+  used: CommitBudget;
+}
+
+/** What the ledger has about one finished commit. A parked commit lacks the later stages. */
+interface Audit {
+  sha: string;
+  results: Partial<StageResults>;
+  pulls: ReportedPull[];
+}
+
+function resultsOf(view: LedgerView, sha: string): Partial<StageResults> {
+  const read = <S extends CommitStage>(stage: S): StageResults[S] | undefined => {
+    const status = view.status(`${sha}:${stage}`);
+    // Only that stage records this key, so its type is known.
+    return status.state === "done" ? (status.result as unknown as StageResults[S]) : undefined;
+  };
+  const [intake, analyst, mutator] = [read("intake"), read("analyst"), read("mutator")];
+  const [fixer, gatekeeper] = [read("fixer"), read("gatekeeper")];
+  return {
+    ...(intake && { intake }),
+    ...(analyst && { analyst }),
+    ...(mutator && { mutator }),
+    ...(fixer && { fixer }),
+    ...(gatekeeper && { gatekeeper }),
+  };
+}
+
+/** From the effects, not from the Gatekeeper's result: a parked step has none. */
+function pullOf(view: LedgerView, sha: string, fix: Fix, { gatekeeper }: Partial<StageResults>): ReportedPull[] {
+  const opened = view.effectStatus(`${sha}:${fix.source}:pr`);
+  if (opened.state !== "done") return [];
+  // Only `PullRequests.create` records this key.
+  const { number, url } = opened.result as unknown as PullRequestRef;
+  const common = { number, url, sha: shortSha(sha), source: fix.source };
+  if (fix.state === "suspected-bug") {
+    return [{ ...common, state: "suspected-bug", reason: "new tests fail on the current code" }];
+  }
+  const merged = view.effectStatus(`${sha}:${fix.source}:merge`).state === "done";
+  const reason = gatekeeper?.pulls.find((pull) => pull.source === fix.source)?.reason;
+  const fallback = merged ? "merged before the commit was parked" : "the commit is parked";
+  return [{ ...common, state: merged ? "merged" : "waiting", reason: reason ?? fallback }];
+}
+
+function auditOf(view: LedgerView, sha: string): Audit {
+  const results = resultsOf(view, sha);
+  const fixes = results.fixer?.fixes ?? [];
+  return { sha, results, pulls: fixes.flatMap((fix) => pullOf(view, sha, fix, results)) };
+}
+
+function describeCommit({ sha, results: { intake } }: Audit): ReportedCommit {
+  if (intake === undefined) return { sha: shortSha(sha), subject: "", author: "unknown" };
+  return { sha: shortSha(sha), subject: intake.subject, author: intake.agentAuthored ? "agent" : "human" };
+}
+
+/** A fix counts only when it has a pull request: otherwise nobody can get at it. */
+function deliveredFix({ results, pulls }: Audit, source: FixSource): { fix: Extract<Fix, { state: "ready" }>; pull: ReportedPull } | undefined {
+  const fix = results.fixer?.fixes.find((candidate) => candidate.source === source);
+  const pull = pulls.find((candidate) => candidate.source === source);
+  return fix?.state === "ready" && pull !== undefined ? { fix, pull } : undefined;
+}
+
+function killedByNewTests(audit: Audit): Mutant[] {
+  return deliveredFix(audit, "mutator")?.fix.killed ?? [];
+}
+
+function remainingSurvivors(audit: Audit): NightReport["survivors"] {
+  const killed = new Set(killedByNewTests(audit).map(mutantKey));
+  const survivors = audit.results.mutator?.survivors ?? [];
+  return survivors
+    .filter((mutant) => !killed.has(mutantKey(mutant)))
+    .map((mutant) => ({ ...mutant, commit: shortSha(audit.sha) }));
+}
+
+function fixedIssues(audit: Audit, state: ReportedPull["state"]): number {
+  const delivered = deliveredFix(audit, "analyst");
+  return delivered?.pull.state === state ? delivered.fix.issues.length : 0;
+}
+
+function suspectedBugs({ sha, results, pulls }: Audit): SuspectedBug[] {
+  return (results.fixer?.fixes ?? []).flatMap((fix) => {
+    if (fix.state !== "suspected-bug") return [];
+    const pull = pulls.find(({ source }) => source === fix.source);
+    return fix.failures.map((failure) => ({ sha: shortSha(sha), ...failure, ...(pull && { pull }) }));
+  });
+}
+
+function uniqueTests(tests: readonly TestRef[]): TestRef[] {
+  return [...new Map(tests.map((test) => [testKey(test), test])).values()];
+}
+
+/**
+ * Builds the report of one night from the entries of the ledger. Later entries are ignored, so a
+ * report that is built again has the same content. `secrets` are removed from all text.
+ */
+export function buildReport(
+  entries: readonly LedgerEntry[],
+  night: string,
+  secrets: readonly (string | undefined)[] = [],
+): NightReport {
+  const redact = createRedactor(secrets);
+  // `YYYY-MM-DD` sorts by date.
+  const known = entries.filter(({ at }) => nightOf(at) <= night).map((entry) => redactEntry(entry, redact));
+  const view = new LedgerView(known);
+  const shas = [...finishedCommits(known)].flatMap(([sha, finish]) => (finish.night === night ? [sha] : []));
+  const audits = shas.map((sha) => auditOf(view, sha));
+  const sum = (count: (audit: Audit) => number): number => audits.reduce((total, audit) => total + count(audit), 0);
+  const countOf = (name: "killed" | "survived" | "flakyKills" | "errors" | "unattributed"): number =>
+    sum(({ results }) => results.mutator?.counts[name] ?? 0);
+
+  const [killed, survived, inconclusive] = [countOf("killed"), countOf("survived"), countOf("flakyKills") + countOf("errors")];
+  return {
+    night,
+    commits: audits.map(describeCommit),
+    queued: view.queue().length,
+    mutants: {
+      generated: killed + survived + inconclusive,
+      killed,
+      survived,
+      inconclusive,
+      unattributed: countOf("unattributed"),
+      killedByNewTests: sum((audit) => killedByNewTests(audit).length),
+    },
+    survivors: audits.flatMap(remainingSurvivors),
+    skippedLines: sum(({ results }) =>
+      (results.mutator?.skipped ?? []).reduce((lines, { start, end }) => lines + end - start + 1, 0),
+    ),
+    issues: {
+      found: sum(({ results }) => results.analyst?.issues.length ?? 0),
+      fixMerged: sum((audit) => fixedIssues(audit, "merged")),
+      fixWaiting: sum((audit) => fixedIssues(audit, "waiting")),
+    },
+    pulls: audits.flatMap(({ pulls }) => pulls),
+    bugs: audits.flatMap(suspectedBugs),
+    parked: view
+      .parked()
+      .filter(({ sha }) => shas.includes(sha))
+      .map(({ sha, stage, reason }) => ({ sha: shortSha(sha), stage, reason })),
+    flakyTests: uniqueTests(audits.flatMap(({ results }) => results.mutator?.baseline.flaky ?? [])),
+    // The Fixer continues the count of the Mutator.
+    used: audits.reduce((used, { results }) => spend(used, (results.fixer ?? results.mutator)?.used ?? {}), NOTHING_USED),
+  };
+}

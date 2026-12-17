@@ -3,9 +3,11 @@ import type { FileRanges } from "../adapters/types.ts";
 import { isAgentAuthored } from "../git/authorship.ts";
 import { linesFrom } from "../git/blame.ts";
 import { changedFiles, commitsAfter, readCommit } from "../git/history.ts";
+import { touchedPaths } from "../git/diff.ts";
 import { fetchBranch, remoteBranch, resolveCommit } from "../git/remote.ts";
 import { asRecord, asText } from "../adapters/json.ts";
 import type { LedgerView } from "../ledger/view.ts";
+import { isReportPath } from "../report/files.ts";
 import { retryRemote } from "./remote-retry.ts";
 import type { IntakeResult, PipelineDeps, StageContext } from "./types.ts";
 
@@ -27,6 +29,15 @@ function ownMerges(ledger: LedgerView): Set<string> {
 }
 
 /**
+ * Whether a commit changes only Night Audit's reports. From git, not from the ledger: a kill can come
+ * between the push of a report and its entry.
+ */
+async function isReportCommit({ git, config }: PipelineDeps, sha: string): Promise<boolean> {
+  const paths = touchedPaths(await changedFiles(git, sha));
+  return paths.length > 0 && paths.every((path) => isReportPath(config.report.markdownDir, path));
+}
+
+/**
  * Queues the commits that reached `main` since the newest one in the queue. In a new ledger there
  * is none, so the audit starts with the newest commit of `main`.
  */
@@ -34,9 +45,14 @@ export async function queueNewCommits(deps: PipelineDeps): Promise<void> {
   const { git, ledger } = deps;
   const { ref, head } = await fetchMain(deps);
   const last = ledger.entries().findLast((entry) => entry.type === "queued");
-  const found = last === undefined ? [head] : await commitsAfter(git, last.sha, ref);
+  if (last === undefined) {
+    ledger.enqueue([head]);
+    return;
+  }
   const own = ownMerges(ledger);
-  ledger.enqueue(found.filter((sha) => !own.has(sha)));
+  for (const sha of await commitsAfter(git, last.sha, ref)) {
+    if (!own.has(sha) && !(await isReportCommit(deps, sha))) ledger.enqueue([sha]);
+  }
 }
 
 /** Reads the commit and finds its lines in the current `main`. */

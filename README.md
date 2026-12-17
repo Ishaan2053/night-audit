@@ -2,7 +2,7 @@
 
 **Your agents ship all day. This checks their work all night.**
 
-> Status: in development. `nightaudit init`, `replay` and `run` work so far; the report, `status`
+> Status: in development. `nightaudit init`, `replay`, `run` and `report` work so far; `status`
 > and `drill` do not exist yet.
 
 ## What it does
@@ -24,7 +24,7 @@ The pipeline is a checkpointed Omega workflow with one step per commit and stage
 | Mutator | Runs mutation testing on the changed lines |
 | Fixer | Runs Tirion headless to write tests and fixes on a branch |
 | Gatekeeper | Opens the pull request, waits for CI and the quality gate, applies the merge policy |
-| Reporter | Sums up the run (the morning report is not built yet) |
+| Reporter | Sums up each batch; at the end of the run, the morning report is published |
 
 ## How to run
 
@@ -64,6 +64,27 @@ node /path/to/night-audit/src/cli/index.ts run
   right away with exit code 0.
 - It works in `.nightaudit/`, not in your checkout. New tests and SonarQube fixes get a pull
   request each. What it cannot finish is parked, with the reason in `.nightaudit/ledger.jsonl`.
+
+### The morning report
+
+At the end of a run, Night Audit publishes the report of the night, built from its ledger alone:
+
+- `reports/YYYY-MM-DD.md` is committed straight to `main` on GitHub, so Night Audit must be allowed
+  to push there. Your checkout is not changed. These commits are not audited.
+- A Slack message, once per night, when the variable named by `report.slackWebhookEnv` is set.
+- `reports/YYYY-MM-DD.html` is written to your checkout and not committed. It is one file that loads
+  nothing; its first 1200x630 pixels are a card for a screenshot. `report.html: false` turns it off.
+
+A night lasts from noon to noon in local time and has the date on which it starts. Known secrets and
+text that looks like a token are removed. When something could not be published, `run` says so and
+ends with exit code 1.
+
+```sh
+node /path/to/night-audit/src/cli/index.ts report --date 2026-12-18
+```
+
+This writes both files into your checkout again and publishes nothing. Without `--date`, it takes the
+last night in which a commit was finished.
 
 ## Windows (WSL2)
 

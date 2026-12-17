@@ -80,7 +80,7 @@ export function classifyNewTestFailure(
 export interface CommitBudget {
   minutes: number;
   mutants: number;
-  /** Starts of Tirion: the sum of `attempts` in the results of `runTirion`. */
+  /** Starts of Tirion: the sum of `attempts` in the results of `runTirion`, without those that the provider refused. */
   tirionRuns: number;
 }
 

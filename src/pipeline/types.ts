@@ -4,7 +4,7 @@ import type { Clock } from "../clock.ts";
 import type { NightAuditConfig } from "../config/schema.ts";
 import type { Git } from "../git/command.ts";
 import type { PullRequests } from "../git/github.ts";
-import type { CommitStage, StepKey } from "../ledger/entries.ts";
+import type { CommitStage, FailureCause, StepKey } from "../ledger/entries.ts";
 import type { Ledger } from "../ledger/ledger.ts";
 import type { SonarClient } from "../sonar/client.ts";
 import type { SonarIssue } from "../sonar/issues.ts";
@@ -25,7 +25,10 @@ export interface PipelineDeps {
   sonar: Pick<SonarClient, "waitForAnalysis" | "newIssues" | "qualityGate">;
   tirion: (request: TirionRequest) => Promise<TirionRun>;
   adapters: Pick<LanguageAdapter, "detect">;
-  /** Whether the run should start nothing new. A commit that was begun is finished. Without it, never. */
+  /**
+   * Whether the run should start nothing new. A commit that was begun is finished, unless the model
+   * provider refuses: then it stays in the queue. Without it, never.
+   */
   timeUp?: () => boolean;
   /** Receives the events of the Omega workflow. Without it, they stay in memory. */
   trace?: TraceSink;
@@ -74,7 +77,8 @@ export type FixOutcome =
   | ({ state: "ready"; killed: Mutant[]; unkilled: Mutant[]; issues: SonarIssue[]; note: string } & FixCommit)
   /** A correct-looking test fails on the current code. It goes into a pull request that is never merged. */
   | ({ state: "suspected-bug"; failures: { file: string; name: string; output: string }[] } & FixCommit)
-  | { state: "parked"; reason: string };
+  /** `cause` is missing in older ledgers and when it is not known. */
+  | { state: "parked"; reason: string; cause?: FailureCause };
 
 export type Fix = { source: FixSource } & FixOutcome;
 

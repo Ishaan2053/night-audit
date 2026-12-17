@@ -3,6 +3,7 @@ import type { Git } from "../git/command.ts";
 import { branchFor, inCheckout } from "./checkout.ts";
 import { FixCheckout } from "./fix-checkout.ts";
 import { fixIssues } from "./fix-issues.ts";
+import { StepFailure } from "./failure.ts";
 import { commitBudget } from "./guardrails.ts";
 import { killMutants } from "./kill-mutants.ts";
 import { Meter } from "./meter.ts";
@@ -14,6 +15,17 @@ export interface FixJob {
   branch: string;
   base: string;
   meter: Meter;
+}
+
+/** A fix that is finished is worth recording, also when the machine fails during the next one. */
+async function keepingEarlier(earlier: Fix, source: FixSource, work: () => Promise<Fix>): Promise<Fix> {
+  try {
+    return await work();
+  } catch (error) {
+    const isFinished = earlier.state === "ready" || earlier.state === "suspected-bug";
+    if (!isFinished || !(error instanceof StepFailure)) throw error;
+    return { source, state: "parked", reason: error.message, cause: error.failure.cause };
+  }
 }
 
 /**
@@ -40,6 +52,7 @@ export async function fixerStage(context: StageContext): Promise<FixerResult> {
 
   // The tests come first: they are what can be merged without a person.
   const tests = await fix("mutator", survivors.length, killMutants);
-  const issues = await fix("analyst", resultOf(context, "analyst").issues.length, fixIssues);
+  const found = resultOf(context, "analyst").issues.length;
+  const issues = await keepingEarlier(tests, "analyst", () => fix("analyst", found, fixIssues));
   return { fixes: [tests, issues], used: meter.used };
 }

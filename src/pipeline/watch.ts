@@ -33,7 +33,8 @@ async function poll(deps: PipelineDeps): Promise<Pick<WatchResult, "problem">> {
 
 /**
  * Audits what is merged during the next `hours`. When the time is up, the commit in progress is
- * finished and the others stay in the queue for the next run.
+ * finished and the others stay in the queue for the next run. So does the one in progress while it
+ * waits for the model provider.
  */
 export async function watch(deps: PipelineDeps, hours: number): Promise<WatchResult> {
   const { clock, ledger, log } = deps;

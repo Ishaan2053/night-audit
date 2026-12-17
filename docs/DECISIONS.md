@@ -1,5 +1,23 @@
 # Decisions
 
+## T25: Wait out plan limits
+
+- `isProviderBusy` is now true only for a refusal. A lost connection keeps its own waits of 1, 5, 15 and 30
+  minutes and still counts as Tirion runs; `classifyTirion` treats both as `machine`.
+- `budgets.planWaitHours` counts from the first refusal of a job, also if Tirion worked in between. The last
+  wait is shortened, so that the last try comes exactly at its end. The three short waits always happen.
+- Reset times in the messages are not read: their format is not documented.
+- A refused try is not a Tirion run, but the minutes it took count. When the commit's minutes are used up,
+  there is no further wait, since Tirion would have no time to work.
+- **A step can be left open**: `StepLeftOpen` ends it without an entry in the ledger when the time of the run
+  is up. The end is checked before each wait, every minute of the 20-minute waits, and after each short one,
+  so a run can end up to 15 minutes late. The next run starts the whole Fixer step again, also a first fix
+  that was finished: the ledger has no place for half a step.
+- A stage is skipped unless the stage before it is done. Otherwise the Gatekeeper would park a commit whose
+  Fixer was left open.
+- A batch whose first commit comes back after its Reporter finished gets the id `batch-<sha>-r2`, and so on.
+- The cause `machine` is in the recorded fix only. The parked step gets it with T26.
+
 ## T24: Machine or commit failure
 
 - `src/pipeline/failure.ts` sorts errors into `machine` and `commit`. Nothing uses the result yet (T25, T26).

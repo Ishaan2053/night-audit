@@ -113,7 +113,7 @@ describe("budget", () => {
 
   it("takes the limits from the configuration", () => {
     expect(
-      commitBudget({ minutesPerCommit: 5, mutantsPerCommit: 6, maxAttemptsPerMutant: 2, mutationWorkers: 3 }),
+      commitBudget({ minutesPerCommit: 5, mutantsPerCommit: 6, maxAttemptsPerMutant: 2, mutationWorkers: 3, planWaitHours: 6 }),
     ).toEqual({ minutes: 5, mutants: 6, tirionRuns: TIRION_RUNS_PER_COMMIT });
   });
 

@@ -26,8 +26,8 @@ State on 2026-12-17. A box is ticked only when the point is done, not when it is
 ## To do before the official run
 
 - [ ] Read the open points in [ACCEPTANCE.md](ACCEPTANCE.md).
-- [ ] T20 plans `replay --count 18`, but only the release commit `f06c800` is left to replay on the ufo
-      fork. Its `main` must first go back about 18 commits. See [FORKS.md](FORKS.md).
+- [ ] The ufo fork has only the release commit `f06c800` left to replay. T38 adds a script that sets its `main`
+      back to July 2024, which gives 53 commits. Run it as T55 says.
 - [ ] Switch off sleep in Windows and keep WSL alive. A gap shows up in the run log.
 - [ ] Start the run from a normal terminal, not from inside a Tirion session: its sandbox makes `pnpm` and
       `pip` fail.

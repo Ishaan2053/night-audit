@@ -1,0 +1,3 @@
+# Log files that nearly every ticket adds to: keep the lines of both sides.
+docs/DECISIONS.md merge=union
+docs/BUILD_LOG.md merge=union

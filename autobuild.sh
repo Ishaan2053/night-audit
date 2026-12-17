@@ -324,7 +324,7 @@ failed_checks_log() {  # writes failing check summary + failed job logs to a fil
 
 finish_with_pr() {  # finish_with_pr <id> <title> <branch> <verify>
   local id="$1" title="$2" branch="$3" verify="$4" round=0 rc
-  git push -q -u origin "$branch"
+  git push -q --force-with-lease -u origin "$branch"  # always a ticket/ branch, never main
   if ! gh pr view "$branch" --json number >/dev/null 2>&1; then
     gh pr create --base "$MAIN" --head "$branch" --title "$id: $title" \
       --body "Ticket $id from TICKETS.md. Implemented by Tirion (headless) via autobuild.sh." >/dev/null

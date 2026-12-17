@@ -277,6 +277,9 @@ nightaudit replay --once                    # one more commit, then stop
 - **Omega** is the agent runtime inside the product. It is not used to write code for this repository.
 - `OPERATOR.md` is a runbook for an AI assistant, such as Claude Code, that watches `autobuild.sh` and
   restarts it. It forbids the assistant to write code, tests or docs.
+- **Claude Code** planned the second phase (`TICKETS.md` from T21, `docs/ROADMAP.md`) and operates the build
+  and the rehearsals. It wrote no product code or tests. It changed one line of `autobuild.sh` and added
+  `.gitattributes`.
 
 ## Limits
 

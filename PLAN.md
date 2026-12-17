@@ -47,7 +47,7 @@ separate prize.
 | SonarQube Cloud Free | Analyses `main` and PRs that target `main`. No other branches. No custom quality gates. Coverage needs CI-based analysis (automatic analysis off). | Every fix is a PR against `main`. Scanner runs in GitHub Actions. Default gate. |
 | StrykerJS | `--mutate "src/file.ts:10-20"` line ranges; JSON reporter. Under pnpm the Vitest plugin must be listed in `plugins`. | Diff-scoped mutation works. Always set `plugins`. |
 | mutmut 3 | Filters by mutant name pattern (`pkg.mod.x_func*`), config key `source_paths`, POSIX fork | Map changed lines to functions. Needs per-repo tuning. |
-| Fork test: unjs/ufo | 489 tests in 2 s. Latest fix `5cd9e67` (`src/utils.ts` ~331–334): 17 mutants, 16 killed, **1 survivor** (Regex mutant on line 333) in 6 s | TypeScript demo target and first end-to-end case |
+| Fork test: unjs/ufo | 489 tests in 2 s. Latest fix `5cd9e67` (`src/utils.ts` ~331–334): 17 mutants, 16 killed, **1 survivor** (Regex mutant on line 333) in 6 s. Only 5 of the 17 are on changed lines, see `docs/ACCEPTANCE.md` | TypeScript demo target and first end-to-end case |
 | Fork test: humanize | 762 tests pass in 5.5 s; mutmut clean run failed in its mutated copy on first try | Python adapter has a spike; fallback cosmic-ray or another repo |
 
 Still unconfirmed, tested in tickets T03/T04: live kill-and-resume of an Omega
@@ -177,7 +177,28 @@ used. Quiet day: "Nothing merged. Nothing to audit."
 
 1. 0:00 Problem in one sentence; the pitch line.
 2. 0:20 Tirion building a ticket headless with SonarQube checks; PR with gate.
-3. 0:55 `nightaudit run` on the ufo fork: commit `5cd9e67`, 17 mutants, the survivor on line 333, Tirion writes the test that kills it, gate passes, tests-only merge.
+3. 0:55 `nightaudit run` on the ufo fork: commit `5cd9e67`, 5 mutants on the changed lines, the survivor on line 333, Tirion writes the test that kills it, gate passes, tests-only merge.
 4. 1:50 Pull the plug: kill mid-step, restart, it resumes; ledger shows no duplicate PR.
 5. 2:20 Morning report: Markdown, Slack, the card. A parked suspected bug.
 6. 2:45 Six-hour log heartbeat and the SonarQube project page.
+
+## 12. Second phase (from Dec 17, evening)
+
+T00–T19 built the product above. The second phase is planned in
+`docs/ROADMAP.md` and ticketed as T21–T78. Where it differs from the sections
+above, the ticket is right. The rules that hold for all of these tickets:
+
+1. **Fixed code decides, agents advise.** New Omega agents (Analyst brief, mutant
+   triage, reviewer) run on a Claude plan. They change order, text and one extra
+   round of work. They never relax the merge policy, CI, the quality gate or a
+   check on Tirion's work, and the reviewer never blocks a merge.
+2. **Every agent has a fallback.** No model, a plan limit or a bad answer means
+   the fixed rules of the first phase, and the report says so.
+3. **Off by default** in code: agents (`agents.model: none`) and fuzzing. Drill,
+   demo and unit tests never call a model or a live service.
+4. **Machine failures are retried, commit failures are parked.** Plan limits are
+   waited out.
+5. **The ledger stays the source of truth**, also for the report. The steps of
+   the Omega workflow do not change.
+6. Official run on Monday Dec 21: the ufo fork, all commits that are left to
+   replay. humanize and this repository get runs of their own.

@@ -24,7 +24,7 @@ import { createRedactor } from "../report/redact.ts";
 import { SonarClient } from "../sonar/client.ts";
 import { sonarMcpClient, type SonarMcp } from "../sonar/mcp.ts";
 import { runTirion } from "../tirion/run.ts";
-import { traceSink } from "../trace.ts";
+import { openTrace } from "../trace.ts";
 import { parseHours } from "./hours.ts";
 import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
 import type { CliOptions } from "./parser.ts";
@@ -134,7 +134,7 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
     output.out(`${now().toISOString()} ${line}`);
   };
   const redact = createRedactor(Object.values(secrets) as (string | undefined)[]);
-  const trace = traceSink(env);
+  const { sink: trace, close: closeTrace } = openTrace(cwd, nightOf(now()), env, log);
   const agents = services.agents ?? createAgents({ config: config.agents, clock, env, redact, trace });
   const sonarMcp = services.sonarMcp ?? mcpOpener(config, secrets.sonarToken);
   const ledger = openLedger(join(cwd, LEDGER_FILE), { now });
@@ -175,6 +175,7 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
       if (limit !== undefined || hasWorked) await publishRunLogs({ config, git, ledger, clock, log }, [...nights, nightOf(now())]);
     }
   } finally {
+    await closeTrace();
     ledger.close();
   }
 }

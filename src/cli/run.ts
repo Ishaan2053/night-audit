@@ -22,6 +22,7 @@ import { publishRunLogs } from "../report/publish-run-log.ts";
 import { publishReports, unreportedNights } from "../report/publish.ts";
 import { createRedactor } from "../report/redact.ts";
 import { SonarClient } from "../sonar/client.ts";
+import { sonarMcpClient, type SonarMcp } from "../sonar/mcp.ts";
 import { runTirion } from "../tirion/run.ts";
 import { traceSink } from "../trace.ts";
 import { parseHours } from "./hours.ts";
@@ -57,7 +58,7 @@ export interface RunOverrides {
   send?: typeof fetch;
   gh?: Gh;
   clock?: Clock;
-  services?: Partial<Pick<PipelineDeps, "sonar" | "tirion" | "adapters" | "agents">>;
+  services?: Partial<Pick<PipelineDeps, "sonar" | "tirion" | "adapters" | "agents" | "sonarMcp">>;
 }
 
 interface RunSettings {
@@ -111,6 +112,12 @@ function nightBefore(repo: string, log: (line: string) => void): string[] {
   }
 }
 
+/** Only when an agent would use it, and with a token for it. */
+function mcpOpener(config: NightAuditConfig, token: string | undefined): (() => SonarMcp) | undefined {
+  if (config.agents.model === "none" || token === undefined) return undefined;
+  return () => sonarMcpClient({ token, organization: config.sonar.organization });
+}
+
 /** Without a time limit, the run ends when nothing is left to audit. */
 async function audit(deps: PipelineDeps, limit: TimeLimit | undefined): Promise<WatchResult> {
   if (limit !== undefined) return watch(deps, limit.end);
@@ -129,6 +136,7 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
   const redact = createRedactor(Object.values(secrets) as (string | undefined)[]);
   const trace = traceSink(env);
   const agents = services.agents ?? createAgents({ config: config.agents, clock, env, redact, trace });
+  const sonarMcp = services.sonarMcp ?? mcpOpener(config, secrets.sonarToken);
   const ledger = openLedger(join(cwd, LEDGER_FILE), { now });
   const git = openGit(cwd);
   const work = async (limit: TimeLimit | undefined): Promise<void> => {
@@ -143,6 +151,7 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
       tirion: services.tirion ?? ((request) => runTirion(request, { clock, env: { ...env } })),
       adapters: services.adapters ?? configuredAdapters(config, cwd),
       ...(agents && { agents }),
+      ...(sonarMcp && { sonarMcp }),
       trace,
       ...(settings.since !== undefined && { since: settings.since }),
     };

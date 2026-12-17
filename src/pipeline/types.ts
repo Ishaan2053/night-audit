@@ -1,5 +1,6 @@
 import type { TraceSink } from "@future-agi/omega-core";
 import type { Baseline, FileRanges, LanguageAdapter, Mutant, SkippedRange } from "../adapters/types.ts";
+import type { AnalystBrief } from "../agents/analyst-brief.ts";
 import type { AgentRunner, AgentUse } from "../agents/run-agent.ts";
 import type { Clock } from "../clock.ts";
 import type { NightAuditConfig } from "../config/schema.ts";
@@ -10,6 +11,7 @@ import type { Ledger } from "../ledger/ledger.ts";
 import type { LedgerView } from "../ledger/view.ts";
 import type { QualityGate, SonarClient } from "../sonar/client.ts";
 import type { SonarIssue } from "../sonar/issues.ts";
+import type { SonarMcp } from "../sonar/mcp.ts";
 import type { TirionRequest, TirionRun } from "../tirion/run.ts";
 import type { CommitBudget, MergeDecision } from "./guardrails.ts";
 
@@ -29,6 +31,8 @@ export interface PipelineDeps {
   adapters: Pick<LanguageAdapter, "detect">;
   /** Asks a model for advice. Without it, only the fixed rules decide. */
   agents?: AgentRunner;
+  /** Opens a client of the SonarQube MCP server, for the tools of the Analyst's agent. */
+  sonarMcp?: () => SonarMcp;
   /**
    * Whether the run should start nothing new. A commit that was begun is finished, unless the model
    * provider refuses: then it stays in the queue. Without it, never.
@@ -61,6 +65,8 @@ export interface AnalystResult {
   issues: SonarIssue[];
   /** The agents that were asked. Missing when there were none, and in older ledgers. */
   agents?: AgentUse[];
+  /** Advice for Tirion. Missing when no agent was asked, and in older ledgers. */
+  brief?: AnalystBrief;
 }
 
 export interface MutatorResult {

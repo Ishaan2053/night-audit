@@ -3,6 +3,7 @@ import { askTirion } from "./ask-tirion.ts";
 import { classifyTirion, StepFailure } from "./failure.ts";
 import type { FixJob } from "./fixer.ts";
 import { classifyNewTestFailure } from "./guardrails.ts";
+import { describeTestProblems } from "./test-rules.ts";
 import { resultOf, shortSha, type FixOutcome } from "./types.ts";
 
 /** Has Tirion fix the SonarQube issues once, on the lines of the commit only. */
@@ -33,6 +34,8 @@ export async function fixIssues({ context, checkout, branch, base, meter, sessio
   if (outside.length > 0) {
     return { state: "parked", reason: `Tirion changed more than the allowed lines: ${outside.join(", ")}` };
   }
+  const changed = await checkout.changedTests(head);
+  if (changed.length > 0) return { state: "parked", reason: describeTestProblems(changed) };
   const paths = await checkout.paths(head);
   const { failed, lost } = await meter.time(() => checkout.test(baseline));
   const broken = failed

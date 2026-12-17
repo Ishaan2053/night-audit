@@ -1,5 +1,22 @@
 # Decisions
 
+## T32: Existing tests are append-only
+
+- **This closes the gap of T14** that a loosened assertion in an old test was not detected.
+- The rules read lines, not syntax. They are strict on purpose: a good change that edits an old line is parked
+  too. In particular, a new value in a one-line list changes that line, and a removed empty line counts.
+- Added lines are judged without the old lines that reappear among them. A word such as `.skip` that was there
+  before is no problem, and a comment around an old line is seen as one that is not closed.
+- `/*` inside a string, such as `"src/**"`, is not a comment. The other words are also refused in strings
+  and comments. `return` at the end of a line counts as a bare `return;`.
+- The exception for imports is for `import` statements only. A `require` that gets more names is refused.
+- Files in other formats, such as snapshots and JSON, only have the rule about removed lines.
+- Not detected: new code in an old test that changes a value before it is checked, or an old block put inside
+  a string. The second mutation run notices that when a mutant on the audited lines survives because of it.
+- That comparison allows as many new survivors as there were `flakyKills` and `errors` in the first run. It
+  cannot tell which mutants those were, since the ledger has only their number.
+- The reason of a parked commit lists five problems at most, and the number of the others.
+
 ## T31: Evidence in the ledger
 
 - `StepFailure` (T26) already had an optional `result`, and `recordStep` already passed it to the ledger.
@@ -273,8 +290,8 @@
   `nightaudit/<shortsha>-mutator` and `-analyst`, `<sha>:mutator:pr`, `:push`, `:merge`. Mutation
   runs on the local branch `-audit`.
 - Checks on Tirion's work, in code: new tests may touch only test paths; a SonarQube fix may change
-  only lines of the commit; no test that passed may be gone or skipped. A loosened assertion in an
-  old test is not detected. Surviving mutants are tested again; only tests that kill one are kept.
+  only lines of the commit; no test that passed may be gone or skipped. Existing tests are
+  append-only since T32. Surviving mutants are tested again; only tests that kill one are kept.
   That second mutation run does not count towards `mutantsPerCommit`.
 - A suspected bug gets a pull request that is never merged, and the commit is parked. A parked
   step has no result in the ledger, so T15 must take the links from the `:pr` effects.

@@ -310,7 +310,8 @@ describe("the Fixer", () => {
 
   it.each([
     ["changes a source file", "weak\n", (cwd: string) => { write(cwd, SOURCE_FILE, "strong\n"); }, "files that are not tests: src/price.ts"],
-    ["removes an old test", "weak\n", (cwd: string) => { write(cwd, "test/old.test.ts", ""); }, "removed or skipped tests: test/old.test.ts: old"],
+    ["removes an old test", "weak\n", (cwd: string) => { write(cwd, "test/old.test.ts", ""); }, "changed existing tests: test/old.test.ts: old test"],
+    ["loosens an assertion", "weak\n", (cwd: string) => { write(cwd, "test/old.test.ts", "old\n"); write(cwd, TEST_FILE, "kills\n"); }, "changed existing tests: test/old.test.ts: old test"],
     ["fixes more than the lines of the commit", "old\nfine smell\n", (cwd: string) => { write(cwd, SOURCE_FILE, "other\nfine\n"); }, "more than the allowed lines: src/price.ts"],
     ["breaks a test with a fix", "old\nfine smell\n", (cwd: string) => { write(cwd, SOURCE_FILE, "old\nbroken\n"); }, "after the fix: test/old.test.ts: old"],
   ])("parks the commit when Tirion %s", async (_name, source, work, reason) => {
@@ -325,6 +326,76 @@ describe("the Fixer", () => {
     await run();
     expect(reasons()).toEqual([expect.stringContaining(reason)]);
     expect(world.gh.pulls).toEqual([]);
+  });
+
+  it("parks the commit when a SonarQube fix edits a line of a test", async () => {
+    fork.clone.write("nightaudit.yml", `${CONFIG}scope:\n  include: ["src/**", "test/**"]\n`);
+    merge("old\n");
+    await run();
+    // The commit changed the test too, so its lines are among those that the fix may change.
+    fork.pushFilesToOrigin({ [SOURCE_FILE]: "old\nfine smell\n", "test/old.test.ts": "old test\n" });
+    world.tirion = ({ cwd }) => {
+      write(cwd, SOURCE_FILE, "old\nfine\n");
+      write(cwd, "test/old.test.ts", "loose test\n");
+      return DONE;
+    };
+    await run();
+    expect(reasons()).toEqual([expect.stringContaining("changed existing tests: test/old.test.ts: old test")]);
+    expect(world.gh.pulls).toEqual([]);
+  });
+
+  it("merges tests that were appended to an existing file", async () => {
+    merge("old\n");
+    merge("old test\n", TEST_FILE);
+    await run();
+    merge("weak\n");
+    world.tirion = ({ cwd }) => {
+      write(cwd, TEST_FILE, "old test\nkills\n");
+      return DONE;
+    };
+    await run();
+    expect(reasons()).toEqual([]);
+    expect(world.state).toMatchObject({ creates: 1, merges: 1 });
+  });
+
+  it("delivers an accepted attempt when the next one changes an old test", async () => {
+    merge("old\n");
+    merge("old test\n", "test/old.test.ts");
+    await run();
+    const sha = merge("hard\nweak\n");
+    world.tirion = ({ cwd }, _prompt, call) => {
+      write(cwd, TEST_FILE, `kills ${String(call)}\n`);
+      if (call === 2) write(cwd, "test/old.test.ts", "loose test\n");
+      return DONE;
+    };
+    await run();
+    expect(world.ledger.status(`${sha}:fixer`)).toMatchObject({
+      result: { fixes: [{ state: "ready", killed: [{ line: 2 }], note: expect.stringContaining("changed existing tests") as string }, {}] },
+    });
+    expect(world.state.merges).toBe(1);
+    expect(fork.clone.run("--git-dir", fork.origin, "show", "main:test/old.test.ts")).toBe("old test");
+  });
+
+  it.each([
+    ["parks the commit when the new tests lose a kill", "killed", [expect.stringContaining("the new tests kill fewer mutants than before")], 0],
+    ["accepts a new survivor that could not be tested before", "error", [], 1],
+  ] as const)("%s", async (_name, before, expected, merges) => {
+    merge("weak\nweak\nfine\n");
+    world.adapter = (dir) => {
+      const adapter = new FakeAdapter(dir);
+      const mutate = adapter.mutate.bind(adapter);
+      adapter.mutate = async (files) => {
+        const result = await mutate(files);
+        if (result.status !== "tested") return result;
+        // With the new tests, the first two mutants are killed and the third one survives.
+        const third = result.mutants[0]?.status === "killed" ? "survived" : before;
+        return { ...result, mutants: result.mutants.map((mutant) => (mutant.line === 3 ? { ...mutant, status: third } : mutant)) };
+      };
+      return adapter;
+    };
+    await run();
+    expect(reasons()).toEqual(expected);
+    expect(world.state).toMatchObject({ creates: merges, merges });
   });
 
   it("parks the commit when Tirion needs a permission", async () => {

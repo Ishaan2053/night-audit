@@ -190,7 +190,13 @@ Every policy needs green CI **and** a passed SonarQube quality gate. These rules
   waits for you. New tests and SonarQube fixes get a pull request each, so one does not hold up the other.
 - A new test that fails on the current code goes into a pull request that is never merged, and the
   report lists it as a **suspected bug**.
-- New tests are kept only if they kill a mutant. No test that passed before may be gone or skipped.
+- New tests are kept only if they kill a mutant and the mutants that were killed before still are. No test
+  that passed before may be gone or skipped.
+- **Existing tests are append-only**, for new tests and for SonarQube fixes. A test file that was there before
+  may only get new lines: an old line that is changed, moved or removed parks the commit without a pull
+  request. So does a new line there that can switch tests off, such as `.skip`, `.only`, `vi.mock`,
+  `pytest.skip` or a bare `return`, and a new `conftest.py`, setup file or `__mocks__` directory. An import
+  may get more names. If an earlier attempt was good, its tests are still delivered.
 - A SonarQube fix may change only lines of the audited commit.
 - Unstable tests are found before the mutation run and do not count as killing a mutant. mutmut does not
   name the killing test, so for Python this is only noted.
@@ -330,7 +336,6 @@ nightaudit replay --once                    # one more commit, then stop
 - Some mutants cannot be killed, because they do not change what the code does. They cost
   `maxAttemptsPerMutant` attempts and are reported as not killed.
 - mutmut skips module-level code, nested classes and most decorated functions.
-- A loosened assertion in an old test is not detected.
 - "Agent-written" in the report comes from the commit's author and co-author lines. An agent that leaves
   no trace there counts as a person.
 - A parked commit is not audited again by itself. `nightaudit retry` puts it back in the queue, but not while

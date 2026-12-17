@@ -34,6 +34,7 @@ describe("killMutantsPrompt", () => {
   it("has the rules that protect tests and source", () => {
     const prompt = killMutantsPrompt({ mutants: [mutant()], adapter });
     expect(prompt).toContain("Never weaken a test");
+    expect(prompt).toContain("only add lines");
     expect(prompt).toContain("Create or change test files only");
     expect(prompt).toContain("do not edit it to pass");
   });

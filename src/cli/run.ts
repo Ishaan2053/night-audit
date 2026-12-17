@@ -7,13 +7,15 @@ import { CONFIG_FILE, loadConfig, type Env } from "../config/load.ts";
 import type { NightAuditConfig } from "../config/schema.ts";
 import { openGit } from "../git/command.ts";
 import { ghCli, PullRequests, type Gh } from "../git/github.ts";
+import { clockTime } from "../heartbeat/format.ts";
 import { withHeartbeat } from "../heartbeat/heartbeat.ts";
+import { newLimit, planLimit, type TimeLimit } from "../heartbeat/planned-end.ts";
 import { LedgerLockedError } from "../ledger/lock.ts";
 import { LEDGER_FILE, openLedger } from "../ledger/ledger.ts";
 import { runPipeline } from "../pipeline/run.ts";
 import type { PipelineDeps } from "../pipeline/types.ts";
 import { watch, type WatchResult } from "../pipeline/watch.ts";
-import { publishReports } from "../report/publish.ts";
+import { publishReports, unreportedNights } from "../report/publish.ts";
 import { createRedactor } from "../report/redact.ts";
 import { SonarClient } from "../sonar/client.ts";
 import { runTirion } from "../tirion/run.ts";
@@ -54,15 +56,44 @@ export interface RunOverrides {
   services?: Partial<Pick<PipelineDeps, "sonar" | "tirion" | "adapters">>;
 }
 
+interface RunSettings {
+  hours: number | undefined;
+  /** Ignore the planned end of a run that was killed. */
+  isFresh: boolean;
+}
+
+/** Reads `--hours` and `--fresh`. Throws when they make no sense. */
+function readSettings(options: CliOptions): RunSettings {
+  const hours = parseHours(options["hours"]);
+  const isFresh = options["fresh"] === true;
+  if (isFresh && hours === undefined) throw new Error("--fresh needs --hours: without a time limit there is no planned end to ignore");
+  return { hours, isFresh };
+}
+
+/** Call this with the ledger open, so that no other run is alive, and before the first heartbeat. */
+function chooseLimit(repo: string, { hours, isFresh }: RunSettings, now: Date, log: (line: string) => void): TimeLimit | undefined {
+  if (hours === undefined) return undefined;
+  if (isFresh) return newLimit(hours, now);
+  try {
+    const limit = planLimit(repo, hours, now);
+    if (limit.isKept) log(`the run before was killed, so its planned end is kept: ${clockTime(limit.end.toISOString())}; --fresh plans a new one`);
+    return limit;
+  } catch (error) {
+    // The audit is worth more than its log.
+    log(`could not read the planned end of the run before: ${error instanceof Error ? error.message : String(error)}`);
+    return newLimit(hours, now);
+  }
+}
+
 /** Without a time limit, the run ends when nothing is left to audit. */
-async function audit(deps: PipelineDeps, hours: number | undefined): Promise<WatchResult> {
-  if (hours !== undefined) return watch(deps, hours);
+async function audit(deps: PipelineDeps, limit: TimeLimit | undefined): Promise<WatchResult> {
+  if (limit !== undefined) return watch(deps, limit.end);
   const commits = await runPipeline(deps);
   deps.log(commits === 0 ? "nothing merged, nothing to audit" : "the queue is empty");
   return { commits };
 }
 
-async function runIn(cwd: string, env: Env, hours: number | undefined, output: CliOutput, overrides: RunOverrides): Promise<void> {
+async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOutput, overrides: RunOverrides): Promise<void> {
   const { clock = systemClock, services = {} } = overrides;
   const { config, secrets } = loadConfig(join(cwd, CONFIG_FILE), env);
   const now = (): Date => clock.now();
@@ -71,7 +102,7 @@ async function runIn(cwd: string, env: Env, hours: number | undefined, output: C
   };
   const ledger = openLedger(join(cwd, LEDGER_FILE), { now });
   const git = openGit(cwd);
-  const work = async (): Promise<void> => {
+  const work = async (limit: TimeLimit | undefined): Promise<void> => {
     const deps: PipelineDeps = {
       config,
       ledger,
@@ -84,16 +115,18 @@ async function runIn(cwd: string, env: Env, hours: number | undefined, output: C
       adapters: services.adapters ?? configuredAdapters(config, cwd),
       trace: traceSink(env),
     };
-    const { commits, problem } = await audit(deps, hours);
+    const { problem } = await audit(deps, limit);
     // Without any finished commit, the report says that nothing was merged. That must be known.
     const isQuiet = problem === undefined && ledger.queue().length === 0;
     // Not a step of the workflow: one night can have many workflows, but has one report.
-    if (commits > 0 || isQuiet) await publishReports({ config, secrets, git, ledger, clock, log, send: overrides.send });
+    // The finished commits can also be those of a run that was killed before it reported them.
+    if (isQuiet || unreportedNights(ledger.entries()).length > 0) await publishReports({ config, secrets, git, ledger, clock, log, send: overrides.send });
     if (problem !== undefined) throw problem;
   };
   try {
     const redact = createRedactor(Object.values(secrets) as (string | undefined)[]);
-    await withHeartbeat({ repo: cwd, markdownDir: config.report.markdownDir, ledger, clock, log, redact, hours }, work);
+    const limit = chooseLimit(cwd, settings, now(), log);
+    await withHeartbeat({ repo: cwd, markdownDir: config.report.markdownDir, ledger, clock, log, redact, limit }, () => work(limit));
   } finally {
     ledger.close();
   }
@@ -106,15 +139,15 @@ export async function runRun(
   output: CliOutput,
   overrides: RunOverrides = {},
 ): Promise<number> {
-  let hours;
+  let settings;
   try {
-    hours = parseHours(options["hours"]);
+    settings = readSettings(options);
   } catch (error) {
     output.err(`nightaudit run: ${error instanceof Error ? error.message : String(error)}`);
     return EXIT_USAGE;
   }
   try {
-    await runIn(cwd, env, hours, output, overrides);
+    await runIn(cwd, env, settings, output, overrides);
     return EXIT_OK;
   } catch (error) {
     if (error instanceof LedgerLockedError) {

@@ -1,10 +1,10 @@
 // Run as a separate process by restart.test.ts:
-// node pipeline-process.ts <clone> <origin> <event at which the process is killed> [broken-install]
+// node pipeline-process.ts <clone> <origin> <event at which the process is killed> [broken-install|none] [hours]
 import { BrokenInstall, World } from "./world.ts";
 
-const [clone, origin, killAt, fault] = process.argv.slice(2);
+const [clone, origin, killAt, fault, hours] = process.argv.slice(2);
 if (clone === undefined || origin === undefined || killAt === undefined) {
-  throw new Error("usage: pipeline-process.ts <clone> <origin> <event> [broken-install]");
+  throw new Error("usage: pipeline-process.ts <clone> <origin> <event> [broken-install|none] [hours]");
 }
 
 const world = new World(clone, origin);
@@ -12,6 +12,6 @@ if (fault === "broken-install") world.adapter = (dir) => new BrokenInstall(dir);
 world.onEvent = (event) => {
   if (event.endsWith(killAt)) process.kill(process.pid, "SIGKILL");
 };
-const { code, err } = await world.run();
+const { code, err } = await world.run(hours === undefined ? {} : { hours });
 console.error(err.join("\n"));
 process.exitCode = code;

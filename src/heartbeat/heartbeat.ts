@@ -4,6 +4,7 @@ import type { Clock } from "../clock.ts";
 import type { LedgerView } from "../ledger/view.ts";
 import { nightOf } from "../report/night.ts";
 import { appendBeat, lastBeat, readBeats, type Beat } from "./beats.ts";
+import type { TimeLimit } from "./planned-end.ts";
 import { renderRunLog } from "./run-log.ts";
 import { openStep } from "./steps.ts";
 
@@ -18,7 +19,8 @@ export interface HeartbeatOptions {
   clock: Clock;
   log: (line: string) => void;
   redact: (text: string) => string;
-  hours: number | undefined;
+  /** Undefined when the run ends with the queue. */
+  limit: TimeLimit | undefined;
 }
 
 /** Relative to the repository. */
@@ -36,7 +38,7 @@ function writeRunLog({ repo, markdownDir, ledger, redact }: HeartbeatOptions, ni
   renameSync(`${file}.tmp`, file);
 }
 
-function record(options: HeartbeatOptions, event: Pick<Beat, "event" | "hours" | "problem">): void {
+function record(options: HeartbeatOptions, event: Pick<Beat, "event" | "hours" | "until" | "isEndKept" | "problem">): void {
   const { repo, ledger, clock, log } = options;
   try {
     const at = clock.now().toISOString();
@@ -49,10 +51,14 @@ function record(options: HeartbeatOptions, event: Pick<Beat, "event" | "hours" |
   }
 }
 
+function limitFields({ hours, end, isKept }: TimeLimit): Pick<Beat, "hours" | "until" | "isEndKept"> {
+  return { hours, until: end.toISOString(), ...(isKept && { isEndKept: true }) };
+}
+
 /** Does the work with a heartbeat: a line per minute in the log, and the run log rebuilt from it. */
 export async function withHeartbeat<T>(options: HeartbeatOptions, work: () => Promise<T>): Promise<T> {
-  const { clock, hours, redact } = options;
-  record(options, { event: "start", ...(hours !== undefined && { hours }) });
+  const { clock, limit, redact } = options;
+  record(options, { event: "start", ...(limit !== undefined && limitFields(limit)) });
   const stop = clock.every(BEAT_MS, () => {
     record(options, { event: "beat" });
   });

@@ -105,6 +105,9 @@ alias nightaudit="node $PWD/src/cli/index.ts"
   in the queue for the next run. So does the commit in progress if it is waiting for a plan limit to end.
 - After a kill, start it again: it continues at the step that was interrupted. A second start while it
   runs ends right away with exit code 0. With `--hours`, a lost connection does not end a run.
+- After a kill or Ctrl-C, the same command with the same `--hours` keeps the planned end of the first start.
+  If that end has passed in the same night (noon to noon), the run finishes the commit in progress,
+  publishes the report and ends. `--fresh` plans new hours from now, and so do other `--hours`.
 - It works in `.nightaudit/`, not in your checkout, so add `.nightaudit/` to `.gitignore`. What it cannot
   finish is parked, with the reason in the report.
 - To start it every night, see [Every night](#every-night).
@@ -112,7 +115,7 @@ alias nightaudit="node $PWD/src/cli/index.ts"
 | Command | What it does |
 |---|---|
 | `nightaudit init` | writes the config, the SonarQube properties and a CI workflow |
-| `nightaudit run [--hours N]` | audits the queue |
+| `nightaudit run [--hours N] [--fresh]` | audits the queue; after a kill, the same `--hours` keep the planned end, unless `--fresh` is given |
 | `nightaudit status` | shows whether a run is alive, its last heartbeat, the step in progress, the queue and what was parked |
 | `nightaudit retry <sha>` | puts a parked commit back in the queue; the next `run` audits it. At least 7 characters of the SHA |
 | `nightaudit retry --machine` | the same for every commit that was parked because the machine or a service failed |

@@ -4,7 +4,7 @@ import { buildReport } from "../../src/report/build.ts";
 import { renderHtml } from "../../src/report/html.ts";
 import { renderMarkdown } from "../../src/report/markdown.ts";
 import { renderSlack } from "../../src/report/slack.ts";
-import { busyNight, NIGHT, nightWithCounts, PLAIN_SECRET, TOKENS } from "./night-ledger.ts";
+import { busyNight, busyNightWithAgents, NIGHT, nightWithCounts, PLAIN_SECRET, TOKENS } from "./night-ledger.ts";
 
 const LINK = "https://github.com/acme/shop/blob/main/reports/2026-12-18.md";
 
@@ -22,6 +22,20 @@ describe("the outputs", () => {
     await expect(md).toMatchFileSnapshot(`snapshots/${name}.md`);
     await expect(`${slack}\n`).toMatchFileSnapshot(`snapshots/${name}.slack.txt`);
     await expect(html).toMatchFileSnapshot(`snapshots/${name}.html`);
+  });
+
+  it("show what the agents used", async () => {
+    const { md, slack, html } = render(busyNightWithAgents());
+    const line = "4 agent runs, 7 model calls, 41k tokens, 2 used fixed rules";
+    await expect(md).toMatchFileSnapshot("snapshots/agents.md");
+    expect(md).toContain(`| Omega | ${line} |`);
+    expect(html).toContain(`<tr><th>Omega</th><td>${line}</td></tr>`);
+    expect(slack).not.toContain("Omega");
+    expect(md).not.toContain("$");
+  });
+
+  it("leave the Omega line out without agent runs", () => {
+    for (const text of Object.values(render(busyNight()))) expect(text).not.toContain("Omega");
   });
 
   it("say so on a quiet day", () => {

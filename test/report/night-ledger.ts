@@ -68,6 +68,23 @@ export function nightWithCounts(counts: Record<string, number>): LedgerEntry[] {
   ];
 }
 
+const AGENT_USES: Record<string, object[]> = {
+  [`${GOOD}:analyst`]: [{ name: "analyst", source: "model", calls: 2, tokens: 12_400 }],
+  [`${GOOD}:fixer`]: [{ name: "triage", source: "model", calls: 3, tokens: 21_000 }],
+  [`${BUG}:analyst`]: [{ name: "analyst", source: "rules", calls: 2, tokens: 7800, reason: "claude reported an error" }],
+  [`${BUG}:fixer`]: [{ name: "triage", source: "rules", calls: 0, tokens: 0, reason: "the limit of 12 model calls for this commit is reached" }],
+};
+
+/** The busy night, with agent runs in the results of the Analyst and the Fixer. */
+export function busyNightWithAgents(): LedgerEntry[] {
+  return busyNight().map((entry) => {
+    if (entry.type !== "step" || entry.state !== "done") return entry;
+    const agents = AGENT_USES[entry.key];
+    if (agents === undefined) return entry;
+    return { ...entry, result: { ...(entry.result as object), agents } as JsonValue };
+  });
+}
+
 /** A night with everything in it. `text` is added wherever text comes from outside. */
 export function busyNight(text = ""): LedgerEntry[] {
   const ready = { state: "ready", branch: "b", head: "c".repeat(40), note: "", killed: [], unkilled: [], issues: [] };

@@ -1,4 +1,6 @@
 import type { LedgerEntry } from "../ledger/entries.ts";
+import { buildReport } from "../report/build.ts";
+import { omegaLine } from "../report/content.ts";
 import { inline } from "../report/markdown.ts";
 import { nightOf } from "../report/night.ts";
 import { MAX_SILENCE_MS, type Beat } from "./beats.ts";
@@ -88,7 +90,14 @@ function stepRow(step: StepRun, redact: RunLogInput["redact"]): string {
   return `| ${localTime(startedAt)} | ${endedAt === undefined ? "" : localTime(endedAt)} | ${took} | ${label} | ${resultText(step, redact)} |`;
 }
 
-function summary({ beats }: RunLogInput, { restarts, gaps, gapMs, longestMs }: Timeline): string[] {
+/** The same line as in the report, from the commits that the night finished. */
+function omegaItem({ entries, night }: RunLogInput): string[] {
+  const line = omegaLine(buildReport(entries, night).agents);
+  return line === undefined ? [] : [`- Omega: ${line}`];
+}
+
+function summary(input: RunLogInput, { restarts, gaps, gapMs, longestMs }: Timeline): string[] {
+  const { beats } = input;
   const last = beats.at(-1);
   const idle = beats.filter(({ event, doing }) => event === "beat" && doing === null).length;
   const total = beats.filter(({ event }) => event === "beat").length;
@@ -99,6 +108,7 @@ function summary({ beats }: RunLogInput, { restarts, gaps, gapMs, longestMs }: T
     `- Restarts after an interruption: ${String(restarts)}`,
     `- Gaps longer than ${duration(MAX_SILENCE_MS)}: ${silent}`,
     `- Heartbeats, one per minute: ${String(total)}, of which ${String(idle)} while waiting because nothing was merged`,
+    ...omegaItem(input),
   ];
 }
 

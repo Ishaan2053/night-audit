@@ -192,7 +192,7 @@ On WSL2 the cron service must be running, [see below](#windows-wsl2).
 | `agents.model` | `none` | `none` or `claude-plan`: ask Claude through the `claude` command, which must be installed and signed in to a Claude plan. No stage asks it yet |
 | `agents.claudeModel` | `sonnet` | the Claude model: an alias or a full name |
 | `agents.timeoutSec` | `120` | seconds for one call of `claude` |
-| `agents.maxCallsPerCommit` | `12` | model calls per commit; not used yet |
+| `agents.maxCallsPerCommit` | `12` | model calls per commit, all agents and tries together. When they are used up, the fixed rules decide. The count is in memory, so it starts again after a restart |
 | `agents.review` | `true` | let an agent review the fixes; not used yet |
 | `agents.remember` | `true` | let the agents keep notes between nights; not used yet |
 
@@ -246,6 +246,11 @@ With every policy, also `none`, Night Audit pushes its report and its run log st
   first 1200x630 pixels are a card for a screenshot. GitHub shows HTML as source, not as a page, so open the
   file in your checkout.
 - One Slack message per night, if a webhook is set.
+- A line **Omega** in the report and the run log, when an agent ran, such as `3 agent runs, 7 model calls, 41k
+  tokens, 2 used fixed rules`: the agent runs of the Analyst and the Fixer of the commits finished that night, how often
+  they started `claude`, the tokens that it reported, and how many runs ended with the fixed rules (no answer, or the
+  limit of `agents.maxCallsPerCommit` reached). It shows no price: the amount that `claude` reports is only a list
+  price, and the calls are on your plan.
 - `reports/runlog-YYYY-MM-DD.md`, in your checkout and, when the run has ended, in a commit of its own on
   `main`: start and end, every step with its times, restarts, and every **gap** of more than three minutes
   without a heartbeat, whether the process was dead or the computer slept. The log of a killed run is

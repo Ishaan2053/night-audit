@@ -1,5 +1,21 @@
 # Decisions
 
+## T44: Model-call budget and Omega line in the report
+
+- `agents.maxCallsPerCommit` is counted in the model provider (`beforeStart` of `claudeModel`), by `job.commit`, over
+  all jobs of one `createAgents` runner: every start of `claude` counts, also repairs, tool turns and the second try
+  after a busy answer. A refused call starts no process and is not in `AgentUse.calls`. A job whose commit is already
+  at the limit starts nothing; no wait for a busy second try that could not call.
+- **The count is in memory only.** After a kill or restart it starts again at 0, so one commit can use more than the
+  limit over several processes. Keeping it in the ledger was not part of the ticket.
+- The reason is the message of the limit, also when Omega wraps it.
+- `spendBudget: { mode: "warn", maxRunTokens: 100_000 }` only warns: `block` would refuse every call, because
+  `claude` cannot cap its output.
+- The Omega line counts the agent runs of the commits that the night finished, from the ledger. The run log uses the
+  same `buildReport` and `omegaLine`, so it does not count runs of commits that are not finished yet. Slack has no
+  Omega line: the ticket names Markdown and HTML, and Slack keeps its five lines. Tokens are rounded to thousands
+  (`41k`) from 1000 on.
+
 ## T43: One trace per night
 
 - `openTrace` has a sixth parameter, the time limit of `close` (10 seconds by default), so a test need not wait 10 seconds.

@@ -61,6 +61,15 @@ export interface NightReport {
   parked: { sha: string; stage: string; reason: string }[];
   flakyTests: TestRef[];
   used: CommitBudget;
+  /** The agent runs of the Analyst and the Fixer. `rules` counts those that ended with the fixed rules. */
+  agents: AgentsUsed;
+}
+
+export interface AgentsUsed {
+  runs: number;
+  calls: number;
+  tokens: number;
+  rules: number;
 }
 
 /** What the ledger has about one finished commit. A parked commit lacks the later stages. */
@@ -152,6 +161,17 @@ function suspectedBugs({ sha, results, pulls }: Audit): SuspectedBug[] {
   });
 }
 
+/** From the ledger only. Older entries have no `agents`. */
+function agentsUsed(audits: readonly Audit[]): AgentsUsed {
+  const uses = audits.flatMap(({ results: { analyst, fixer } }) => [...(analyst?.agents ?? []), ...(fixer?.agents ?? [])]);
+  return {
+    runs: uses.length,
+    calls: uses.reduce((total, { calls }) => total + calls, 0),
+    tokens: uses.reduce((total, { tokens }) => total + tokens, 0),
+    rules: uses.filter(({ source }) => source === "rules").length,
+  };
+}
+
 function uniqueTests(tests: readonly TestRef[]): TestRef[] {
   return [...new Map(tests.map((test) => [testKey(test), test])).values()];
 }
@@ -207,5 +227,6 @@ export function buildReport(
     flakyTests: uniqueTests(audits.flatMap(({ results }) => results.mutator?.baseline.flaky ?? [])),
     // The Fixer continues the count of the Mutator.
     used: audits.reduce((used, { results }) => spend(used, (results.fixer ?? results.mutator)?.used ?? {}), NOTHING_USED),
+    agents: agentsUsed(audits),
   };
 }

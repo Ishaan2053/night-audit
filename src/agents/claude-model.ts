@@ -37,6 +37,8 @@ export interface ClaudeModelOptions {
   redact: (text: string) => string;
   /** Receives every start of `claude` and the tokens that it reports. */
   count?: ModelCount;
+  /** Called before each start of `claude`. When it throws, `claude` is not started. */
+  beforeStart?: () => void;
 }
 
 /** Never has the text of the answer: it can quote the code or the secrets of the audited repository. */
@@ -231,13 +233,14 @@ function readTurn(value: unknown, { tools }: ModelRequest): Pick<ModelResponse, 
  * no files: it only names the tool of the request to call, and Omega calls it.
  */
 export function claudeModel(options: ClaudeModelOptions): ModelProvider {
-  const { count = { calls: 0, tokens: 0 }, redact } = options;
+  const { count = { calls: 0, tokens: 0 }, redact, beforeStart } = options;
   return {
     id: CLAUDE_PLAN,
     supports: ["text"],
     requestModel: options.model,
     generate: async (request): Promise<ModelResponse> => {
       const schema = answerSchema(request);
+      beforeStart?.();
       count.calls += 1;
       const output = await callClaude(options, request, schema);
       const usage = readUsage(output.reply);

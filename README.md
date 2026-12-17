@@ -266,6 +266,16 @@ local version.
 A night lasts from noon to noon in local time and has the date on which it starts. When something could
 not be published, `run` says so and ends with exit code 1. For the run log, it is only a warning.
 
+## Traces
+
+Each `nightaudit run` writes Omega's events of the workflow and of the agents to
+`.nightaudit/traces/<night>.json` in the audited repository: one file per night, continued by a second run or after
+a restart. The events hold no prompts, answers or tool arguments. The file is never committed.
+
+With `FI_API_KEY` and `FI_SECRET_KEY` in `~/.nightaudit.env`, the same events also go to Future AGI;
+`FI_PROJECT_NAME=night-audit` names the project there. A trace that cannot be written or sent is logged and never
+fails the audit.
+
 ## The pull-the-plug drill
 
 ```sh

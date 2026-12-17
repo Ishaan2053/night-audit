@@ -1,5 +1,14 @@
 # Decisions
 
+## T43: One trace per night
+
+- `openTrace` has a sixth parameter, the time limit of `close` (10 seconds by default), so a test need not wait 10 seconds.
+- The wrapped sink's `record` never rejects; the first error is logged, later ones are dropped. A `close` that fails
+  or times out logs one line. Both only log: tracing never changes the exit code.
+- The night is that of the start of `run`, so a run over noon stays in one file. The trace is opened after the
+  config is loaded and closed before the ledger; a run that ends because another is alive writes nothing.
+- Workflow runs and agent runs keep their own `traceId`s in the file; they are not nested.
+
 ## T42: Mutant triage agent
 
 - The triage is asked in the Fixer, not in the Mutator, so the steps of the workflow stay the same. It is skipped

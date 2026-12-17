@@ -98,9 +98,17 @@ alias nightaudit="node $PWD/src/cli/index.ts"
    ```sh
    nightaudit run               # until no commit is left
    nightaudit run --hours 7     # looks for new commits every five minutes until the time is up
+   nightaudit run --since <sha> # every commit of main after this one, such as those of last weekend
    ```
 
 - The first run audits only the newest commit of `main`. Later runs continue from there.
+- `--since` takes the last commit that you do **not** want audited: a SHA, short or full, or a local tag. The
+  commits after it are audited oldest first. Night Audit's own merges and reports are skipped, and so is what
+  was queued before, so the same command is safe to repeat, also with `--hours`.
+- After a kill, repeat the same command **with** `--since`. If the kill came before the first commit was
+  queued, a first run without it audits only the newest commit.
+- Later runs without `--since` continue after the commit that was queued last. What lies between an older
+  audit and a newer `--since` is therefore left out, until you give an earlier commit.
 - When the time is up, the commit in progress is finished and the report is published. The others stay
   in the queue for the next run. So does the commit in progress if it is waiting for a plan limit to end.
 - After a kill, start it again: it continues at the step that was interrupted. A second start while it
@@ -115,7 +123,7 @@ alias nightaudit="node $PWD/src/cli/index.ts"
 | Command | What it does |
 |---|---|
 | `nightaudit init` | writes the config, the SonarQube properties and a CI workflow |
-| `nightaudit run [--hours N] [--fresh]` | audits the queue; after a kill, the same `--hours` keep the planned end, unless `--fresh` is given |
+| `nightaudit run [--hours N] [--since <sha>] [--fresh]` | audits the queue; `--since` adds every commit of `main` after the given one; after a kill, the same `--hours` keep the planned end, unless `--fresh` is given |
 | `nightaudit status` | shows whether a run is alive, its last heartbeat, the step in progress, the queue and what was parked |
 | `nightaudit retry <sha>` | puts a parked commit back in the queue; the next `run` audits it. At least 7 characters of the SHA |
 | `nightaudit retry --machine` | the same for every commit that was parked because the machine or a service failed |

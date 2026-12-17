@@ -37,21 +37,40 @@ async function isReportCommit({ git, config }: PipelineDeps, sha: string): Promi
   return paths.length > 0 && paths.every((path) => isReportPath(config.report.markdownDir, path));
 }
 
+/** The full SHA of the commit given with `--since`. Throws when it is not part of `main`. */
+async function resolveSince({ git, config }: PipelineDeps, since: string, head: string): Promise<string> {
+  const problem = `${since} is not a commit of ${config.mainBranch}`;
+  let sha: string;
+  let common: string;
+  try {
+    sha = await resolveCommit(git, since);
+    common = (await git.run(["merge-base", sha, head])).trim();
+  } catch (error) {
+    throw new Error(problem, { cause: error });
+  }
+  if (common !== sha) throw new Error(problem);
+  return sha;
+}
+
 /**
- * Queues the commits that reached `main` since the newest one in the queue. In a new ledger there
- * is none, so the audit starts with the newest commit of `main`.
+ * Queues the commits that reached `main` after `since` or, without it, after the newest one in the
+ * queue. In a new ledger there is none, so the audit starts with the newest commit of `main`.
  */
 export async function queueNewCommits(deps: PipelineDeps): Promise<void> {
   const { git, ledger } = deps;
   const { ref, head } = await fetchMain(deps);
-  const last = ledger.entries().findLast((entry) => entry.type === "queued");
-  if (last === undefined) {
+  const start =
+    deps.since === undefined
+      ? ledger.entries().findLast((entry) => entry.type === "queued")?.sha
+      : await resolveSince(deps, deps.since, head);
+  if (start === undefined) {
     ledger.enqueue([head]);
     return;
   }
   const own = ownMerges(ledger);
-  for (const sha of await commitsAfter(git, last.sha, ref)) {
-    if (!own.has(sha) && !(await isReportCommit(deps, sha))) ledger.enqueue([sha]);
+  for (const sha of await commitsAfter(git, start, ref)) {
+    // The last check is slow, and this runs at every poll.
+    if (!ledger.isQueued(sha) && !own.has(sha) && !(await isReportCommit(deps, sha))) ledger.enqueue([sha]);
   }
 }
 

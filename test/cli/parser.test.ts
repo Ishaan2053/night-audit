@@ -36,6 +36,11 @@ describe("parseCli", () => {
     expect(parseCli(["retry", "--machine"])).toEqual({ kind: "command", name: "retry", options: { machine: true } });
   });
 
+  it("reads the first commit of run", () => {
+    expect(parseCli(["run", "--since", "abc1234"])).toEqual({ kind: "command", name: "run", options: { since: "abc1234" } });
+    expect(parseCli(["run", "--since="])).toEqual({ kind: "command", name: "run", options: { since: "" } });
+  });
+
   it("reads a flag, which takes no value", () => {
     expect(parseCli(["replay", "--once"])).toEqual({ kind: "command", name: "replay", options: { once: true } });
     expect(parseCli(["run", "--hours", "7", "--fresh"])).toEqual({ kind: "command", name: "run", options: { hours: "7", fresh: true } });

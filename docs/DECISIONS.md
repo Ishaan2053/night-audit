@@ -1,5 +1,20 @@
 # Decisions
 
+## T33: Audit from a given commit
+
+- **`--since` replaces the starting point, not the queue.** It is the last commit that is not audited. A wrong
+  one ends the run with exit code 1, also with `--hours`: waiting does not make it right.
+- An interrupted batch is finished before `--since` is read, so a wrong commit is only reported after that.
+- Commits are still queued one by one. After a kill in between, a run without `--since` continues after the
+  last queued one. Only a kill before the first one needs the same command again.
+- The next normal run starts at the commit that was queued last, which can now be an older one. It then sees
+  newer commits again and skips those that were queued. `LedgerView.isQueued` is public for this.
+- In the other direction there is a gap: with a `--since` newer than the last audit, the commits between the
+  two are left out, as asked. An earlier `--since` adds them later.
+- The revision is resolved at every poll. A SHA or a tag stays the same; a name that moves, such as
+  `origin/main~3`, can skip commits. Tags are not fetched, so they must exist in the clone.
+- Own merges are known from the ledger. With a new ledger, the merges of an older one are audited like others.
+
 ## T32: Existing tests are append-only
 
 - **This closes the gap of T14** that a loosened assertion in an old test was not detected.

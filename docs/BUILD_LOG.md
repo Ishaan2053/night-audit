@@ -34,3 +34,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T30 | Commit the run log at the end | 2026-12-17 17:55:18 | sess_8a0d9b7eb062142c | 1 |
 | T31 | Keep evidence in the ledger | 2026-12-17 18:06:25 | sess_a206c648079bad32 | 1 |
 | T32 | Existing tests are append-only | 2026-12-17 18:25:36 | sess_f2db7a87471fbf16 | 1 |
+| T33 | Audit from a given commit | 2026-12-17 18:38:57 | sess_0aecb926e6270450 | 1 |

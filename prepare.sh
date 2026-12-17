@@ -38,7 +38,9 @@ sonar_post() { curl -sS  --max-time 30 -o /dev/null -w '%{http_code}' -u "$SONAR
 step "Repository"
 [[ -d "$REPO_DIR/.git" ]] || die "No repo at $REPO_DIR. Set REPO_DIR=/path/to/night-audit."
 cd "$REPO_DIR"
-pgrep -f "autobuild.sh" >/dev/null && die "A build is still running. Stop it first (Ctrl+C in its window)."
+if [[ -f .autobuild/lock ]] && ! flock -n .autobuild/lock true; then
+  die "A build is still running. Stop it first (Ctrl+C in its window)."
+fi
 branch="$(git branch --show-current)"
 if [[ "$branch" != "main" ]]; then
   note "You are on '$branch' with unfinished ticket work."
@@ -60,11 +62,14 @@ if [[ -z "${FILES_DIR:-}" ]]; then
   done
 fi
 [[ -n "${FILES_DIR:-}" ]] && has_all "$FILES_DIR" || die "Could not find ${NEW_FILES[*]} together. Run: FILES_DIR=/path/to/folder bash prepare.sh"
-for f in "${NEW_FILES[@]}"; do cp "$FILES_DIR/$f" "$f"; sed -i 's/\r$//' "$f"; done
+for f in "${NEW_FILES[@]}"; do
+  [[ "$FILES_DIR/$f" -ef "$f" ]] || cp "$FILES_DIR/$f" "$f"   # already in place when run from the repo
+  sed -i 's/\r$//' "$f"
+done
 chmod +x autobuild.sh
 grep -q '^Needs:' TICKETS.md || die "$FILES_DIR/TICKETS.md is the old version (no Needs: lines). Download the new one."
 grep -q 'park_ticket' autobuild.sh || die "$FILES_DIR/autobuild.sh is the old version. Download the new one."
-ok "copied from $FILES_DIR"
+ok "using files from $FILES_DIR"
 
 # ---- SonarQube token ---------------------------------------------------------
 step "SonarQube Cloud"

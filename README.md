@@ -174,7 +174,7 @@ On WSL2 the cron service must be running, [see below](#windows-wsl2).
 | `budgets.planWaitHours` | `6` | hours to wait for a model provider that refuses, such as at a plan limit; `0` means three short waits, 21 minutes in all |
 | `report.markdownDir` | `reports` | where reports go |
 | `report.slackWebhookEnv` | `NIGHTAUDIT_SLACK_WEBHOOK` | **name** of the variable with the webhook, not the webhook |
-| `report.html` | `true` | also write the HTML page |
+| `report.html` | `true` | also write and commit the HTML page |
 
 ## Merge policies and guardrails
 
@@ -216,12 +216,24 @@ With every policy, also `none`, Night Audit pushes its report straight to `main`
 ## What you get in the morning
 
 - `reports/YYYY-MM-DD.md`, committed to `main` on GitHub. These commits are not audited.
+- `reports/YYYY-MM-DD.html`, in the same commit and also in your checkout: one file that loads nothing. Its
+  first 1200x630 pixels are a card for a screenshot. GitHub shows HTML as source, not as a page, so open the
+  file in your checkout.
 - One Slack message per night, if a webhook is set.
-- `reports/YYYY-MM-DD.html` in your checkout: one file that loads nothing. Its first 1200x630 pixels are
-  a card for a screenshot.
 - `reports/runlog-YYYY-MM-DD.md` in your checkout: start and end, every step with its times, restarts,
   and every **gap** of more than three minutes without a heartbeat, whether the process was dead or the
   computer slept. The heartbeats are in `.nightaudit/run-YYYY-MM-DD.log`, one JSON line per minute.
+
+**Do this once in the audited clone**, or `git pull` stops at the HTML page, which is then both in your checkout
+and on `main`:
+
+```sh
+echo 'reports/' >> .git/info/exclude      # your report.markdownDir
+```
+
+git then replaces the local page without asking. This does not help for a page that you have pulled already and
+that a later run, or `nightaudit report`, wrote again: `git restore reports/` before the next pull drops the
+local version.
 
 A night lasts from noon to noon in local time and has the date on which it starts. When something could
 not be published, `run` says so and ends with exit code 1.

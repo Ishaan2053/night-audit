@@ -1,10 +1,14 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runReport } from "../../src/cli/report.ts";
 import { LEDGER_FILE } from "../../src/ledger/ledger.ts";
+import { renderHtml } from "../../src/report/html.ts";
 import { CONFIG, parked, SOURCE_FILE, World } from "../pipeline/world.ts";
 import { TempFork } from "../replay/fork.ts";
+
+// The real function, unless a test makes it fail.
+vi.mock(import("../../src/report/html.ts"), { spy: true });
 
 const NIGHT = "2026-12-18";
 const MD = `reports/${NIGHT}.md`;
@@ -32,6 +36,11 @@ function onMain(path: string): string {
   return fork.clone.run("--git-dir", fork.origin, "show", `main:${path}`);
 }
 
+/** The files that the newest commit on `main` changed. */
+function lastCommitted(): string[] {
+  return fork.clone.run("--git-dir", fork.origin, "show", "--name-only", "--format=", "main").split("\n");
+}
+
 function reportCommits(): number {
   return fork.subjects().filter((subject) => subject.startsWith("docs: Night Audit report")).length;
 }
@@ -54,9 +63,9 @@ describe("the report of a run", () => {
     fork.pushToOrigin(SOURCE_FILE, "weak\n");
     await run();
     expect(onMain(MD)).toContain("| New tests | 1 pull request, 1 merged, killing 1 surviving mutant |");
-    expect(fork.clone.run("--git-dir", fork.origin, "show", "--name-only", "--format=", "main")).toBe(MD);
-    expect(readFileSync(join(fork.clone.dir, HTML), "utf8")).toContain("<!doctype html>");
-    // A copy in the checkout would be in the way of the next pull.
+    expect(lastCommitted()).toEqual([HTML, MD]);
+    expect(onMain(HTML)).toContain("<!doctype html>");
+    expect(readFileSync(join(fork.clone.dir, HTML), "utf8").trim()).toBe(onMain(HTML));
     expect(existsSync(join(fork.clone.dir, MD))).toBe(false);
     expect(world.slackPosts).toEqual([
       { url: WEBHOOK, text: expect.stringContaining("<https://github.com/acme/shop/blob/main/reports/2026-12-18.md|Full report>") as string },
@@ -71,6 +80,7 @@ describe("the report of a run", () => {
     fork.pushToOrigin(SOURCE_FILE, "fine\nalso fine\n");
     await run();
     expect(onMain(MD)).toContain("| Commits audited | 2 (");
+    expect(onMain(HTML)).toContain("commits audited");
     expect([reportCommits(), world.slackPosts.length, queued()]).toEqual([2, 1, 2]);
   });
 
@@ -89,6 +99,36 @@ describe("the report of a run", () => {
     forget("report-");
     await run();
     expect([reportCommits(), queued()]).toEqual([1, 1]);
+  });
+
+  it("is not audited, but a commit that also changes a source is", async () => {
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    await run();
+    const names = ["2026-12-10.md", "2026-12-10.html", "2026-12-10.png", "runlog-2026-12-10.md"];
+    const files = Object.fromEntries(names.map((name) => [`reports/${name}`, "old\n"]));
+    fork.pushFilesToOrigin(files);
+    await run();
+    expect(queued()).toBe(1);
+    fork.pushFilesToOrigin({ [`reports/2026-12-11.md`]: "old\n", [SOURCE_FILE]: "fine\nalso fine\n" });
+    await run();
+    expect(queued()).toBe(2);
+  });
+
+  it("is committed without the HTML page when that cannot be made", async () => {
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    vi.mocked(renderHtml).mockImplementationOnce(() => {
+      throw new Error("no page today");
+    });
+    expect(await world.run()).toEqual({ code: 1, err: [expect.stringContaining(`HTML report of ${NIGHT}: no page today`)] });
+    expect(lastCommitted()).toEqual([MD]);
+    expect(world.slackPosts).toHaveLength(1);
+  });
+
+  it("is committed with the HTML page when only the checkout refuses it", async () => {
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    mkdirSync(join(fork.clone.dir, HTML), { recursive: true });
+    expect(await world.run()).toEqual({ code: 1, err: [expect.stringContaining(`HTML report of ${NIGHT}`)] });
+    expect(lastCommitted()).toEqual([HTML, MD]);
   });
 
   it("is not posted again when a kill leaves open whether it was", async () => {
@@ -156,6 +196,7 @@ describe("the report of a run", () => {
     expect(err).toEqual([expect.stringMatching(/not an https URL/)]);
     expect(err.join()).not.toContain("very-secret-path");
     expect(onMain(`docs/nights/${NIGHT}.md`)).toContain("# Night Audit");
+    expect(lastCommitted()).toEqual([`docs/nights/${NIGHT}.md`]);
     expect(existsSync(join(fork.clone.dir, `docs/nights/${NIGHT}.html`))).toBe(false);
     expect(existsSync(join(fork.clone.dir, `docs/nights/runlog-${NIGHT}.md`))).toBe(true);
     expect(world.slackPosts).toEqual([]);

@@ -1,5 +1,26 @@
 # Decisions
 
+## T11: SonarQube client
+
+- **The Free plan analyses only `main` and pull requests that target `main`.** Any other branch
+  or pull request never gets an analysis, so `waitForAnalysis` runs into its timeout there.
+- `api/issues/search` answers "0 issues" for a project or pull request that does not exist.
+  `newIssues` therefore first checks that there is an analysis, and fails when there is none.
+- The analysed commit comes from `api/project_analyses/search` for `main` and from
+  `api/project_pull_requests/list` for a pull request. The task queue (`api/ce/activity`) needs
+  administrator rights, so a failed analysis is only seen as a timeout.
+- `waitForAnalysis` wants exactly the given commit. When several commits are pushed to `main` at
+  once, CI analyses only the last one; T14 must wait for that one.
+- SonarQube has no filter for the lines of a commit, so `newIssues` does it. The line numbers must
+  be those of the latest analysis. For an older commit of `main`, T14 must first map its lines to
+  the analysed commit (for example with `git blame`).
+- An issue counts when any of its locations is on a touched line. A function that is too complex is
+  reported at its name, which the commit may not have touched.
+- Security hotspots are not issues and are not listed. The quality gate covers them.
+- 429, server errors and lost connections are retried for about four minutes, or longer when
+  `Retry-After` says so (at most five minutes per wait).
+- `Clock` moved from `src/replay/` to `src/clock.ts`, since both use it now.
+
 ## T10: Python adapter
 
 - **humanize:** mutmut 3.10.0 works on `python-humanize/humanize` (commit `14c3654`) with

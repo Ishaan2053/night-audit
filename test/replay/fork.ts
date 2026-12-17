@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Clock } from "../../src/replay/replay.ts";
+import type { Clock } from "../../src/clock.ts";
 import { TempRepo } from "../git/temp-repo.ts";
 
 /** Time that only passes while something sleeps. */

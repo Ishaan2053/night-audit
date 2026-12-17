@@ -13,3 +13,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T08 | Replay mode | 2026-12-17 08:49:14 | sess_d720fc2bb0136b8a | 1 |
 | T09 | Adapter interface and TypeScript adapter | 2026-12-17 09:07:20 | sess_34402d86deff4cfe | 1 |
 | T10 | Python adapter | 2026-12-17 09:37:27 | sess_6352f58e16270621 | 1 |
+| T11 | SonarQube client | 2026-12-17 09:46:14 | sess_c3e257b8923805ab | 1 |

@@ -122,6 +122,41 @@ describe("ask", () => {
   });
 });
 
+describe("the limit of model calls", () => {
+  const LIMIT_REASON = "the limit of 12 model calls for this commit is reached";
+
+  it("starts no process for the 13th call of one commit, but another commit can still call", async () => {
+    claude.reply(...Array.from({ length: 14 }, () => GOOD));
+    const runner = agents();
+    for (let index = 0; index < 12; index += 1) expect(await runner.ask(JOB)).toMatchObject({ source: "model" });
+    expect(await runner.ask(JOB)).toEqual({
+      source: "rules",
+      use: { name: "triage", source: "rules", calls: 0, tokens: 0, reason: LIMIT_REASON },
+    });
+    expect(claude.calls).toHaveLength(12);
+    expect(await runner.ask({ ...JOB, commit: "fedcba9876543210" })).toMatchObject({ source: "model", use: { calls: 1 } });
+    expect(claude.calls).toHaveLength(13);
+  });
+
+  it("counts repairs and stops inside a job", async () => {
+    const wrong = success({ structured_output: { ok: "yes" } });
+    claude.reply(...Array.from({ length: 11 }, () => GOOD), wrong, GOOD);
+    const runner = agents();
+    for (let index = 0; index < 11; index += 1) await runner.ask(JOB);
+    expect(await runner.ask(JOB)).toMatchObject({ source: "rules", use: { calls: 1, reason: LIMIT_REASON } });
+    expect(claude.calls).toHaveLength(12);
+  });
+
+  it("counts the second try after a busy answer, and does not wait for a try it cannot make", async () => {
+    const { agents: config } = parseConfig({ ...MINIMAL, agents: { model: "claude-plan", maxCallsPerCommit: 1 } });
+    claude.reply(BUSY, GOOD);
+    const answer = await agents({ config }).ask(JOB);
+    expect(answer).toMatchObject({ source: "rules", use: { calls: 1, reason: "the limit of 1 model calls for this commit is reached" } });
+    expect(clock.sleeps).toEqual([]);
+    expect(claude.calls).toHaveLength(1);
+  });
+});
+
 describe("askText", () => {
   const job = { name: "note", commit: JOB.commit, prompt: "Say hello." };
 

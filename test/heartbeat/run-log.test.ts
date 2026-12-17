@@ -4,6 +4,7 @@ import { duration } from "../../src/heartbeat/format.ts";
 import { renderRunLog } from "../../src/heartbeat/run-log.ts";
 import { openStep } from "../../src/heartbeat/steps.ts";
 import type { LedgerEntry } from "../../src/ledger/entries.ts";
+import { busyNight, busyNightWithAgents, NIGHT as REPORT_NIGHT } from "../report/night-ledger.ts";
 
 const NIGHT = "2026-12-18";
 const SHA = "abc1234def";
@@ -108,6 +109,22 @@ No step was started.
     // The wait before the next try is not a time in which nothing was merged.
     expect(openStep(entries.slice(0, 2))).toMatchObject({ label: "abc1234 fixer", state: "retrying", endedAt: at("20:01") });
     expect(openStep(entries.slice(0, 5))).toBeUndefined();
+  });
+
+  it("has the Omega line of the report, and none without agent runs", () => {
+    const omega = "- Omega: 4 agent runs, 7 model calls, 41k tokens, 2 used fixed rules";
+    const runLog = (entries: LedgerEntry[]): string =>
+      renderRunLog({ night: REPORT_NIGHT, beats: [], entries, redact: (text) => text });
+    const lines = runLog(busyNightWithAgents()).split("\n");
+    expect(lines.slice(4, 10)).toEqual([
+      "- No heartbeat",
+      "- Longest time without a restart or gap: 0 s",
+      "- Restarts after an interruption: 0",
+      "- Gaps longer than 3 min: none",
+      "- Heartbeats, one per minute: 0, of which 0 while waiting because nothing was merged",
+      omega,
+    ]);
+    expect(runLog(busyNight())).not.toContain("Omega");
   });
 
   it("says why a run failed", () => {

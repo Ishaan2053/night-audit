@@ -1,4 +1,4 @@
-import type { NightReport, ReportedCommit, ReportedPull } from "./build.ts";
+import type { AgentsUsed, NightReport, ReportedCommit, ReportedPull } from "./build.ts";
 
 export const QUIET = "Nothing merged. Nothing to audit.";
 
@@ -66,8 +66,22 @@ function budgetFact({ used }: NightReport): string {
   return `${minutes}, ${count(used.mutants, "mutant")}, ${count(used.tirionRuns, "Tirion run")}`;
 }
 
+function tokens(amount: number): string {
+  return amount < 1000 ? String(amount) : `${String(Math.round(amount / 1000))}k`;
+}
+
+/**
+ * What Omega's agents used, such as `3 agent runs, 7 model calls, 41k tokens, 2 used fixed rules`. Undefined
+ * without a run. No price: what `claude` reports is only a list price.
+ */
+export function omegaLine({ runs, calls, tokens: used, rules }: AgentsUsed): string | undefined {
+  if (runs === 0) return undefined;
+  return `${count(runs, "agent run")}, ${count(calls, "model call")}, ${tokens(used)} tokens, ${String(rules)} used fixed rules`;
+}
+
 /** The numbers of the night, in the order of importance to a reader. */
 export function facts(report: NightReport) {
+  const omega = omegaLine(report.agents);
   return {
     commits: { label: "Commits audited", value: commitsFact(report) },
     mutants: { label: "Mutants", value: mutantsFact(report) },
@@ -77,6 +91,7 @@ export function facts(report: NightReport) {
     bugs: { label: "Suspected bugs", value: String(report.bugs.length) },
     parked: { label: "Commits parked", value: String(report.parked.length) },
     budget: { label: "Budget used", value: budgetFact(report) },
+    ...(omega !== undefined && { omega: { label: "Omega", value: omega } }),
   } satisfies Record<string, Fact>;
 }
 

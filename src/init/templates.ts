@@ -44,7 +44,7 @@ agents:
   model: none # none | claude-plan (asks Claude through the claude command, on your plan)
   claudeModel: sonnet
   timeoutSec: 120 # one call
-  maxCallsPerCommit: 12 # not used yet
+  maxCallsPerCommit: 12 # model calls, then the fixed rules decide
   review: true # not used yet
   remember: true # not used yet
 `;

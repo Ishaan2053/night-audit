@@ -3,7 +3,7 @@ import { buildReport } from "../../src/report/build.ts";
 import { finishedCommits, isNight, nightOf } from "../../src/report/night.ts";
 import { nightsToReport, unreportedNights } from "../../src/report/publish.ts";
 import { createRedactor, redactEntry } from "../../src/report/redact.ts";
-import { busyNight, done, entry, mutant, NIGHT, nightWithCounts, parkedStep, pull, TOKENS } from "./night-ledger.ts";
+import { busyNight, busyNightWithAgents, done, entry, mutant, NIGHT, nightWithCounts, parkedStep, pull, TOKENS } from "./night-ledger.ts";
 
 describe("buildReport", () => {
   it("adds up a night", () => {
@@ -85,6 +85,16 @@ describe("buildReport", () => {
     const merged = [...start, done("a:mutator:pr", pull(1)), done("a:mutator:merge", { number: 1, mergeCommit: "m" }), end];
     expect(buildReport(merged, NIGHT)).toMatchObject({ pulls: [{ state: "merged", reason: "merged before the commit was parked" }], survivors: [] });
     expect(buildReport([...start, done("a:mutator:pr", pull(1)), end], NIGHT)).toMatchObject({ pulls: [{ state: "waiting", reason: "the commit is parked" }] });
+  });
+});
+
+describe("the agents of a night", () => {
+  it("are summed over the Analyst and the Fixer", () => {
+    expect(buildReport(busyNightWithAgents(), NIGHT).agents).toEqual({ runs: 4, calls: 7, tokens: 41_200, rules: 2 });
+  });
+
+  it("are none in older ledgers", () => {
+    expect(buildReport(busyNight(), NIGHT).agents).toEqual({ runs: 0, calls: 0, tokens: 0, rules: 0 });
   });
 });
 

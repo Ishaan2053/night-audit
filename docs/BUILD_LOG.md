@@ -45,3 +45,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T41 | Analyst brief in the pipeline | 2026-12-17 22:51:29 | sess_fa87b45006404435 | 1 |
 | T42 | Mutant triage agent | 2026-12-17 23:08:23 | sess_daa16a9ebf0fdb76 | 1 |
 | T43 | One trace per night | 2026-12-17 23:22:40 | sess_07f0156f51db107a | 1 |
+| T44 | Model-call budget and Omega line in the report | 2026-12-17 23:37:21 | sess_b24bf07d0c882c86 | 1 |

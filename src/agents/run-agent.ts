@@ -20,6 +20,8 @@ import { CLAUDE_PLAN, ClaudeError, claudeModel, type ModelCount } from "./claude
 const DEFAULT_TIMEOUT_MS = 5 * 60_000;
 const BUSY_DELAY_MS = 60_000;
 const MAX_REASON_LENGTH = 600;
+/** Only a warning in the trace: see `spendBudget` below. */
+const MAX_RUN_TOKENS = 100_000;
 
 /** What one job used. A type alias, so that it fits into the ledger. */
 export type AgentUse = {
@@ -82,22 +84,37 @@ interface Setup<T> {
   timeoutMs: number | undefined;
 }
 
+/** No more calls of `claude` for this commit. */
+class CallLimitError extends Error {
+  override readonly name = "CallLimitError";
+
+  constructor(limit: number) {
+    super(`the limit of ${String(limit)} model calls for this commit is reached`);
+  }
+}
+
 /** Omega can wrap the error of a model. */
-function isBusy(error: unknown): boolean {
+function findCause<E extends Error>(error: unknown, type: new (...args: never[]) => E): E | undefined {
   const seen = new Set<unknown>();
   let current = error;
   while (current instanceof Error && !seen.has(current)) {
-    if (current instanceof ClaudeError) return current.isBusy;
+    if (current instanceof type) return current;
     seen.add(current);
     current = current.cause;
   }
-  return false;
+  return undefined;
+}
+
+function isBusy(error: unknown): boolean {
+  return findCause(error, ClaudeError)?.isBusy ?? false;
 }
 
 class ClaudeAgents implements AgentRunner {
   readonly #options: AgentsOptions;
   readonly #clock: Clock;
   readonly #redact: (text: string) => string;
+  /** Starts of `claude` by commit. Only in memory, so it starts again after a kill. */
+  readonly #calls = new Map<string, number>();
 
   constructor(options: AgentsOptions) {
     this.#options = options;
@@ -129,6 +146,9 @@ class ClaudeAgents implements AgentRunner {
       env,
       redact: this.#redact,
       count,
+      beforeStart: () => {
+        this.#startCall(commit);
+      },
     });
     return createOmega({
       providers: [model],
@@ -140,27 +160,42 @@ class ClaudeAgents implements AgentRunner {
       approveTool: refuseApproval,
       // Otherwise Omega repeats some failed calls by itself, up to three times and on its own clock.
       modelRetry: false,
+      // `block` would refuse every call: `claude` cannot cap its output.
+      spendBudget: { mode: "warn", maxRunTokens: MAX_RUN_TOKENS },
     });
+  }
+
+  #isAtLimit(commit: string): boolean {
+    return (this.#calls.get(commit) ?? 0) >= this.#options.config.maxCallsPerCommit;
+  }
+
+  /** In the model provider, because one job can call the model several times. */
+  #startCall(commit: string): void {
+    if (this.#isAtLimit(commit)) throw new CallLimitError(this.#options.config.maxCallsPerCommit);
+    this.#calls.set(commit, (this.#calls.get(commit) ?? 0) + 1);
   }
 
   async #answer<T>(setup: Setup<T>, run: (app: OmegaApp, signal: AbortSignal) => Promise<T>): Promise<AgentAnswer<T>> {
     const count: ModelCount = { calls: 0, tokens: 0 };
     const start = (): Promise<T> => run(this.#createApp(setup, count), AbortSignal.timeout(setup.timeoutMs ?? DEFAULT_TIMEOUT_MS));
     try {
-      const value = await this.#withSecondTry(start);
+      if (this.#isAtLimit(setup.commit)) throw new CallLimitError(this.#options.config.maxCallsPerCommit);
+      const value = await this.#withSecondTry(start, setup.commit);
       return { source: "model", value, use: { name: setup.name, source: "model", ...count } };
     } catch (error) {
-      const reason = this.#redact(describeError(error)).slice(0, MAX_REASON_LENGTH);
+      const reason = this.#redact(describeError(findCause(error, CallLimitError) ?? error)).slice(0, MAX_REASON_LENGTH);
       return { source: "rules", use: { name: setup.name, source: "rules", ...count, reason } };
     }
   }
 
-  async #withSecondTry<T>(start: () => Promise<T>): Promise<T> {
+  async #withSecondTry<T>(start: () => Promise<T>, commit: string): Promise<T> {
     try {
       return await start();
     } catch (error) {
       if (!isBusy(error)) throw error;
     }
+    // No need to wait for a try that cannot call the model.
+    if (this.#isAtLimit(commit)) throw new CallLimitError(this.#options.config.maxCallsPerCommit);
     await this.#clock.sleep(BUSY_DELAY_MS);
     return start();
   }

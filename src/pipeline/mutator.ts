@@ -31,6 +31,10 @@ export async function mutatorStage(context: StageContext): Promise<MutatorResult
     if (result.status === "unsupported") throw new Error(`mutation testing is not possible: ${result.reason}`);
     meter.spend({ mutants: result.mutants.length });
     const account = accountKills(result.mutants, baseline.flaky);
+    const total = result.mutants.length;
+    if (total > 0 && account.errors.length === total) {
+      context.deps.log(`warning: the mutation tool could not test any of the ${String(total)} mutants`);
+    }
     return {
       baseline,
       counts: {

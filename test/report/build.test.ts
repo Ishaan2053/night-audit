@@ -4,7 +4,7 @@ import { isReportPath, reportPath } from "../../src/report/files.ts";
 import { finishedCommits, isNight, nightOf } from "../../src/report/night.ts";
 import { nightsToReport } from "../../src/report/publish.ts";
 import { createRedactor } from "../../src/report/redact.ts";
-import { busyNight, done, entry, mutant, NIGHT, parkedStep, pull, TOKENS } from "./night-ledger.ts";
+import { busyNight, done, entry, mutant, NIGHT, nightWithCounts, parkedStep, pull, TOKENS } from "./night-ledger.ts";
 
 describe("buildReport", () => {
   it("adds up a night", () => {
@@ -25,6 +25,16 @@ describe("buildReport", () => {
       used: { mutants: 22, tirionRuns: 3 },
     });
     expect(report.survivors.map(({ commit, line }) => [commit, line])).toEqual([["1111111", 9], ["2222222", 30]]);
+  });
+
+  it.each([
+    [{ errors: 3 }, ["1111111"]],
+    [{}, []],
+    [{ errors: 3, killed: 1 }, []],
+    [{ errors: 3, survived: 1 }, []],
+    [{ errors: 3, flakyKills: 1 }, []],
+  ])("lists a commit as untested when it has only errors: %o", (counts, untested) => {
+    expect(buildReport(nightWithCounts(counts), NIGHT).untested).toEqual(untested);
   });
 
   it("has a commit in the night in which it finished, and ignores later entries", () => {

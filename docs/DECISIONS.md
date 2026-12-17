@@ -1,5 +1,18 @@
 # Decisions
 
+## T22: mutmut test ids stay stable
+
+- mutmut's pytest runs get
+  `-o disable_test_id_escaping_and_forfeit_all_rights_to_community_support=true`. With `ids=str` and
+  non-ASCII values, pytest escapes the ids again at every collection in the same process. mutmut collects
+  several times in one process, so it did not find the tests it had selected, and every mutant ended with
+  exit code 35 (`error`).
+- **pytest does not support this option officially**, as its name says: it may cause problems or go away. It
+  was tried with mutmut 3.10.0 and pytest 9.2.0, with both values of `process_isolation`. Only mutmut's
+  copy of the repository gets it; `runTests` and the baseline do not.
+- If every mutant of a commit still ends as an error, the commit is finished and not parked, but the log has
+  a warning and the report says that nothing is known about its tests.
+
 ## T21: Tracing is off unless asked
 
 - Omega reads `FI_API_KEY` and `FI_SECRET_KEY` from `process.env` by itself. Both runtimes now have

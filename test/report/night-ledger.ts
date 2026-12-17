@@ -58,6 +58,16 @@ function mutation(counts: Record<string, number>, survivors: Mutant[], extra: ob
 
 const [GOOD, BUG, FAILED, OPEN] = ["1", "2", "3", "4"].map((digit) => digit.repeat(40)) as [string, string, string, string];
 
+/** A night with one finished commit, whose mutants have these results. */
+export function nightWithCounts(counts: Record<string, number>): LedgerEntry[] {
+  return [
+    entry({ type: "queued", sha: GOOD }),
+    done(`${GOOD}:intake`, intake("Add units", false)),
+    done(`${GOOD}:mutator`, mutation(counts, [])),
+    done(`${GOOD}:gatekeeper`, { pulls: [] }),
+  ];
+}
+
 /** A night with everything in it. `text` is added wherever text comes from outside. */
 export function busyNight(text = ""): LedgerEntry[] {
   const ready = { state: "ready", branch: "b", head: "c".repeat(40), note: "", killed: [], unkilled: [], issues: [] };

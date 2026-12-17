@@ -4,7 +4,7 @@ import { buildReport } from "../../src/report/build.ts";
 import { renderHtml } from "../../src/report/html.ts";
 import { renderMarkdown } from "../../src/report/markdown.ts";
 import { renderSlack } from "../../src/report/slack.ts";
-import { busyNight, NIGHT, PLAIN_SECRET, TOKENS } from "./night-ledger.ts";
+import { busyNight, NIGHT, nightWithCounts, PLAIN_SECRET, TOKENS } from "./night-ledger.ts";
 
 const LINK = "https://github.com/acme/shop/blob/main/reports/2026-12-18.md";
 
@@ -32,6 +32,13 @@ describe("the outputs", () => {
     const { md } = render(busyNight().slice(0, 1));
     expect(md).toContain("0 (0 agent-written, 0 human), 1 not finished yet");
     expect(md).not.toContain("Nothing merged");
+  });
+
+  it("say when no mutant of a commit could be tested", () => {
+    const { md, html } = render(nightWithCounts({ errors: 3 }));
+    expect(md).toContain("No mutant of `1111111` could be tested, so nothing is known about its tests.");
+    expect(html).toContain("No mutant of <code>1111111</code> could be tested, so nothing is known about its tests.");
+    expect(render(nightWithCounts({ errors: 3, killed: 1 })).md).not.toContain("No mutant of");
   });
 
   it("contain no token-like string", () => {

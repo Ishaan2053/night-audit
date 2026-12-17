@@ -16,6 +16,12 @@ const MUTANTS_DIR = "mutants";
 const LOG_TAIL = 2000;
 /** mutmut gives up when no test runs any function in the files that it mutated. */
 const UNTESTED = "could not find any test case for any mutant";
+/**
+ * With `ids=str`, pytest escapes non-ASCII test ids again at every collection in the same process.
+ * mutmut collects several times in one process, so it would not find the tests that it selected, and
+ * every mutant would end as an error. Without escaping, the ids stay the same.
+ */
+const STABLE_TEST_IDS = "disable_test_id_escaping_and_forfeit_all_rights_to_community_support=true";
 
 export interface MutmutRun {
   repo: string;
@@ -82,7 +88,7 @@ export function mutmutConfig(
     // Glob characters become classes of one character.
     ...(everything ? {} : { only_mutate: paths.changed.map((path) => path.replace(/[*?[]/g, "[$&]")) }),
     process_isolation: isolation,
-    pytest_add_cli_args: ["--no-cov", "-p", "no:cacheprovider"],
+    pytest_add_cli_args: ["--no-cov", "-p", "no:cacheprovider", "-o", STABLE_TEST_IDS],
   };
   const lines = Object.entries(settings).map(([key, value]) => `${key} = ${JSON.stringify(value)}`);
   return `${withoutMutmutTable(pyproject)}\n[tool.mutmut]\n${lines.join("\n")}\n`;

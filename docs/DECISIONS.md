@@ -1,5 +1,18 @@
 # Decisions
 
+## T40: Analyst brief module
+
+- **A tool call is a form of Claude's answer.** `claude` still starts with `--tools ""`; Omega runs the named tool.
+  The final answer is nested in the field `answer` with its own schema, not as JSON text. Missing arguments count
+  as `{}`, for tools that take none. In the last turn Omega forbids tools, and the plain schema is asked for.
+- An unknown tool or bad argument JSON ends the job, as the ticket says. Omega could let the model try again.
+- **A claim needs its tool.** If the server has some of the tools but not the one for coverage or duplication, that
+  list is emptied too. Whether the agent really called the tool is not checked.
+- A test gap that is only partly on changed lines is cut to them, from the first to the last one that it covers.
+- Without agents, no connection to the MCP server is opened.
+- **The MCP tools were only tried against a fake server.** The T39 spike has not run, so names, arguments and result
+  shapes are still unconfirmed.
+
 ## T39: SonarQube MCP client
 
 - **Omega's `importMcpTools` is not used.** By default it makes every tool of this server need an approval,

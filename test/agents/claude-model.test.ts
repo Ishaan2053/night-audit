@@ -119,13 +119,6 @@ describe("claudeModel", () => {
     expect(existsSync(cwd)).toBe(false);
   });
 
-  it("refuses tools without starting claude", async () => {
-    const tools = [{ name: "look", description: "Looks", inputSchema: {} }];
-    await expect(generate({ tools })).rejects.toThrow("cannot call tools yet");
-    expect(claude.calls).toEqual([]);
-    expect(count.calls).toBe(0);
-  });
-
   it.each<[name: string, reply: FakeReply, request: Partial<ModelRequest>, message: string]>([
     ["an exit code", { exit: 3, stderr: "broken\n" }, {}, "claude ended with exit code 3; broken"],
     ["no output", {}, {}, "claude did not write a JSON object"],
@@ -171,5 +164,80 @@ describe("claudeModel", () => {
     const error = await failure(reply);
     expect(error.isBusy).toBe(expected);
     expect(error.message).not.toContain("session limit");
+  });
+});
+
+describe("claudeModel with tools", () => {
+  const tools = [{ name: "look", description: "Looks at a file", inputSchema: { type: "object" }, metadata: { secret: "not for the model" } }];
+  const withTools: Partial<ModelRequest> = { ...withSchema, tools };
+  const turn = (fields: Record<string, unknown>): FakeReply => success({ structured_output: fields });
+
+  it("describes the tools and asks for a call or an answer", async () => {
+    claude.reply(turn({ action: "answer", answer: { ok: true } }));
+    const response = await generate(withTools);
+    expect(response.content).toBe('{"ok":true}');
+    expect(response.toolCalls).toBeUndefined();
+    const args = claude.calls[0]?.args ?? [];
+    const system = args[args.indexOf("--system-prompt") + 1];
+    expect(system).toMatch(/^Be brief\.\n\nAnswer in JSON\.\n\n/);
+    expect(system).toContain('{"name":"look","description":"Looks at a file","inputSchema":{"type":"object"}}');
+    expect(system).not.toContain("not for the model");
+    // Still none of claude's own tools.
+    expect(args[args.indexOf("--tools") + 1]).toBe("");
+    expect(JSON.parse(args.at(-1) ?? "")).toEqual({
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["call_tool", "answer"] },
+        tool: { type: "string", enum: ["look"] },
+        argumentsJson: { type: "string" },
+        answer: SCHEMA,
+      },
+      required: ["action"],
+      additionalProperties: false,
+    });
+  });
+
+  it("returns a tool call with an id of its own", async () => {
+    const call = turn({ action: "call_tool", tool: "look", argumentsJson: '{"path":"a.ts"}' });
+    claude.reply(call, call);
+    const first = await generate(withTools);
+    expect(first).toMatchObject({ content: "", toolCalls: [{ name: "look", arguments: { path: "a.ts" } }], usage: { totalTokens: TOKENS } });
+    expect(first.toolCalls).toHaveLength(1);
+    expect(first.toolCalls?.[0]?.id).not.toBe((await generate(withTools)).toolCalls?.[0]?.id);
+  });
+
+  it.each([{ argumentsJson: " " }, {}])("takes missing arguments as none: %j", async (fields) => {
+    claude.reply(turn({ action: "call_tool", tool: "look", ...fields }));
+    expect((await generate(withTools)).toolCalls?.[0]?.arguments).toEqual({});
+  });
+
+  it("takes a text as the answer without a schema", async () => {
+    claude.reply(turn({ action: "answer", answer: "Yes" }));
+    expect((await generate({ tools })).content).toBe("Yes");
+  });
+
+  it("shows earlier calls, and offers no tool when the choice is none", async () => {
+    const toolCalls = [{ id: "c1", name: "look", arguments: { path: "a.ts" } }];
+    const messages: Message[] = [
+      { role: "assistant", content: "", toolCalls },
+      { role: "tool", content: "the file", toolCallId: "c1" },
+    ];
+    claude.reply(success({ structured_output: { ok: true } }));
+    expect((await generate({ ...withTools, messages, toolChoice: "none" })).content).toBe('{"ok":true}');
+    const [call] = claude.calls;
+    expect(call?.args.slice(-4)).toEqual(["--system-prompt", "", "--json-schema", JSON.stringify(SCHEMA)]);
+    expect(call?.stdin.trimEnd().split("\n").map((line) => JSON.parse(line) as unknown)).toEqual(messages);
+  });
+
+  it.each<[name: string, fields: Record<string, unknown>, message: string]>([
+    ["an unknown tool", { action: "call_tool", tool: "secret-tool", argumentsJson: "{}" }, "claude asked for an unknown tool"],
+    ["bad JSON", { action: "call_tool", tool: "look", argumentsJson: "{secret" }, "claude gave arguments for look that are not a JSON object"],
+    ["a list", { action: "call_tool", tool: "look", argumentsJson: "[1]" }, "claude gave arguments for look that are not a JSON object"],
+    ["null", { action: "call_tool", tool: "look", argumentsJson: "null" }, "claude gave arguments for look that are not a JSON object"],
+    ["no answer", { action: "answer" }, "claude gave neither a tool call nor an answer"],
+    ["another action", { action: "secret", answer: "x" }, "claude gave neither a tool call nor an answer"],
+  ])("fails on %s without repeating it", async (_name, fields, message) => {
+    expect((await failure(turn(fields), withTools)).message).toBe(message);
+    expect(count).toEqual({ calls: 1, tokens: TOKENS });
   });
 });

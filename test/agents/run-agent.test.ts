@@ -104,11 +104,13 @@ describe("ask", () => {
     expect(answer).toMatchObject({ source: "rules", use: { calls: 1 } });
   });
 
-  it("gives rules for a job with tools", async () => {
-    const look: ToolDefinition = { name: "look", description: "Looks", inputSchema: { type: "object" }, execute: () => Promise.resolve("") };
-    const answer = await agents().ask({ ...JOB, tools: [look] });
-    expect(answer).toMatchObject({ source: "rules", use: { calls: 0, reason: expect.stringContaining("cannot call tools yet") as string } });
-    expect(claude.calls).toEqual([]);
+  it("runs the tools of a job and gives their results to the model", async () => {
+    const look: ToolDefinition = { name: "look", description: "Looks", inputSchema: { type: "object" }, execute: () => Promise.resolve("line 3") };
+    const call = success({ structured_output: { action: "call_tool", tool: "look", argumentsJson: "{}" } });
+    claude.reply(call, success({ structured_output: { action: "answer", answer: { ok: true } } }));
+    const answer = await agents().ask({ ...JOB, tools: [look], maxTurns: 3 });
+    expect(answer).toMatchObject({ source: "model", value: true, use: { calls: 2, tokens: 2 * TOKENS } });
+    expect(claude.calls[1]?.stdin).toContain("line 3");
   });
 
   it("removes secrets from the reason", async () => {

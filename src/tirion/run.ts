@@ -58,7 +58,8 @@ function buildArgs(request: TirionRequest, sessionId: string | undefined): strin
     "--timeout", String(request.timeoutSec),
   ];
   if (request.maxModelRequests !== undefined) args.push("--max-model-requests", String(request.maxModelRequests));
-  if (sessionId !== undefined) args.push("--resume", sessionId);
+  // The worktree of the session may be gone or another one. Tirion may then answer with a new session.
+  if (sessionId !== undefined) args.push("--resume", sessionId, "--folder-gone", "here", "--force-cross-workspace");
   return args;
 }
 

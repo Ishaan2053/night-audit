@@ -79,7 +79,18 @@ describe("runTirion", () => {
   it("passes the request limit and the session to resume", async () => {
     tirion.reply([DONE]);
     await run({ maxModelRequests: 12, resumeSessionId: "sess_0" });
-    expect(tirion.runs[0]?.args.slice(-4)).toEqual(["--max-model-requests", "12", "--resume", "sess_0"]);
+    expect(tirion.runs[0]?.args.slice(-7)).toEqual([
+      "--max-model-requests", "12",
+      "--resume", "sess_0", "--folder-gone", "here", "--force-cross-workspace",
+    ]);
+  });
+
+  it("opens a resumed session here, also from another worktree, and only when resuming", async () => {
+    tirion.reply([TIMEOUT, DONE]);
+    await run();
+    const flags = tirion.runs.map(({ args }) => ["--resume", "--folder-gone", "--force-cross-workspace"].map((flag) => args.includes(flag)));
+    expect(flags).toEqual([[false, false, false], [true, true, true]]);
+    expect(tirion.runs[1]?.args.slice(-5)).toEqual(["--resume", "sess_1", "--folder-gone", "here", "--force-cross-workspace"]);
   });
 
   it("passes Vortex settings on, but not the secrets of Night Audit", async () => {

@@ -1,0 +1,59 @@
+import { posix } from "node:path";
+import type { FileRanges } from "../adapters/types.ts";
+import { isAgentAuthored } from "../git/authorship.ts";
+import { linesFrom } from "../git/blame.ts";
+import { changedFiles, commitsAfter, readCommit } from "../git/history.ts";
+import { fetchBranch, remoteBranch, resolveCommit } from "../git/remote.ts";
+import { asRecord, asText } from "../adapters/json.ts";
+import type { LedgerView } from "../ledger/view.ts";
+import { retryRemote } from "./remote-retry.ts";
+import type { IntakeResult, PipelineDeps, StageContext } from "./types.ts";
+
+/** Fetches `main` and returns its newest commit. The local branch does not move. */
+async function fetchMain(deps: PipelineDeps): Promise<{ ref: string; head: string }> {
+  const main = remoteBranch("origin", deps.config.mainBranch);
+  await retryRemote(deps, () => fetchBranch(deps.git, main));
+  return { ref: main.ref, head: await resolveCommit(deps.git, main.ref) };
+}
+
+/** The merges that Night Audit made itself. Their pull requests were already checked. */
+function ownMerges(ledger: LedgerView): Set<string> {
+  const merges = ledger.entries().flatMap((entry) =>
+    entry.type === "effect" && entry.state === "done" && entry.key.endsWith(":merge")
+      ? [asText(asRecord(entry.result)["mergeCommit"])]
+      : [],
+  );
+  return new Set(merges);
+}
+
+/**
+ * Queues the commits that reached `main` since the newest one in the queue. In a new ledger there
+ * is none, so the audit starts with the newest commit of `main`.
+ */
+export async function queueNewCommits(deps: PipelineDeps): Promise<void> {
+  const { git, ledger } = deps;
+  const { ref, head } = await fetchMain(deps);
+  const last = ledger.entries().findLast((entry) => entry.type === "queued");
+  const found = last === undefined ? [head] : await commitsAfter(git, last.sha, ref);
+  const own = ownMerges(ledger);
+  ledger.enqueue(found.filter((sha) => !own.has(sha)));
+}
+
+/** Reads the commit and finds its lines in the current `main`. */
+export async function intakeStage({ deps, sha }: StageContext): Promise<IntakeResult> {
+  const { git, config } = deps;
+  const { head: base } = await fetchMain(deps);
+  // Without this, a rewritten history would look like a commit without changes.
+  if ((await git.run(["merge-base", sha, base])).trim() !== sha) {
+    throw new Error(`the commit is no longer part of ${config.mainBranch}`);
+  }
+  const commit = await readCommit(git, sha);
+  const inScope = (path: string): boolean => config.scope.include.some((glob) => posix.matchesGlob(path, glob));
+  const files: FileRanges[] = [];
+  for (const { path, status } of await changedFiles(git, sha)) {
+    if (status === "deleted" || !inScope(path)) continue;
+    const ranges = await linesFrom(git, sha, path, base);
+    if (ranges !== undefined) files.push({ path, ranges });
+  }
+  return { subject: commit.subject, agentAuthored: isAgentAuthored(commit), base, files };
+}

@@ -1,0 +1,77 @@
+import type { JsonValue, StepKey } from "../ledger/entries.ts";
+import { analystStage } from "./analyst.ts";
+import { fixerStage } from "./fixer.ts";
+import { gatekeeperStage } from "./gatekeeper.ts";
+import { intakeStage } from "./intake.ts";
+import { mutatorStage } from "./mutator.ts";
+import { summarize } from "./reporter.ts";
+import { shortSha, type CommitStage, type PipelineDeps, type StageContext, type StageResults } from "./types.ts";
+
+const STAGES: { readonly [S in CommitStage]: (context: StageContext) => Promise<StageResults[S]> } = {
+  intake: intakeStage,
+  analyst: analystStage,
+  mutator: mutatorStage,
+  fixer: fixerStage,
+  gatekeeper: gatekeeperStage,
+};
+
+const MAX_REASON_LENGTH = 2000;
+
+/** `skipped`: nothing was left to do, because the step or its commit was finished before. */
+export type StepOutcome = "done" | "parked" | "skipped";
+
+function describeError(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).slice(0, MAX_REASON_LENGTH);
+}
+
+/**
+ * Runs one step and records it in the ledger. An error in the work parks the step, so the run goes
+ * on with the next commit. Only an error of the ledger itself is thrown: without it, no effect is
+ * safe.
+ */
+async function recordStep(
+  { ledger, log }: PipelineDeps,
+  key: StepKey,
+  label: string,
+  work: () => Promise<unknown>,
+): Promise<StepOutcome> {
+  ledger.begin(key);
+  log(`${label}: started`);
+  let result: unknown;
+  try {
+    result = await work();
+  } catch (error) {
+    const reason = describeError(error);
+    ledger.park(key, reason);
+    log(`${label}: parked (${reason})`);
+    return "parked";
+  }
+  // Stage results are plain data; the ledger stores them as JSON.
+  ledger.complete(key, result as JsonValue);
+  log(`${label}: done`);
+  return "done";
+}
+
+/** One step of the workflow: one stage for one commit. */
+export async function runCommitStep(deps: PipelineDeps, sha: string, stage: CommitStage): Promise<StepOutcome> {
+  const { ledger } = deps;
+  const key = `${sha}:${stage}` as const;
+  // A commit leaves the queue when one of its stages is parked.
+  if (!ledger.queue().includes(sha) || ledger.status(key).state === "done") return "skipped";
+  return recordStep(deps, key, `${shortSha(sha)} ${stage}`, () => {
+    const attempt = ledger.entries().filter((entry) => entry.type === "step" && entry.key === key).length;
+    return STAGES[stage]({ deps, sha, key, attempt });
+  });
+}
+
+/** The last step of the workflow: the Reporter, once for all its commits. */
+export async function runReporterStep(deps: PipelineDeps, batchId: string, shas: readonly string[]): Promise<StepOutcome> {
+  const key = `${batchId}:reporter` as const;
+  if (["done", "parked"].includes(deps.ledger.status(key).state)) return "skipped";
+  return recordStep(deps, key, "reporter", () => {
+    const summary = summarize(deps.ledger, shas);
+    const { commits, parked, merged } = summary;
+    deps.log(`audited ${String(commits)} commits: ${String(merged)} fixes merged, ${String(parked)} commits parked`);
+    return Promise.resolve(summary);
+  });
+}

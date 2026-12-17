@@ -2,7 +2,8 @@
 
 **Your agents ship all day. This checks their work all night.**
 
-> Status: early scaffold. Only `nightaudit init` and `nightaudit replay` are implemented so far.
+> Status: in development. `nightaudit init`, `replay` and `run` work so far; the report, `status`
+> and `drill` do not exist yet.
 
 ## What it does
 
@@ -14,7 +15,7 @@ unless the SonarQube quality gate passes, and leaves a report for the morning.
 
 ## Agents
 
-The planned pipeline runs on Omega, one step per commit and stage:
+The pipeline is a checkpointed Omega workflow with one step per commit and stage:
 
 | Agent | Job |
 |---|---|
@@ -23,7 +24,7 @@ The planned pipeline runs on Omega, one step per commit and stage:
 | Mutator | Runs mutation testing on the changed lines |
 | Fixer | Runs Tirion headless to write tests and fixes on a branch |
 | Gatekeeper | Opens the pull request, waits for CI and the quality gate, applies the merge policy |
-| Reporter | Writes the morning report |
+| Reporter | Sums up the run (the morning report is not built yet) |
 
 ## How to run
 
@@ -48,6 +49,21 @@ with coverage and the SonarQube scan. Existing files are never changed.
 
 Secrets are read from the environment only: `GITHUB_TOKEN`, `SONAR_TOKEN` and the
 variable named by `report.slackWebhookEnv`.
+
+Then audit what was merged:
+
+```sh
+node /path/to/night-audit/src/cli/index.ts run
+```
+
+- It needs `gh` and `tirion`, both signed in, `SONAR_TOKEN`, and a CI workflow that runs the
+  SonarQube scan on `main` and on pull requests.
+- The first run audits only the newest commit of `main`. Later runs continue from there.
+- It ends when no commit is left. After a kill, start it again: it continues at the step that was
+  interrupted and does not repeat a pull request or a merge. A second start while it runs ends
+  right away with exit code 0.
+- It works in `.nightaudit/`, not in your checkout. New tests and SonarQube fixes get a pull
+  request each. What it cannot finish is parked, with the reason in `.nightaudit/ledger.jsonl`.
 
 ## Windows (WSL2)
 

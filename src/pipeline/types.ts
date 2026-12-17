@@ -1,0 +1,114 @@
+import type { Baseline, FileRanges, LanguageAdapter, Mutant, SkippedRange } from "../adapters/types.ts";
+import type { Clock } from "../clock.ts";
+import type { NightAuditConfig } from "../config/schema.ts";
+import type { Git } from "../git/command.ts";
+import type { PullRequests } from "../git/github.ts";
+import type { StepKey } from "../ledger/entries.ts";
+import type { Ledger } from "../ledger/ledger.ts";
+import type { SonarClient } from "../sonar/client.ts";
+import type { SonarIssue } from "../sonar/issues.ts";
+import type { TirionRequest, TirionRun } from "../tirion/run.ts";
+import type { CommitBudget, MergeDecision } from "./guardrails.ts";
+
+/** The stages that run for each commit, in this order. The Reporter runs once after them. */
+export const COMMIT_STAGES = ["intake", "analyst", "mutator", "fixer", "gatekeeper"] as const;
+export type CommitStage = (typeof COMMIT_STAGES)[number];
+
+/** Everything the pipeline needs from outside. Tests replace these with fakes. */
+export interface PipelineDeps {
+  config: NightAuditConfig;
+  /** The audited repository. Its checkout is never changed; `origin` is the fork on GitHub. */
+  git: Git;
+  ledger: Ledger;
+  clock: Clock;
+  log: (line: string) => void;
+  pulls: Pick<PullRequests, "create" | "readChecks" | "squashMerge">;
+  sonar: Pick<SonarClient, "waitForAnalysis" | "newIssues" | "qualityGate">;
+  tirion: (request: TirionRequest) => Promise<TirionRun>;
+  adapters: Pick<LanguageAdapter, "detect">;
+}
+
+export interface StageContext {
+  deps: PipelineDeps;
+  sha: string;
+  key: StepKey;
+  /** How often this step was started, counting this time. More than 1 after a kill. */
+  attempt: number;
+}
+
+export interface IntakeResult {
+  subject: string;
+  agentAuthored: boolean;
+  /** The head of `main` at intake. All stages work on this commit, also when `main` moves on. */
+  base: string;
+  /** Changed files in scope, with the lines that came from the commit as numbered in `base`. */
+  files: FileRanges[];
+}
+
+export interface AnalystResult {
+  issues: SonarIssue[];
+}
+
+export interface MutatorResult {
+  baseline: Baseline;
+  counts: { killed: number; survived: number; flakyKills: number; errors: number; unattributed: number };
+  survivors: Mutant[];
+  skipped: SkippedRange[];
+  used: CommitBudget;
+}
+
+/** The stage that found the problem. Names the branch and the effects of its fix. */
+export type FixSource = "analyst" | "mutator";
+
+export interface FixCommit {
+  branch: string;
+  /** The commit to push. */
+  head: string;
+}
+
+export type FixOutcome =
+  | { state: "none"; reason: string }
+  | ({ state: "ready"; killed: Mutant[]; unkilled: Mutant[]; issues: SonarIssue[]; note: string } & FixCommit)
+  /** A correct-looking test fails on the current code. It goes into a pull request that is never merged. */
+  | ({ state: "suspected-bug"; failures: { file: string; name: string; output: string }[] } & FixCommit)
+  | { state: "parked"; reason: string };
+
+export type Fix = { source: FixSource } & FixOutcome;
+
+export interface FixerResult {
+  fixes: Fix[];
+  used: CommitBudget;
+}
+
+export interface PullOutcome {
+  source: FixSource;
+  number: number;
+  url: string;
+  action: MergeDecision["action"];
+  reason: string;
+  mergeCommit?: string;
+}
+
+export interface GatekeeperResult {
+  pulls: PullOutcome[];
+}
+
+export interface StageResults {
+  intake: IntakeResult;
+  analyst: AnalystResult;
+  mutator: MutatorResult;
+  fixer: FixerResult;
+  gatekeeper: GatekeeperResult;
+}
+
+/** The recorded result of an earlier stage of the same commit. */
+export function resultOf<S extends CommitStage>({ deps, sha }: StageContext, stage: S): StageResults[S] {
+  const status = deps.ledger.status(`${sha}:${stage}`);
+  if (status.state !== "done") throw new Error(`the ${stage} stage has no result`);
+  // Only that stage records this key, so its type is known.
+  return status.result as unknown as StageResults[S];
+}
+
+export function shortSha(sha: string): string {
+  return sha.slice(0, 7);
+}

@@ -1,0 +1,49 @@
+import type { Mutant } from "../adapters/types.ts";
+import type { SonarIssue } from "../sonar/issues.ts";
+import { shortSha, type Fix, type IntakeResult } from "./types.ts";
+
+/** A fix that has a commit, so it gets a pull request. */
+export type PushedFix = Extract<Fix, { head: string }>;
+
+/** As code, so that GitHub does not act on mentions or on words such as "fixes #1". */
+function code(text: string): string {
+  return `\`${text.replaceAll("`", "'").replaceAll(/\s+/g, " ")}\``;
+}
+
+function section(title: string, items: readonly string[]): string[] {
+  return items.length === 0 ? [] : [`## ${title}`, items.map((item) => `- ${item}`).join("\n")];
+}
+
+function describeMutant({ file, line, mutator, replacement }: Mutant): string {
+  return `${code(`${file}:${String(line)}`)} ${code(mutator)}: replaced with ${code(replacement)}`;
+}
+
+function describeIssue({ path, lines, rule, message }: SonarIssue): string {
+  const place = lines === undefined ? path : `${path}:${String(lines.start)}`;
+  return `${code(place)} ${code(rule)}: ${code(message)}`;
+}
+
+function details(fix: PushedFix): { title: string; parts: string[] } {
+  if (fix.state === "suspected-bug") {
+    const failures = fix.failures.flatMap(({ file, name, output }) => [
+      `### ${code(`${file}: ${name}`)}`,
+      `\`\`\`text\n${output.replaceAll("```", "'''")}\n\`\`\``,
+    ]);
+    const intro = "New tests fail on the current code. This can be a bug. The tests were not edited to pass: please check who is right.";
+    return { title: "test: suspected bug in", parts: [intro, ...failures] };
+  }
+  if (fix.source === "analyst") {
+    return { title: "fix: SonarQube issues from", parts: section("Issues", fix.issues.map(describeIssue)) };
+  }
+  const parts = [
+    ...section("Mutants that the new tests kill", fix.killed.map(describeMutant)),
+    ...section("Mutants that still survive", fix.unkilled.map(describeMutant)),
+  ];
+  return { title: "test: kill surviving mutants from", parts };
+}
+
+export function pullText(fix: PushedFix, sha: string, { subject }: IntakeResult): { title: string; body: string } {
+  const { title, parts } = details(fix);
+  const intro = `Night Audit checked ${sha} (${code(subject)}). Tirion wrote this change without supervision.`;
+  return { title: `${title} ${shortSha(sha)}`, body: [intro, ...parts].join("\n\n") };
+}

@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import type { Baseline, FileRanges, Mutant, MutationResult, RepoAdapter, TestRun } from "../../src/adapters/types.ts";
 import type { CliOptions } from "../../src/cli/parser.ts";
 import { runRun } from "../../src/cli/run.ts";
+import { CommandError } from "../../src/git/command.ts";
 import { findGit } from "../../src/git/executable.ts";
 import { LEDGER_FILE } from "../../src/ledger/ledger.ts";
 import { readLedger, type LedgerView } from "../../src/ledger/view.ts";
@@ -95,6 +96,13 @@ export class FakeAdapter implements RepoAdapter {
   }
 }
 
+/** An installation that fails because of the machine. */
+export class BrokenInstall extends FakeAdapter {
+  override install(): Promise<void> {
+    return Promise.reject(new CommandError("pnpm install", "failed (1)", "EXDEV: cross-device link not permitted"));
+  }
+}
+
 /** What has to survive when a test kills the process: GitHub does not forget, and calls are counted. */
 interface FakeState {
   pulls: FakeGh["pulls"];
@@ -113,6 +121,8 @@ export class World {
   readonly requests: TirionRequest[] = [];
   checks: Record<string, string>[] = [{ name: "test", status: "COMPLETED", conclusion: "SUCCESS" }];
   gate: "passed" | "failed" | "none" = "passed";
+  /** Called before SonarQube answers about an analysis. Can throw. `call` counts from 1. */
+  onAnalysis: (call: number) => void = () => undefined;
   env: Record<string, string> = {};
   /** What Slack answers. */
   slack: () => Response | Promise<Response> = () => new Response("ok");
@@ -209,9 +219,12 @@ export class World {
   /** Each line of the analysed `main` with ` smell` has an issue. */
   #sonar(): PipelineDeps["sonar"] {
     return {
-      waitForAnalysis: (target, commit) => {
+      // Async, so that an error of `onAnalysis` is a rejection.
+      // eslint-disable-next-line @typescript-eslint/require-await
+      waitForAnalysis: async (target, commit) => {
         this.analysed.push({ target, commit });
-        return Promise.resolve({ commit, date: "2026-12-18T20:00:00+0000" });
+        this.onAnalysis(this.analysed.length);
+        return { commit, date: "2026-12-18T20:00:00+0000" };
       },
       newIssues: (_target, touched = []) => {
         const source = this.#git("show", `main:${SOURCE_FILE}`).split("\n");

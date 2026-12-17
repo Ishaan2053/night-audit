@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runRun } from "../../src/cli/run.ts";
 import { LEDGER_FILE, openLedger } from "../../src/ledger/ledger.ts";
 import { refuseApproval, WORKFLOW_FILE } from "../../src/pipeline/workflow.ts";
+import { SonarError } from "../../src/sonar/errors.ts";
 import { TempFork } from "../replay/fork.ts";
-import { CONFIG, DONE, FakeAdapter, parked, SOURCE_FILE, TEST_FILE, World, write } from "./world.ts";
+import { BrokenInstall, CONFIG, DONE, FakeAdapter, parked, SOURCE_FILE, TEST_FILE, World, write } from "./world.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -187,6 +188,90 @@ describe("nightaudit run", () => {
   });
 });
 
+describe("a failed step", () => {
+  const RETRY_WAITS = [MINUTE, 5 * MINUTE, 15 * MINUTE];
+
+  /** How often a stage was started, and how often it failed with another try to come. */
+  function tries(sha: string, stage: string): { started: number; retrying: number } {
+    const states = world.ledger.entries().flatMap((entry) => (entry.type === "step" && entry.key === `${sha}:${stage}` ? [entry.state] : []));
+    const count = (state: string): number => states.filter((other) => other === state).length;
+    return { started: count("started"), retrying: count("retrying") };
+  }
+
+  /** The first `failures` installations fail because of the machine. */
+  function breakInstalls(failures: number): void {
+    let adapters = 0;
+    world.adapter = (dir) => {
+      adapters += 1;
+      return adapters <= failures ? new BrokenInstall(dir) : new FakeAdapter(dir);
+    };
+  }
+
+  it("is tried again when an installation fails once", async () => {
+    const sha = merge("weak\n");
+    breakInstalls(1);
+    await run();
+    expect(reasons()).toEqual([]);
+    expect(world.clock.sleeps).toEqual([MINUTE]);
+    expect(tries(sha, "mutator")).toEqual({ started: 2, retrying: 1 });
+    expect(world.ledger.status(`${sha}:gatekeeper`).state).toBe("done");
+    expect(world.state.merges).toBe(1);
+    expect(world.lines).toContainEqual(expect.stringMatching(/mutator: failed \(pnpm install .*EXDEV.*\); trying again in 1 min$/));
+  });
+
+  it("is parked after four tries, and gets new ones after a retry of the commit", async () => {
+    const sha = merge("weak\n");
+    breakInstalls(Infinity);
+    await run();
+    expect(world.clock.sleeps).toEqual(RETRY_WAITS);
+    expect(tries(sha, "mutator")).toEqual({ started: 4, retrying: 3 });
+    expect(world.ledger.parked()).toMatchObject([{ sha, stage: "mutator", cause: "machine", reason: expect.stringContaining("EXDEV") as string }]);
+
+    const ledger = openLedger(join(fork.clone.dir, LEDGER_FILE));
+    ledger.retry(sha, "mutator");
+    ledger.close();
+    await run();
+    expect(world.clock.sleeps).toEqual([...RETRY_WAITS, ...RETRY_WAITS]);
+    expect(tries(sha, "mutator")).toEqual({ started: 8, retrying: 6 });
+  });
+
+  it("is parked without waiting when SonarQube rejects the token", async () => {
+    merge("weak\n");
+    world.onAnalysis = () => {
+      throw new SonarError("unauthorized", "SonarQube rejected the token");
+    };
+    await run();
+    expect(world.clock.sleeps).toEqual([]);
+    expect(world.ledger.parked()).toMatchObject([{ stage: "analyst", cause: "machine", reason: "SonarQube rejected the token" }]);
+  });
+
+  it("repeats no effect when the Gatekeeper is tried again", async () => {
+    const sha = merge("weak\nfine smell\n");
+    // The calls are for `main`, the first and the second pull request.
+    world.onAnalysis = (call) => {
+      if (call === 3) throw new SonarError("unavailable", "SonarQube does not answer");
+    };
+    await run();
+    expect(reasons()).toEqual([]);
+    expect(world.clock.sleeps).toEqual([MINUTE]);
+    expect(tries(sha, "gatekeeper")).toEqual({ started: 2, retrying: 1 });
+    expect(world.state).toMatchObject({ creates: 2, merges: 1 });
+  });
+
+  it("is the commit's failure when one of two problems is", async () => {
+    merge("weak\nfine smell\n");
+    world.gh.queueMerges = true;
+    world.onAnalysis = (call) => {
+      if (call === 3) throw new SonarError("unavailable", "SonarQube does not answer");
+    };
+    await run();
+    expect(world.clock.sleeps).toEqual([]);
+    expect(world.ledger.parked()).toMatchObject([
+      { stage: "gatekeeper", cause: "commit", reason: expect.stringMatching(/not merged right away; .*does not answer/) as string },
+    ]);
+  });
+});
+
 describe("the Fixer", () => {
   it("keeps a failing new test in a pull request that is not merged", async () => {
     merge("weak\n");
@@ -294,7 +379,67 @@ describe("the Fixer", () => {
     await run();
     expect(world.requests).toHaveLength(5);
     expect(world.clock.sleeps).toEqual([MINUTE, 5 * MINUTE, 15 * MINUTE, 30 * MINUTE]);
-    expect(reasons()).toEqual([expect.stringContaining("connection-lost): no answer")]);
+    expect(reasons()).toEqual([expect.stringMatching(/^fixer: .*connection-lost\): no answer/)]);
+    expect(world.ledger.parked()).toMatchObject([{ cause: "machine" }]);
+  });
+
+  it("merges the tests of the first fix when the connection is lost in the second", async () => {
+    const sha = merge("weak\nfine smell\n");
+    const work = world.tirion;
+    world.tirion = (request, prompt, call) => (call === 1 ? work(request, prompt, call) : parked("connection-lost", "no answer"));
+    await run();
+    expect(world.ledger.status(`${sha}:fixer`)).toMatchObject({
+      result: { fixes: [{ state: "ready" }, { source: "analyst", state: "parked", cause: "machine" }] },
+    });
+    expect(world.state).toMatchObject({ creates: 1, merges: 1 });
+    expect(world.ledger.parked()).toMatchObject([{ stage: "gatekeeper", cause: "machine" }]);
+    // Only the waits for the connection: the Gatekeeper cannot make the fix again.
+    expect(world.clock.sleeps).toEqual([MINUTE, 5 * MINUTE, 15 * MINUTE, 30 * MINUTE]);
+  });
+
+  it.each([
+    ["the installation for the second fix", "weak\nfine smell\n", 3, "EXDEV", [{ state: "ready" }, { state: "parked", cause: "machine" }]],
+    ["nothing, as a control", "weak\nfine smell\n", 0, "", [{ state: "ready" }, { state: "ready" }]],
+  ])("keeps the first fix after a failure of %s", async (_name, source, broken, reason, fixes) => {
+    const sha = merge(source);
+    let installs = 0;
+    world.adapter = (dir) => {
+      // The Mutator, the first and the second fix. Later ones only look at paths.
+      installs += 1;
+      return installs === broken ? new BrokenInstall(dir) : new FakeAdapter(dir);
+    };
+    await run();
+    expect(world.ledger.status(`${sha}:fixer`)).toMatchObject({ result: { fixes } });
+    expect(world.state.merges).toBe(1);
+    expect(world.clock.sleeps).toEqual([]);
+    expect(reasons().join()).toContain(reason);
+  });
+
+  it("keeps the tests of an earlier attempt when the test run of a later one breaks", async () => {
+    const sha = merge("hard\nweak\n");
+    let detections = 0;
+    world.adapter = (dir) => {
+      const adapter = new FakeAdapter(dir);
+      detections += 1;
+      if (detections !== 2) return adapter;
+      const runTests = adapter.runTests.bind(adapter);
+      let runs = 0;
+      adapter.runTests = () => {
+        runs += 1;
+        // Before the first attempt, after it, and after the second.
+        return runs === 3 ? Promise.resolve({ passed: false, tests: [] }) : runTests();
+      };
+      return adapter;
+    };
+    world.tirion = ({ cwd }, _prompt, call) => {
+      write(cwd, TEST_FILE, `kills ${String(call)}\n`);
+      return DONE;
+    };
+    await run();
+    expect(world.ledger.status(`${sha}:fixer`)).toMatchObject({
+      result: { fixes: [{ state: "ready", killed: [{ line: 2 }], note: expect.stringContaining("without naming a failed test") as string }, {}] },
+    });
+    expect(world.state.merges).toBe(1);
   });
 
   it("leaves the commit to the next run when the time ends during the wait", async () => {
@@ -376,7 +521,6 @@ describe("the Fixer", () => {
 describe("the Gatekeeper", () => {
   it.each([
     ["red CI", () => { world.checks = [{ name: "test", status: "COMPLETED", conclusion: "FAILURE" }]; }, "CI is not green"],
-    ["CI that never reports", () => { world.checks = []; }, "CI is not green"],
     ["a failed quality gate", () => { world.gate = "failed"; }, "quality gate did not pass"],
     ["a missing quality gate", () => { world.gate = "none"; }, "quality gate did not pass"],
   ])("does not merge with %s", async (_name, arrange, reason) => {
@@ -384,6 +528,22 @@ describe("the Gatekeeper", () => {
     arrange();
     await run();
     expect(reasons()).toEqual([expect.stringContaining(reason)]);
+    expect(world.ledger.parked()).toMatchObject([{ stage: "gatekeeper", cause: "commit" }]);
+    expect(world.clock.sleeps).toEqual([]);
+    expect(world.gh.pulls).toMatchObject([{ state: "OPEN" }]);
+  });
+
+  it.each([
+    ["never reports", []],
+    ["never finishes", [{ name: "test", status: "IN_PROGRESS", conclusion: "" }]],
+  ])("parks the commit after one wait when CI %s", async (_name, checks) => {
+    const sha = merge("weak\n");
+    world.checks = checks;
+    await run();
+    expect(world.ledger.parked()).toMatchObject([
+      { sha, stage: "gatekeeper", cause: "machine", reason: expect.stringMatching(/CI did not finish on \w{7} within 30 minutes/) as string },
+    ]);
+    expect(world.clock.sleeps.reduce((total, ms) => total + ms, 0)).toBe(30 * MINUTE);
     expect(world.gh.pulls).toMatchObject([{ state: "OPEN" }]);
   });
 

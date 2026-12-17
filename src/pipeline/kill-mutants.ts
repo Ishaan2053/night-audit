@@ -3,7 +3,7 @@ import { isTestOnlyDiff } from "../git/diff.ts";
 import { killMutantsPrompt } from "../tirion/prompts.ts";
 import { askTirion } from "./ask-tirion.ts";
 import { sourceFiles } from "./checkout.ts";
-import { StepFailure } from "./failure.ts";
+import { classifyTirion, describeError, StepFailure, StepLeftOpen } from "./failure.ts";
 import type { FixJob } from "./fixer.ts";
 import {
   accountKills,
@@ -45,7 +45,12 @@ async function attemptKill(job: FixJob, mutants: readonly Mutant[], previous: st
     cwd: worktree.dir,
     prompt: killMutantsPrompt({ mutants, adapter, mustNeverBreak }),
   });
-  if (run.status === "parked") return { state: "stopped", reason: `Tirion stopped (${run.reason}): ${run.detail}` };
+  if (run.status === "parked") {
+    const reason = `Tirion stopped (${run.reason}): ${run.detail}`;
+    const failure = classifyTirion(run);
+    if (failure !== undefined) throw new StepFailure(reason, failure);
+    return { state: "stopped", reason };
+  }
 
   const head = await checkout.commit(`test: cover code from ${shortSha(context.sha)}\n\nWritten by Tirion for Night Audit.`);
   if (head === previous) return { state: "unchanged" };
@@ -61,13 +66,13 @@ async function attemptKill(job: FixJob, mutants: readonly Mutant[], previous: st
   return { state: "tested", head, survivors: await remainingSurvivors(job) };
 }
 
-/** After an accepted attempt, a failure of the machine only ends the work: the tests so far are kept. */
+/** After an accepted attempt, an error only ends the work: the tests so far are kept. */
 async function attemptOrStop(job: FixJob, mutants: readonly Mutant[], previous: string): Promise<Attempt> {
   try {
     return await attemptKill(job, mutants, previous);
   } catch (error) {
-    if (previous === job.base || !(error instanceof StepFailure)) throw error;
-    return { state: "stopped", reason: error.message };
+    if (previous === job.base || error instanceof StepLeftOpen) throw error;
+    return { state: "stopped", reason: describeError(error) };
   }
 }
 

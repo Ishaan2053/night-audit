@@ -1,6 +1,6 @@
 import type { JsonValue, StepKey } from "../ledger/entries.ts";
 import { analystStage } from "./analyst.ts";
-import { StepLeftOpen } from "./failure.ts";
+import { classifyFailure, describeError, StepFailure, StepLeftOpen } from "./failure.ts";
 import { fixerStage } from "./fixer.ts";
 import { gatekeeperStage } from "./gatekeeper.ts";
 import { intakeStage } from "./intake.ts";
@@ -16,7 +16,9 @@ const STAGES: { readonly [S in CommitStage]: (context: StageContext) => Promise<
   gatekeeper: gatekeeperStage,
 };
 
-const MAX_REASON_LENGTH = 2000;
+const MINUTE_MS = 60_000;
+/** The waits before a step is tried again after a temporary failure of the machine. Then it is parked. */
+const RETRY_DELAYS_MS = [1, 5, 15].map((minutes) => minutes * MINUTE_MS);
 
 /**
  * `skipped`: there was nothing to do, because the step or its commit was finished before, or cannot
@@ -24,21 +26,54 @@ const MAX_REASON_LENGTH = 2000;
  */
 export type StepOutcome = "done" | "parked" | "skipped" | "open";
 
-function describeError(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error)).slice(0, MAX_REASON_LENGTH);
+/** From the ledger, so that a kill does not give the step more tries. The `retry` command does. */
+function countRetries({ ledger }: PipelineDeps, key: StepKey): number {
+  const entries = ledger.entries();
+  const reopened = entries.findLastIndex((entry) => entry.type === "retry" && key.startsWith(`${entry.sha}:`));
+  return entries.slice(reopened + 1).filter((entry) => entry.type === "step" && entry.key === key && entry.state === "retrying").length;
 }
 
 /**
- * Runs one step and records it in the ledger. An error in the work parks the step, so the run goes
- * on with the next commit. Only an error of the ledger itself is thrown: without it, no effect is
- * safe.
+ * Records a failed try. Returns how long to wait before the next one, or undefined when the step
+ * is parked.
  */
-async function recordStep(
-  { ledger, log }: PipelineDeps,
+function recordFailure(deps: PipelineDeps, key: StepKey, label: string, error: unknown): number | undefined {
+  const { ledger, log } = deps;
+  const reason = describeError(error);
+  const { cause, retry } = classifyFailure(error);
+  const delay = retry ? RETRY_DELAYS_MS[countRetries(deps, key)] : undefined;
+  if (delay === undefined) {
+    const result = error instanceof StepFailure ? error.result : undefined;
+    ledger.park(key, reason, { cause, ...(result !== undefined && { result }) });
+    log(`${label}: parked (${reason})`);
+    return undefined;
+  }
+  ledger.markRetrying(key, reason);
+  log(`${label}: failed (${reason}); trying again in ${String(delay / MINUTE_MS)} min`);
+  return delay;
+}
+
+/**
+ * Runs one step and records it in the ledger. After a temporary failure of the machine it waits and
+ * starts the step again. Any other error in the work parks the step, so the run goes on with the
+ * next commit. Only an error of the ledger itself is thrown: without it, no effect is safe.
+ */
+async function recordStep(deps: PipelineDeps, key: StepKey, label: string, work: () => Promise<unknown>): Promise<StepOutcome> {
+  for (;;) {
+    const outcome = await tryStep(deps, key, label, work);
+    if (typeof outcome === "string") return outcome;
+    await deps.clock.sleep(outcome.waitMs);
+  }
+}
+
+/** One try. Returns the wait when there has to be another. */
+async function tryStep(
+  deps: PipelineDeps,
   key: StepKey,
   label: string,
   work: () => Promise<unknown>,
-): Promise<StepOutcome> {
+): Promise<StepOutcome | { waitMs: number }> {
+  const { ledger, log } = deps;
   ledger.begin(key);
   log(`${label}: started`);
   let result: unknown;
@@ -49,10 +84,8 @@ async function recordStep(
       log(`${label}: left for the next run (${error.message})`);
       return "open";
     }
-    const reason = describeError(error);
-    ledger.park(key, reason);
-    log(`${label}: parked (${reason})`);
-    return "parked";
+    const waitMs = recordFailure(deps, key, label, error);
+    return waitMs === undefined ? "parked" : { waitMs };
   }
   // Stage results are plain data; the ledger stores them as JSON.
   ledger.complete(key, result as JsonValue);

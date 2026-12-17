@@ -3,7 +3,7 @@ import type { Git } from "../git/command.ts";
 import { branchFor, inCheckout } from "./checkout.ts";
 import { FixCheckout } from "./fix-checkout.ts";
 import { fixIssues } from "./fix-issues.ts";
-import { StepFailure } from "./failure.ts";
+import { classifyFailure, describeError, StepLeftOpen } from "./failure.ts";
 import { commitBudget } from "./guardrails.ts";
 import { killMutants } from "./kill-mutants.ts";
 import { Meter } from "./meter.ts";
@@ -17,14 +17,14 @@ export interface FixJob {
   meter: Meter;
 }
 
-/** A fix that is finished is worth recording, also when the machine fails during the next one. */
+/** A fix that is finished is worth recording, also when the next one fails. That one is not tried again. */
 async function keepingEarlier(earlier: Fix, source: FixSource, work: () => Promise<Fix>): Promise<Fix> {
   try {
     return await work();
   } catch (error) {
     const isFinished = earlier.state === "ready" || earlier.state === "suspected-bug";
-    if (!isFinished || !(error instanceof StepFailure)) throw error;
-    return { source, state: "parked", reason: error.message, cause: error.failure.cause };
+    if (!isFinished || error instanceof StepLeftOpen) throw error;
+    return { source, state: "parked", reason: describeError(error), cause: classifyFailure(error).cause };
   }
 }
 

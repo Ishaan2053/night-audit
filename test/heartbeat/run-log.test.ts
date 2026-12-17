@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Beat } from "../../src/heartbeat/beats.ts";
 import { duration } from "../../src/heartbeat/format.ts";
 import { renderRunLog } from "../../src/heartbeat/run-log.ts";
+import { openStep } from "../../src/heartbeat/steps.ts";
 import type { LedgerEntry } from "../../src/ledger/entries.ts";
 
 const NIGHT = "2026-12-18";
@@ -86,6 +87,27 @@ No step was started.
       String.raw`| 2026-12-18 20:15:00 | 2026-12-18 20:16:00 | 1 min | abc1234 gatekeeper | parked: ${"`"}a \| b [redacted]${"`"} |`,
       "| 2026-12-18 20:17:00 |  |  | reporter | not finished |",
     ]);
+  });
+
+  it("tells a step that was tried again from an interrupted one", () => {
+    const step = { type: "step", key: `${SHA}:fixer` } as const;
+    const entries: LedgerEntry[] = [
+      { at: at("20:00"), ...step, state: "started" },
+      { at: at("20:01"), ...step, state: "retrying", reason: "disk | full hunter22" },
+      { at: at("20:02"), ...step, state: "started" },
+      { at: at("20:03"), ...step, state: "parked", reason: "gone" },
+      { at: at("20:04"), type: "retry", sha: SHA, from: "fixer" },
+      { at: at("20:05"), ...step, state: "started" },
+    ];
+    const results = render([beat("20:00", "start")], entries).split("\n").filter((line) => line.startsWith("| 2026"));
+    expect(results).toEqual([
+      String.raw`| 2026-12-18 20:00:00 | 2026-12-18 20:01:00 | 1 min | abc1234 fixer | failed, tried again: ${"`"}disk \| full [redacted]${"`"} |`,
+      "| 2026-12-18 20:02:00 | 2026-12-18 20:03:00 | 1 min | abc1234 fixer | parked: `gone` |",
+      "| 2026-12-18 20:05:00 |  |  | abc1234 fixer | not finished |",
+    ]);
+    // The wait before the next try is not a time in which nothing was merged.
+    expect(openStep(entries.slice(0, 2))).toMatchObject({ label: "abc1234 fixer", state: "retrying", endedAt: at("20:01") });
+    expect(openStep(entries.slice(0, 5))).toBeUndefined();
   });
 
   it("says why a run failed", () => {

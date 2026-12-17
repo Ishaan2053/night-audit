@@ -52,7 +52,11 @@ function redactValue(value: JsonValue, redact: (text: string) => string): JsonVa
 
 /** Redacts all text that came from outside. Keys stay as they are: Night Audit makes them. */
 export function redactEntry(entry: LedgerEntry, redact: (text: string) => string): LedgerEntry {
-  if (entry.type === "queued" || entry.state === "started") return entry;
-  if (entry.state === "parked") return { ...entry, reason: redact(entry.reason) };
+  if (entry.type === "queued" || entry.type === "retry" || entry.state === "started") return entry;
+  if (entry.state === "retrying") return { ...entry, reason: redact(entry.reason) };
+  if (entry.state === "parked") {
+    const { reason, result } = entry;
+    return { ...entry, reason: redact(reason), ...(result !== undefined && { result: redactValue(result, redact) }) };
+  }
   return { ...entry, result: redactValue(entry.result, redact) };
 }

@@ -37,7 +37,7 @@ function expectFinishedOnce(world: World, fork: TempFork, sha: string): void {
     [`nightaudit/${sha.slice(0, 7)}-mutator`, "MERGED"],
     [`nightaudit/${sha.slice(0, 7)}-analyst`, "OPEN"],
   ]);
-  const finished = ledger.entries().flatMap((entry) => (entry.type !== "queued" && entry.state === "done" ? [entry.key] : []));
+  const finished = ledger.entries().flatMap((entry) => ("state" in entry && entry.state === "done" ? [entry.key] : []));
   expect(new Set(finished).size).toBe(finished.length);
   expect(fork.clone.run("--git-dir", fork.origin, "show", `main:${TEST_FILE}`)).toBe("kills");
   expect(fork.clone.run("worktree", "list").split("\n")).toHaveLength(1);

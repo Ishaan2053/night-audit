@@ -1,3 +1,4 @@
+import type { Clock } from "../clock.ts";
 import { cherryPick, findCherryPick, type PickResult } from "../git/cherry-pick.ts";
 import { CommandError, type Git } from "../git/command.ts";
 import { commitsAfter, readCommit } from "../git/history.ts";
@@ -17,11 +18,6 @@ export const REPLAY_LEDGER_FILE = ".nightaudit/replay.jsonl";
 
 const REPLAY_BRANCH = "nightaudit/replay";
 const RETRY_DELAYS_MS = [15_000, 60_000, 240_000];
-
-export interface Clock {
-  now(): Date;
-  sleep(ms: number): Promise<void>;
-}
 
 export interface ReplayOptions {
   /** The fork: commits are pushed to its `origin`. */

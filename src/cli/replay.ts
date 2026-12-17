@@ -1,20 +1,15 @@
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
+import { systemClock, type Clock } from "../clock.ts";
 import { CONFIG_FILE, loadConfig, type Env } from "../config/load.ts";
 import { openGit } from "../git/command.ts";
 import { openLedger } from "../ledger/ledger.ts";
-import { replay, REPLAY_LEDGER_FILE, type Clock, type ReplayOptions } from "../replay/replay.ts";
+import { replay, REPLAY_LEDGER_FILE, type ReplayOptions } from "../replay/replay.ts";
 import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
 import type { CliOptions } from "./parser.ts";
 
 const DEFAULT_INTERVAL = "20m";
 const UNIT_MS: Readonly<Record<string, number>> = { s: 1000, m: 60_000, h: 3_600_000 };
 const MAX_INTERVAL_MS = 24 * 3_600_000;
-
-const systemClock: Clock = {
-  now: () => new Date(),
-  sleep: (ms) => sleep(ms),
-};
 
 function parseInterval(text: string): number {
   const [, amount = "", unit = ""] = /^(\d{1,6})([smh])$/.exec(text) ?? [];

@@ -114,6 +114,8 @@ alias nightaudit="node $PWD/src/cli/index.ts"
 | `nightaudit init` | writes the config, the SonarQube properties and a CI workflow |
 | `nightaudit run [--hours N]` | audits the queue |
 | `nightaudit status` | shows whether a run is alive, its last heartbeat, the step in progress, the queue and what was parked |
+| `nightaudit retry <sha>` | puts a parked commit back in the queue; the next `run` audits it. At least 7 characters of the SHA |
+| `nightaudit retry --machine` | the same for every commit that was parked because the machine or a service failed |
 | `nightaudit report [--date YYYY-MM-DD]` | writes the report files again; publishes nothing |
 | `nightaudit replay` | feeds upstream commits to a fork, [see below](#replay-mode-disclosure) |
 | `nightaudit drill [--repo <dir>]` | runs the pull-the-plug drill |
@@ -314,8 +316,11 @@ nightaudit replay --once                    # one more commit, then stop
 - A loosened assertion in an old test is not detected.
 - "Agent-written" in the report comes from the commit's author and co-author lines. An agent that leaves
   no trace there counts as a person.
-- A parked commit is not audited again by later runs, also when the cause was the machine and three retries
-  did not help. There is no command yet to try it again.
+- A parked commit is not audited again by itself. `nightaudit retry` puts it back in the queue, but not while
+  a run is alive, and not when it has a suspected bug: a person must judge that. It starts at the stage that
+  was parked; finished stages and fixes are kept, and no pull request is opened or merged twice. If nothing
+  has changed, it is parked again.
+- Commits that were parked by a version without causes are not found by `--machine`; give their SHA.
 - On a protected `main` the report cannot be committed; Slack and the exit code then say so.
 
 ## Development

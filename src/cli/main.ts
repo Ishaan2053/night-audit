@@ -6,6 +6,7 @@ import { EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
 import { helpText, parseCli, type ParsedCli } from "./parser.ts";
 import { runReplay } from "./replay.ts";
 import { runReport } from "./report.ts";
+import { runRetry } from "./retry.ts";
 import { runSchedule } from "./schedule.ts";
 import { runStatus } from "./status.ts";
 
@@ -16,7 +17,7 @@ export interface CliContext {
 
 type Command = Extract<ParsedCli, { kind: "command" }>;
 
-async function runCommand({ name, options, action }: Command, output: CliOutput, { cwd, env }: CliContext): Promise<number> {
+async function runCommand({ name, options, action, argument }: Command, output: CliOutput, { cwd, env }: CliContext): Promise<number> {
   switch (name) {
     case "init":
       return runInit(cwd, env, output);
@@ -24,6 +25,8 @@ async function runCommand({ name, options, action }: Command, output: CliOutput,
       return runReplay(cwd, env, options, output);
     case "report":
       return runReport(cwd, env, options, output);
+    case "retry":
+      return runRetry(cwd, { argument, options }, output);
     case "status":
       return runStatus(cwd, env, output);
     case "drill":

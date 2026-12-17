@@ -99,6 +99,14 @@ function isPreviousDone({ ledger }: PipelineDeps, sha: string, stage: CommitStag
   return previous === undefined || ledger.status(`${sha}:${previous}`).state === "done";
 }
 
+/** Whether a step of the commit was started, since its last retry if there was one. */
+function isBegun({ ledger }: PipelineDeps, sha: string): boolean {
+  const last = ledger
+    .entries()
+    .findLast((entry) => (entry.type === "retry" && entry.sha === sha) || (entry.type === "step" && entry.key.startsWith(`${sha}:`)));
+  return last?.type === "step";
+}
+
 /** One step of the workflow: one stage for one commit. */
 export async function runCommitStep(deps: PipelineDeps, sha: string, stage: CommitStage): Promise<StepOutcome> {
   const { ledger } = deps;
@@ -107,7 +115,7 @@ export async function runCommitStep(deps: PipelineDeps, sha: string, stage: Comm
   if (!ledger.queue().includes(sha) || ledger.status(key).state === "done") return "skipped";
   if (!isPreviousDone(deps, sha, stage)) return "skipped";
   // Not begun yet: the commit stays in the queue for the next run.
-  if (deps.timeUp?.() === true && ledger.status(`${sha}:intake`).state === "none") return "skipped";
+  if (deps.timeUp?.() === true && !isBegun(deps, sha)) return "skipped";
   return recordStep(deps, key, `${shortSha(sha)} ${stage}`, () => {
     const attempt = ledger.entries().filter((entry) => entry.type === "step" && entry.key === key && entry.state === "started").length;
     return STAGES[stage]({ deps, sha, key, attempt });

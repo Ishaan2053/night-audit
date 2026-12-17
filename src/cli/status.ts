@@ -40,9 +40,9 @@ function runText(beat: Beat | undefined, now: Date, isAlive: (pid: number) => bo
   return `running (${pid}); ${last}`;
 }
 
-function parkedText({ sha, stage, reason, at }: ParkedStep, redact: (text: string) => string): string {
+function parkedText({ sha, stage, reason, at, cause }: ParkedStep, redact: (text: string) => string): string {
   const short = redact(reason).replaceAll(/\s+/g, " ").slice(0, MAX_REASON_LENGTH);
-  return `  ${shortSha(sha)} ${stage}, ${localTime(at)}: ${short}`;
+  return `  ${shortSha(sha)} ${stage}${cause === "machine" ? " (machine)" : ""}, ${localTime(at)}: ${short}`;
 }
 
 function* statusLines(ledger: LedgerView, run: string, redact: (text: string) => string): Generator<string> {
@@ -59,6 +59,9 @@ function* statusLines(ledger: LedgerView, run: string, redact: (text: string) =>
   yield `Parked:   ${String(parked.length)}`;
   for (const item of parked.slice(-MAX_LISTED).reverse()) yield parkedText(item, redact);
   if (parked.length > MAX_LISTED) yield `  and ${String(parked.length - MAX_LISTED)} older`;
+  if (parked.some(({ cause }) => cause === "machine")) {
+    yield "  (machine): not the commit's fault. 'nightaudit retry --machine' puts these back in the queue.";
+  }
 }
 
 /** Shows what the ledger and the heartbeat log say. Changes nothing and takes no lock. */

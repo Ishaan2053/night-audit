@@ -6,6 +6,7 @@ import type { Git } from "../git/command.ts";
 import type { PullRequests } from "../git/github.ts";
 import type { CommitStage, FailureCause, StepKey } from "../ledger/entries.ts";
 import type { Ledger } from "../ledger/ledger.ts";
+import type { LedgerView } from "../ledger/view.ts";
 import type { SonarClient } from "../sonar/client.ts";
 import type { SonarIssue } from "../sonar/issues.ts";
 import type { TirionRequest, TirionRun } from "../tirion/run.ts";
@@ -114,6 +115,14 @@ export function resultOf<S extends CommitStage>({ deps, sha }: StageContext, sta
   if (status.state !== "done") throw new Error(`the ${stage} stage has no result`);
   // Only that stage records this key, so its type is known.
   return status.result as unknown as StageResults[S];
+}
+
+/** What the Fixer recorded last for a commit. After a retry, only the list of entries still has it. */
+export function lastFixerResult(ledger: LedgerView, sha: string): FixerResult | undefined {
+  const key = `${sha}:fixer`;
+  const entry = ledger.entries().findLast((candidate) => candidate.type === "step" && candidate.key === key && candidate.state === "done");
+  // Only the Fixer records this key, so its type is known.
+  return entry !== undefined && "result" in entry ? (entry.result as unknown as FixerResult) : undefined;
 }
 
 export function shortSha(sha: string): string {

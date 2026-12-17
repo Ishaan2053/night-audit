@@ -7,7 +7,15 @@ import { classifyFailure, describeError, StepLeftOpen } from "./failure.ts";
 import { commitBudget } from "./guardrails.ts";
 import { killMutants } from "./kill-mutants.ts";
 import { Meter } from "./meter.ts";
-import { resultOf, type Fix, type FixerResult, type FixOutcome, type FixSource, type StageContext } from "./types.ts";
+import {
+  lastFixerResult,
+  resultOf,
+  type Fix,
+  type FixerResult,
+  type FixOutcome,
+  type FixSource,
+  type StageContext,
+} from "./types.ts";
 
 export interface FixJob {
   context: StageContext;
@@ -17,12 +25,12 @@ export interface FixJob {
   meter: Meter;
 }
 
-/** A fix that is finished is worth recording, also when the next one fails. That one is not tried again. */
-async function keepingEarlier(earlier: Fix, source: FixSource, work: () => Promise<Fix>): Promise<Fix> {
+/** A fix that is finished is worth recording, also when the other one fails. That one is not tried again. */
+async function keepingFinished(other: Fix | undefined, source: FixSource, work: () => Promise<Fix>): Promise<Fix> {
   try {
     return await work();
   } catch (error) {
-    const isFinished = earlier.state === "ready" || earlier.state === "suspected-bug";
+    const isFinished = other?.state === "ready" || other?.state === "suspected-bug";
     if (!isFinished || error instanceof StepLeftOpen) throw error;
     return { source, state: "parked", reason: describeError(error), cause: classifyFailure(error).cause };
   }
@@ -31,6 +39,9 @@ async function keepingEarlier(earlier: Fix, source: FixSource, work: () => Promi
 /**
  * Lets Tirion repair what the Analyst and the Mutator found. Each has its own branch, so that
  * new tests can be merged on their own when the policy does not allow source changes.
+ *
+ * After a retry of the commit, only a fix that was parked is made again. The other one may have been
+ * pushed already, and a branch is pushed only once: the Gatekeeper would wait for a new head in vain.
  */
 export async function fixerStage(context: StageContext): Promise<FixerResult> {
   const { config, clock } = context.deps;
@@ -50,9 +61,16 @@ export async function fixerStage(context: StageContext): Promise<FixerResult> {
     return { source, ...outcome };
   };
 
+  const earlier = lastFixerResult(context.deps.ledger, context.sha)?.fixes ?? [];
+  const reusable = (source: FixSource): Fix | undefined =>
+    earlier.find((candidate) => candidate.source === source && candidate.state !== "parked");
+  const earlierIssues = reusable("analyst");
+
   // The tests come first: they are what can be merged without a person.
-  const tests = await fix("mutator", survivors.length, killMutants);
+  const tests =
+    reusable("mutator") ??
+    (await keepingFinished(earlierIssues, "mutator", () => fix("mutator", survivors.length, killMutants)));
   const found = resultOf(context, "analyst").issues.length;
-  const issues = await keepingEarlier(tests, "analyst", () => fix("analyst", found, fixIssues));
+  const issues = earlierIssues ?? (await keepingFinished(tests, "analyst", () => fix("analyst", found, fixIssues)));
   return { fixes: [tests, issues], used: meter.used };
 }

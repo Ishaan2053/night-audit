@@ -6,6 +6,7 @@ import { EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
 import { helpText, parseCli, type ParsedCli } from "./parser.ts";
 import { runReplay } from "./replay.ts";
 import { runReport } from "./report.ts";
+import { runSchedule } from "./schedule.ts";
 import { runStatus } from "./status.ts";
 
 export interface CliContext {
@@ -15,7 +16,7 @@ export interface CliContext {
 
 type Command = Extract<ParsedCli, { kind: "command" }>;
 
-async function runCommand({ name, options }: Command, output: CliOutput, { cwd, env }: CliContext): Promise<number> {
+async function runCommand({ name, options, action }: Command, output: CliOutput, { cwd, env }: CliContext): Promise<number> {
   switch (name) {
     case "init":
       return runInit(cwd, env, output);
@@ -27,6 +28,8 @@ async function runCommand({ name, options }: Command, output: CliOutput, { cwd, 
       return runStatus(cwd, env, output);
     case "drill":
       return runDrillCommand(cwd, env, options, output);
+    case "schedule":
+      return runSchedule(cwd, env, { action, options }, output);
     case "run": {
       // Loaded only here: Omega is large and would slow down every other command.
       const { runRun } = await import("./run.ts");

@@ -1,5 +1,28 @@
 # Decisions
 
+## T17: Nightly schedule
+
+- Recipe 41 calls the commands `omega durable-task due-run` and `omega worker`. That worker cannot run our
+  code: tools from a spec file are stubs (stated under "Limits" in the recipe). `schedule tick` uses
+  the same parts from `omega-core` in its own process instead: `runDueOmegaDurableTaskSchedules`
+  and `DurableRunWorker`. The `omega` CLI is not needed.
+- Omega queues agents only, and an agent needs a model. Ours is a fixed answer in code that calls one
+  tool, which does what `run --hours` does. No model is asked.
+- `lastRunAt` is not stored. Each tick derives it from the latest start time by the local clock, so
+  the start follows daylight saving time, which Omega's daily cadence does not, and missed nights
+  are not caught up one by one. The run store keeps a night from running twice.
+- cron ticks every 15 minutes, as in the recipe, with one tick exactly at `--at`. `--hours` is at most
+  24. After an interruption, the run gets only the hours that are left. If the night is already over, it
+  finishes the commit in progress and publishes the report.
+- A tick holds a lock while it works (`.nightaudit/schedule.lock`), so a run that Omega still has as
+  running belongs to a dead process. A tick also leaves the night due while a run started by hand is active.
+- `tick` is a public action, since cron has to call it.
+- cron has a short `PATH` and no secrets. `PATH` is saved in `.nightaudit/schedule.json` at
+  installation. Secrets are never copied: the entry loads `~/.nightaudit.env`, the file that
+  `prepare.sh` already writes.
+- If `crontab -l` fails for any reason other than "no crontab for", nothing is written. Taking it for an
+  empty crontab would delete the user's other jobs.
+
 ## T19: End-to-end acceptance
 
 - The ufo test uses the real services and checks what the ledger and `main` have afterwards. Started

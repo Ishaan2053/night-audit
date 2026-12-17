@@ -31,7 +31,8 @@ State on 2026-12-17. A box is ticked only when the point is done, not when it is
 - [ ] Switch off sleep in Windows and keep WSL alive. A gap shows up in the run log.
 - [ ] Start the run from a normal terminal, not from inside a Tirion session: its sandbox makes `pnpm` and
       `pip` fail.
-- [ ] Ticket T17, the nightly schedule, is not merged. `run --hours 7` does not need it.
+- [ ] Start the run with `run --hours 7` or with `schedule install`, not both. The schedule has not had a
+      real night under cron yet.
 
 ## What to hand in
 

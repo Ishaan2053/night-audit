@@ -22,6 +22,15 @@ describe("parseCli", () => {
     });
   });
 
+  it("reads the action of schedule", () => {
+    expect(parseCli(["schedule", "install", "--at", "23:00", "--hours", "7"])).toEqual({
+      kind: "command",
+      name: "schedule",
+      action: "install",
+      options: { at: "23:00", hours: "7" },
+    });
+  });
+
   it("reads a flag, which takes no value", () => {
     expect(parseCli(["replay", "--once"])).toEqual({ kind: "command", name: "replay", options: { once: true } });
     expect(parseCli(["replay", "--once=yes"])).toMatchObject({ kind: "error" });
@@ -34,6 +43,9 @@ describe("parseCli", () => {
     ["another command's option", ["status", "--hours", "2"], "--hours"],
     ["a missing option value", ["run", "--hours"], "--hours"],
     ["an extra positional", ["run", "extra"], "extra"],
+    ["a missing action", ["schedule"], "install, remove, status, tick"],
+    ["an unknown action", ["schedule", "start"], "start"],
+    ["a second action", ["schedule", "status", "remove"], "status remove"],
   ])("rejects %s", (_label, argv, message) => {
     expect(parseCli(argv)).toEqual({
       kind: "error",

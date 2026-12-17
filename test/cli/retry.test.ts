@@ -106,7 +106,7 @@ describe("a retried commit", () => {
     expect([...finishedCommits(entries).values()].map(({ night }) => night)).toEqual(["2026-12-19"]);
     expect(buildReport(entries, "2026-12-19")).toMatchObject({ commits: [{}], pulls: [{ state: "merged" }], parked: [] });
     expect(buildReport(entries, "2026-12-18")).toMatchObject({ commits: [{}], pulls: [], parked: [{ stage: "mutator" }] });
-    expect(fork.subjects().filter((subject) => subject.includes("2026-12-19"))).toHaveLength(1);
+    expect(fork.subjects().filter((subject) => subject.includes("report 2026-12-19"))).toHaveLength(1);
   });
 
   it.each([

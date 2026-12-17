@@ -7,6 +7,7 @@ import { CONFIG_FILE, loadConfig, type Env } from "../config/load.ts";
 import type { NightAuditConfig } from "../config/schema.ts";
 import { openGit } from "../git/command.ts";
 import { ghCli, PullRequests, type Gh } from "../git/github.ts";
+import { lastBeat } from "../heartbeat/beats.ts";
 import { clockTime } from "../heartbeat/format.ts";
 import { withHeartbeat } from "../heartbeat/heartbeat.ts";
 import { newLimit, planLimit, type TimeLimit } from "../heartbeat/planned-end.ts";
@@ -15,6 +16,8 @@ import { LEDGER_FILE, openLedger } from "../ledger/ledger.ts";
 import { runPipeline } from "../pipeline/run.ts";
 import type { PipelineDeps } from "../pipeline/types.ts";
 import { watch, type WatchResult } from "../pipeline/watch.ts";
+import { nightOf } from "../report/night.ts";
+import { publishRunLogs } from "../report/publish-run-log.ts";
 import { publishReports, unreportedNights } from "../report/publish.ts";
 import { createRedactor } from "../report/redact.ts";
 import { SonarClient } from "../sonar/client.ts";
@@ -85,6 +88,20 @@ function chooseLimit(repo: string, { hours, isFresh }: RunSettings, now: Date, l
   }
 }
 
+/**
+ * The night of the last sign of life, whose log a killed run could not commit. Call this before the
+ * first heartbeat.
+ */
+function nightBefore(repo: string, log: (line: string) => void): string[] {
+  try {
+    const last = lastBeat(repo);
+    return last === undefined ? [] : [nightOf(last.at)];
+  } catch (error) {
+    log(`could not read the heartbeats of the run before: ${error instanceof Error ? error.message : String(error)}`);
+    return [];
+  }
+}
+
 /** Without a time limit, the run ends when nothing is left to audit. */
 async function audit(deps: PipelineDeps, limit: TimeLimit | undefined): Promise<WatchResult> {
   if (limit !== undefined) return watch(deps, limit.end);
@@ -126,7 +143,15 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
   try {
     const redact = createRedactor(Object.values(secrets) as (string | undefined)[]);
     const limit = chooseLimit(cwd, settings, now(), log);
-    await withHeartbeat({ repo: cwd, markdownDir: config.report.markdownDir, ledger, clock, log, redact, limit }, () => work(limit));
+    const nights = [...nightBefore(cwd, log), nightOf(now())];
+    const known = ledger.entries().length;
+    try {
+      await withHeartbeat({ repo: cwd, markdownDir: config.report.markdownDir, ledger, clock, log, redact, limit }, () => work(limit));
+    } finally {
+      // Only now the log has its last line. A plain run with nothing to do leaves no commit.
+      const hasWorked = ledger.entries().slice(known).some(({ type }) => type === "step");
+      if (limit !== undefined || hasWorked) await publishRunLogs({ config, git, ledger, clock, log }, [...nights, nightOf(now())]);
+    }
   } finally {
     ledger.close();
   }

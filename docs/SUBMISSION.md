@@ -40,6 +40,6 @@ State on 2026-12-17. A box is ticked only when the point is done, not when it is
 |---|---|
 | Repository | https://github.com/Ishaan2053/night-audit |
 | SonarQube project | the project page linked in [DEMO.md](DEMO.md) |
-| Run log | `reports/runlog-<date>.md` of the official run, committed by hand |
+| Run log | `reports/runlog-<date>.md` of the official run, which the run commits to the fork |
 | Morning report | `reports/<date>.md` on the fork; a picture of the HTML card |
 | Video | link, checked in a private browser window |

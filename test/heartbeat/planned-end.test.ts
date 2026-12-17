@@ -72,7 +72,8 @@ function reportOnMain(night = NIGHT): string {
   return fork.clone.run("--git-dir", fork.origin, "show", `main:reports/${night}.md`);
 }
 
-describe("the planned end", () => {
+// Hours of heartbeats, each written to the disk, and commits at the end of every run.
+describe("the planned end", { timeout: 120_000 }, () => {
   it("is kept by every restart after a kill", async () => {
     await runKilledAt(2, SIX);
     waitUntil(3);

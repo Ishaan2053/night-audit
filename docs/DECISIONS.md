@@ -1,5 +1,23 @@
 # Decisions
 
+## T07: Git and GitHub layer
+
+- `gh pr checks` has no JSON output in the installed gh 2.45, so checks come from
+  `gh pr view --json statusCheckRollup`. No checks at all is its own state (`none`), never
+  "passed". Unknown outcomes count as failed.
+- `squashMerge` needs the SHA the checks ran on (`--match-head-commit`), so a later push cannot
+  slip in. It fails when GitHub only queued the merge.
+- Comments are ledger effects too. A hidden marker with the effect key lets `reconcile` find them.
+- Pull requests from forks are ignored when looking one up by branch: anyone can open one from a
+  branch with the same name.
+- Changed lines come from `git diff-tree -p -U0`, which gives the `git diff -U0` format without
+  the user's display settings. A rename counts as touching both paths (`touchedPaths`), so moving
+  a source file into a test directory is not a test-only diff.
+- For a merge commit, the authors of the merged commits count as co-authors. Any `[bot]` account
+  counts as an agent. "Claude" alone does not: it needs the agent's address or a model name.
+- Worktrees accept only `nightaudit/<name>` branches, because an existing branch is reset to the
+  base. The branch stays after the worktree is removed. Pushing it is left to the caller.
+
 ## T03: Omega checkpoints
 
 - The cookbook imports `@omega/core`; the published package is `@future-agi/omega-core`.

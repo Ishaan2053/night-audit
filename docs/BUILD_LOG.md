@@ -9,3 +9,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T04 | Run the spikes and record results | 2026-12-17 08:04:55 | sess_5e2be282a8aa6ded | 1 |
 | T05 | Config and `nightaudit init` | 2026-12-17 08:20:32 | sess_c59d7a3dca29b8e4 | 1 |
 | T06 | Ledger and idempotent effects | 2026-12-17 08:31:14 | sess_3fa9dbd7cb5200d7 | 1 |
+| T07 | Git and GitHub layer | 2026-12-17 08:40:09 | sess_8c3ac7ea27f19b0f | 1 |

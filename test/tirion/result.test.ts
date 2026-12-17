@@ -23,7 +23,26 @@ describe("parseTirionResult", () => {
     expect(parseTirionResult(`${JSON.stringify(valid)}\n`)).toEqual({
       finalText: "READY",
       outcome: "completed",
+      reason: "",
+      classification: "",
+      error: "",
       sessionId: "sess_1",
+    });
+  });
+
+  it("reads why a run stopped", () => {
+    const stopped = {
+      outcome: { status: "incomplete", reason: "step_limit" },
+      exit_classification: "incomplete",
+      error: "stopped",
+    };
+    expect(parseTirionResult(JSON.stringify(stopped))).toEqual({
+      finalText: "",
+      outcome: "incomplete",
+      reason: "step_limit",
+      classification: "incomplete",
+      error: "stopped",
+      sessionId: "",
     });
   });
 
@@ -40,7 +59,7 @@ describe("parseTirionResult", () => {
     ["truncated JSON", '{"final_text":', "not JSON"],
     ["null", "null", "not a JSON object"],
     ["an array", "[]", "not a JSON object"],
-    ["a missing session", JSON.stringify({ ...valid, session_id: undefined }), "session_id"],
+    ["a non-string session", JSON.stringify({ ...valid, session_id: 7 }), "session_id"],
     ["a missing outcome", JSON.stringify({ ...valid, outcome: undefined }), "outcome"],
     ["an outcome without status", JSON.stringify({ ...valid, outcome: {} }), "outcome"],
     ["a non-string final text", JSON.stringify({ ...valid, final_text: 1 }), "final_text"],

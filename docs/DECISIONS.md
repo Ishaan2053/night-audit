@@ -1,5 +1,26 @@
 # Decisions
 
+## T12: Tirion bridge
+
+- `runTirion` never throws for a failed job. It returns `done` or `parked` with a `reason`.
+- Reaching `--max-model-requests` is not `budget_cap` in Tirion: it exits 1 with
+  `exit_classification: incomplete` and `outcome.reason: step_limit` (seen in a real run). We park
+  it as `budget_cap` too.
+- `timeoutSec` and `maxModelRequests` apply to each attempt. There are at most five attempts, and
+  `attempts` in the result is what the budget tracker (T13) must count.
+- A resumed session gets the same prompt file again, because a run that stopped very early may not
+  have seen it. The prompt builders therefore say to continue a job that was already started.
+- Exit 0 without a readable result is parked as `invalid-output`, not treated as done.
+- `tirion vortex status` runs once per `runTirion` call, not once per night, since it depends on the
+  folder. When Vortex is not ready the job still runs; `vortexReady` tells the report.
+- Besides the three Vortex variables in `PLAN.md`, Tirion has `TIRION_VORTEX_CLOUD` and
+  `TIRION_VORTEX_SERVER_URL`. One of these two is required when the variables are used.
+- Tirion gets its own credentials only, never the GitHub, SonarQube or Slack secrets.
+- The rules in the prompts are only instructions. T13 and T14 must check the diff.
+- Omega starts Tirion in its own process group, so it can outlive a `kill -9` of `nightaudit` until
+  its own `--timeout`. T14 must not reuse a worktree that such a run may still be changing.
+- Plan and rate limits (429) are not recognised here; T14 has the retry policy for them.
+
 ## T11: SonarQube client
 
 - **The Free plan analyses only `main` and pull requests that target `main`.** Any other branch

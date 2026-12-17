@@ -4,8 +4,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runRun } from "../../src/cli/run.ts";
 import { LEDGER_FILE, openLedger } from "../../src/ledger/ledger.ts";
 import { refuseApproval, WORKFLOW_FILE } from "../../src/pipeline/workflow.ts";
+import { createRedactor, redactEntry } from "../../src/report/redact.ts";
 import { SonarError } from "../../src/sonar/errors.ts";
 import { TempFork } from "../replay/fork.ts";
+import { TOKENS } from "../report/night-ledger.ts";
 import { BrokenInstall, CONFIG, DONE, FakeAdapter, parked, SOURCE_FILE, TEST_FILE, World, write } from "./world.ts";
 
 const MINUTE = 60_000;
@@ -515,6 +517,138 @@ describe("the Fixer", () => {
     await run();
     expect(world.requests).toMatchObject([{ timeoutSec: 750 }]);
     expect(reasons()).toEqual(["gatekeeper: budget used up: minutes"]);
+  });
+});
+
+describe("the evidence in the ledger", () => {
+  const CHECKS = [{ name: "test", state: "passed" }];
+  const PASSED = { status: "passed", conditions: [] };
+
+  /** The fixes that the Fixer recorded. */
+  function fixesOf(sha: string): Record<string, unknown>[] {
+    const status = world.ledger.status(`${sha}:fixer`);
+    return status.state === "done" ? (status.result as unknown as { fixes: Record<string, unknown>[] }).fixes : [];
+  }
+
+  /** The pull requests that the parked Gatekeeper recorded. */
+  function parkedPulls(): Record<string, unknown>[] {
+    const step = world.ledger.parked().find(({ stage }) => stage === "gatekeeper");
+    return (step?.result as unknown as { pulls: Record<string, unknown>[] }).pulls;
+  }
+
+  it("has the session, the checks and the gate of a merged fix", async () => {
+    const sha = merge("weak\n");
+    await run();
+    const [tests, issues] = fixesOf(sha);
+    expect(tests).toMatchObject({ state: "ready", sessions: ["sess_1"] });
+    expect(issues).toEqual({ source: "analyst", state: "none", reason: "nothing to fix" });
+    expect(world.ledger.status(`${sha}:gatekeeper`)).toMatchObject({
+      result: { pulls: [{ action: "merge", checks: CHECKS, gate: PASSED }] },
+    });
+  });
+
+  it("has a session once when a second attempt uses it too", async () => {
+    const sha = merge("hard\n");
+    await run();
+    expect(world.requests).toHaveLength(2);
+    expect(fixesOf(sha)[0]).toMatchObject({ state: "none", sessions: ["sess_1"] });
+  });
+
+  it.each([
+    ["in order", ["a", "b"], ["a", "b"]],
+    ["with the one used last at the end", ["a", "b", "a"], ["b", "a"]],
+    ["without a run that had none", ["a", undefined], ["a"]],
+    ["not at all when there was none", [undefined], undefined],
+  ])("has several sessions %s", async (_name, ids, sessions) => {
+    fork.clone.write("nightaudit.yml", `${CONFIG}budgets:\n  maxAttemptsPerMutant: ${String(ids.length)}\n`);
+    const sha = merge("hard\n");
+    world.tirion = (_request, _prompt, call) => ({ ...DONE, sessionId: ids[call - 1] });
+    await run();
+    expect(world.requests).toHaveLength(ids.length);
+    expect(fixesOf(sha)[0]?.["sessions"]).toEqual(sessions);
+  });
+
+  it("has the sessions of each fix apart, also of one that was refused", async () => {
+    const sha = merge("weak\nfine smell\n");
+    const work = world.tirion;
+    world.tirion = (request, prompt, call) =>
+      call === 1 ? work(request, prompt, call) : { ...parked("failed", "weekly limit reached"), sessionId: "sess_2" };
+    await run();
+    expect(fixesOf(sha)).toMatchObject([
+      { state: "ready", sessions: ["sess_1"] },
+      { state: "parked", sessions: ["sess_2"] },
+    ]);
+  });
+
+  it("has the session of a suspected bug, and neither checks nor a gate", async () => {
+    const sha = merge("weak\n");
+    world.tirion = ({ cwd }) => {
+      write(cwd, TEST_FILE, "kills BUG\n");
+      return DONE;
+    };
+    await run();
+    expect(fixesOf(sha)[0]).toMatchObject({ state: "suspected-bug", sessions: ["sess_1"] });
+    const [pull] = parkedPulls();
+    expect(pull).toMatchObject({ number: 1, action: "park" });
+    expect(pull).not.toHaveProperty("checks");
+    expect(pull).not.toHaveProperty("gate");
+  });
+
+  it("has the failed gate of a parked pull request", async () => {
+    const sha = merge("weak\n");
+    world.gate = "failed";
+    world.conditions = [{ metric: "new_coverage", passed: false, actual: "10", threshold: "80" }];
+    await run();
+    expect(world.ledger.parked()).toMatchObject([{ sha, stage: "gatekeeper", cause: "commit" }]);
+    expect(parkedPulls()).toMatchObject([
+      { number: 1, action: "park", checks: CHECKS, gate: { status: "failed", conditions: world.conditions } },
+    ]);
+  });
+
+  it("has no gate after red CI", async () => {
+    merge("weak\n");
+    world.checks = [{ name: "test", status: "COMPLETED", conclusion: "FAILURE" }];
+    await run();
+    const [pull] = parkedPulls();
+    expect(pull).toMatchObject({ action: "park", checks: [{ name: "test", state: "failed" }] });
+    expect(pull).not.toHaveProperty("gate");
+  });
+
+  it("has the checks that did not finish", async () => {
+    merge("weak\n");
+    world.checks = [{ name: "test", status: "IN_PROGRESS", conclusion: "" }];
+    await run();
+    const [pull] = parkedPulls();
+    expect(pull).toMatchObject({ action: "park", checks: [{ name: "test", state: "pending" }] });
+    expect(pull).not.toHaveProperty("gate");
+  });
+
+  it("has a merged pull request next to one that failed", async () => {
+    merge("weak\nfine smell\n");
+    world.onAnalysis = (call) => {
+      if (call === 3) throw new SonarError("unauthorized", "SonarQube rejected the token");
+    };
+    await run();
+    const pulls = parkedPulls();
+    expect(pulls).toMatchObject([
+      { source: "mutator", action: "merge", mergeCommit: expect.any(String) as string, checks: CHECKS, gate: PASSED },
+      { source: "analyst", action: "park", reason: "SonarQube rejected the token", checks: CHECKS },
+    ]);
+    expect(pulls[1]).not.toHaveProperty("gate");
+  });
+
+  it("is redacted for the report when the Gatekeeper is parked", async () => {
+    merge("weak\n");
+    world.checks = [{ name: `test ${TOKENS.github}`, status: "COMPLETED", conclusion: "FAILURE" }];
+    await run();
+    const entries = world.ledger.entries().map((entry) => redactEntry(entry, createRedactor()));
+    expect(entries).toContainEqual(
+      expect.objectContaining({
+        state: "parked",
+        result: { pulls: [expect.objectContaining({ checks: [{ name: "test [redacted]", state: "failed" }] })] },
+      }),
+    );
+    expect(JSON.stringify(entries)).not.toContain(TOKENS.github);
   });
 });
 

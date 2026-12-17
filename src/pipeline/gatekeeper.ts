@@ -1,6 +1,7 @@
 import { diffFiles, touchedPaths } from "../git/diff.ts";
-import type { PullRequestChecks, PullRequestRef } from "../git/github.ts";
+import type { PullRequestRef } from "../git/github.ts";
 import { pushCommit, runRemote } from "../git/remote.ts";
+import type { JsonValue } from "../ledger/entries.ts";
 import { CI_TIMEOUT_MS } from "./analyst.ts";
 import { detectAdapter } from "./checkout.ts";
 import { classifyFailure, describeError, StepFailure, type Failure } from "./failure.ts";
@@ -13,6 +14,7 @@ import {
   type Fix,
   type GatekeeperResult,
   type PipelineDeps,
+  type PullEvidence,
   type PullOutcome,
   type StageContext,
 } from "./types.ts";
@@ -44,14 +46,19 @@ async function pushFix({ deps, sha }: StageContext, { source, branch, head }: Pu
   );
 }
 
-/** Waits until the checks on this commit have finished. Throws when they take too long. */
-async function waitForChecks(deps: PipelineDeps, number: number, head: string): Promise<PullRequestChecks> {
+/**
+ * Waits until the checks on this commit have finished, and returns whether all passed. Throws when
+ * they take too long. `evidence` gets the checks that were read last, also then.
+ */
+async function isCiGreen(deps: PipelineDeps, number: number, head: string, evidence: PullEvidence): Promise<boolean> {
   const deadline = deps.clock.now().getTime() + CI_TIMEOUT_MS;
   for (;;) {
     const checks = await retryRemote(deps, () => deps.pulls.readChecks(number));
     // Just after a push, GitHub can still show the checks of nothing or of the commit before.
-    const finished = checks.headSha === head && (checks.state === "passed" || checks.state === "failed");
-    if (finished) return checks;
+    if (checks.headSha === head) {
+      evidence.checks = checks.checks.map(({ name, state }) => ({ name, state }));
+      if (checks.state === "passed" || checks.state === "failed") return checks.state === "passed";
+    }
     if (deps.clock.now().getTime() >= deadline) {
       const minutes = String(CI_TIMEOUT_MS / 60_000);
       throw new StepFailure(`CI did not finish on ${shortSha(head)} within ${minutes} minutes`, { cause: "machine", retry: false });
@@ -60,39 +67,42 @@ async function waitForChecks(deps: PipelineDeps, number: number, head: string): 
   }
 }
 
-async function isCiGreen(deps: PipelineDeps, number: number, head: string): Promise<boolean> {
-  return (await waitForChecks(deps, number, head)).state === "passed";
-}
-
-async function decide(context: StageContext, fix: PushedFix, number: number): Promise<MergeDecision> {
+/** Fills `evidence` on the way, so that it is kept when a later step throws. */
+async function decide(context: StageContext, fix: PushedFix, number: number, evidence: PullEvidence): Promise<MergeDecision> {
   const { deps } = context;
   const { base } = resultOf(context, "intake");
   // From git, not from what the Fixer recorded: this is the check that keeps sources from merging.
   const paths = touchedPaths(await diffFiles(deps.git, base, fix.head));
-  let ciGreen = await isCiGreen(deps, number, fix.head);
+  let ciGreen = await isCiGreen(deps, number, fix.head, evidence);
   let gatePassed = false;
   if (ciGreen) {
     const target = { pullRequest: number };
     await deps.sonar.waitForAnalysis(target, fix.head, CI_TIMEOUT_MS);
-    gatePassed = (await deps.sonar.qualityGate(target)).status === "passed";
+    evidence.gate = await deps.sonar.qualityGate(target);
+    gatePassed = evidence.gate.status === "passed";
     // Checks that started late were not there the first time.
-    ciGreen = await isCiGreen(deps, number, fix.head);
+    ciGreen = await isCiGreen(deps, number, fix.head, evidence);
   }
   return decideMerge(deps.config.merge, paths, detectAdapter(deps, deps.git.dir), ciGreen, gatePassed);
 }
 
-async function handlePull(context: StageContext, fix: PushedFix, pull: PullRequestRef): Promise<PullOutcome> {
+async function handlePull(
+  context: StageContext,
+  fix: PushedFix,
+  pull: PullRequestRef,
+  evidence: PullEvidence,
+): Promise<PullOutcome> {
   const { deps, sha } = context;
   const common = { source: fix.source, number: pull.number, url: pull.url };
   if (fix.state === "suspected-bug") {
     const tests = fix.failures.map(({ file, name }) => `${file}: ${name}`).join(", ");
     return { ...common, action: "park", reason: `suspected bug, new tests fail on the current code: ${tests}` };
   }
-  const decision = await decide(context, fix, pull.number);
-  if (decision.action !== "merge") return { ...common, ...decision };
+  const decision = await decide(context, fix, pull.number, evidence);
+  if (decision.action !== "merge") return { ...common, ...decision, ...evidence };
   const step = `${sha}:${fix.source}` as const;
   const { mergeCommit } = await retryRemote(deps, () => deps.pulls.squashMerge(step, pull.number, fix.head));
-  return { ...common, ...decision, mergeCommit };
+  return { ...common, ...decision, mergeCommit, ...evidence };
 }
 
 async function openPull(context: StageContext, fix: PushedFix): Promise<PullRequestRef> {
@@ -108,27 +118,36 @@ async function handleFix(context: StageContext, fix: Fix, pulls: PullOutcome[]):
   if (fix.state === "none") return undefined;
   // This stage cannot make the fix again, so another try does not help.
   if (fix.state === "parked") return { text: fix.reason, failure: { cause: fix.cause ?? "commit", retry: false } };
-  let place = fix.branch;
+  const evidence: PullEvidence = {};
+  let pull: PullRequestRef | undefined;
   try {
-    const pull = await openPull(context, fix);
-    place = pull.url;
-    const outcome = await handlePull(context, fix, pull);
+    pull = await openPull(context, fix);
+    const outcome = await handlePull(context, fix, pull, evidence);
     pulls.push(outcome);
     context.deps.log(`${outcome.url}: ${outcome.action} (${outcome.reason})`);
     if (outcome.action !== "park") return undefined;
-    return { text: `${place}: ${outcome.reason}`, failure: { cause: "commit", retry: false } };
+    return { text: `${pull.url}: ${outcome.reason}`, failure: { cause: "commit", retry: false } };
   } catch (error) {
-    return { text: `${place}: ${describeError(error)}`, failure: classifyFailure(error) };
+    const reason = describeError(error);
+    if (pull !== undefined) {
+      pulls.push({ source: fix.source, number: pull.number, url: pull.url, action: "park", reason, ...evidence });
+    }
+    return { text: `${pull?.url ?? fix.branch}: ${reason}`, failure: classifyFailure(error) };
   }
 }
 
-/** One problem of the commit is enough to make the whole failure the commit's: trying again cannot solve it. */
-function combine(problems: readonly Problem[]): StepFailure {
+/**
+ * One problem of the commit is enough to make the whole failure the commit's: trying again cannot
+ * solve it. `result` has every pull request, also one that was merged.
+ */
+function combine(problems: readonly Problem[], result: GatekeeperResult): StepFailure {
   const isMachine = problems.every(({ failure }) => failure.cause === "machine");
-  return new StepFailure(problems.map(({ text }) => text).join("; "), {
+  const failure: Failure = {
     cause: isMachine ? "machine" : "commit",
-    retry: isMachine && problems.every(({ failure }) => failure.retry),
-  });
+    retry: isMachine && problems.every((problem) => problem.failure.retry),
+  };
+  // Plain data; the ledger stores it as JSON.
+  return new StepFailure(problems.map(({ text }) => text).join("; "), failure, { result: result as unknown as JsonValue });
 }
 
 /** Opens a pull request per fix, waits for CI and the quality gate, and applies the merge policy. */
@@ -139,6 +158,6 @@ export async function gatekeeperStage(context: StageContext): Promise<Gatekeeper
     const problem = await handleFix(context, fix, pulls);
     if (problem !== undefined) problems.push(problem);
   }
-  if (problems.length > 0) throw combine(problems);
+  if (problems.length > 0) throw combine(problems, { pulls });
   return { pulls };
 }

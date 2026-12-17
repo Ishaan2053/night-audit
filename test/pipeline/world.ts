@@ -9,6 +9,7 @@ import { findGit } from "../../src/git/executable.ts";
 import { LEDGER_FILE } from "../../src/ledger/ledger.ts";
 import { readLedger, type LedgerView } from "../../src/ledger/view.ts";
 import type { PipelineDeps } from "../../src/pipeline/types.ts";
+import type { GateCondition, QualityGate } from "../../src/sonar/client.ts";
 import type { SonarIssue } from "../../src/sonar/issues.ts";
 import type { TirionRequest, TirionRun } from "../../src/tirion/run.ts";
 import { FakeGh } from "../git/fake-gh.ts";
@@ -120,7 +121,8 @@ export class World {
   readonly analysed: { target: unknown; commit: string }[] = [];
   readonly requests: TirionRequest[] = [];
   checks: Record<string, string>[] = [{ name: "test", status: "COMPLETED", conclusion: "SUCCESS" }];
-  gate: "passed" | "failed" | "none" = "passed";
+  gate: QualityGate["status"] = "passed";
+  conditions: GateCondition[] = [];
   /** Called before SonarQube answers about an analysis. Can throw. `call` counts from 1. */
   onAnalysis: (call: number) => void = () => undefined;
   env: Record<string, string> = {};
@@ -236,7 +238,7 @@ export class World {
         });
         return Promise.resolve(issues);
       },
-      qualityGate: () => Promise.resolve({ status: this.gate, conditions: [] }),
+      qualityGate: () => Promise.resolve({ status: this.gate, conditions: this.conditions }),
     };
   }
 }

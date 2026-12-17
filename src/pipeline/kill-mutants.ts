@@ -36,7 +36,7 @@ async function remainingSurvivors({ context, checkout, meter }: FixJob): Promise
 }
 
 async function attemptKill(job: FixJob, mutants: readonly Mutant[], previous: string): Promise<Attempt> {
-  const { context, checkout, meter } = job;
+  const { context, checkout, meter, sessions } = job;
   const { adapter, worktree } = checkout;
   const { baseline } = resultOf(context, "mutator");
   const { mustNeverBreak } = context.deps.config.scope;
@@ -44,6 +44,7 @@ async function attemptKill(job: FixJob, mutants: readonly Mutant[], previous: st
     name: `${shortSha(context.sha)}-mutator`,
     cwd: worktree.dir,
     prompt: killMutantsPrompt({ mutants, adapter, mustNeverBreak }),
+    sessions,
   });
   if (run.status === "parked") {
     const reason = `Tirion stopped (${run.reason}): ${run.detail}`;

@@ -1,5 +1,19 @@
 # Decisions
 
+## T31: Evidence in the ledger
+
+- `StepFailure` (T26) already had an optional `result`, and `recordStep` already passed it to the ledger.
+  Only the Gatekeeper had to use it. There is no second error class.
+- `askTirion` notes the session of every start, not only the one it returns: it throws when the provider keeps
+  refusing, and the session would be lost. A session that is used again moves to the end of the list, because
+  the last one is the one to resume.
+- **A pull request that ends in an error is recorded too**, with the action `park` and what was known by then,
+  such as checks that never finished. Its merge can still have happened when only the reply was lost: the
+  merge effect decides, not this action.
+- Checks of another commit than the pushed one are not recorded.
+- A Fixer step that is parked as a whole, and a try that is repeated, keep no sessions: only a recorded fix
+  has them.
+
 ## T30: The run log on main
 
 - **This replaces the rule of T16** that the run log is only written to the checkout and committed by hand.

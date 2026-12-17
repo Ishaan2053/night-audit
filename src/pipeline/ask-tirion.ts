@@ -21,6 +21,16 @@ export interface TirionJob {
   name: string;
   cwd: string;
   prompt: string;
+  /** Receives the id of every session, also when the job fails. See `Fix`. */
+  sessions: string[];
+}
+
+/** The session used last goes to the end, also when it was used before. */
+function noteSession(sessions: string[], id: string | undefined): void {
+  if (id === undefined) return;
+  const earlier = sessions.indexOf(id);
+  if (earlier !== -1) sessions.splice(earlier, 1);
+  sessions.push(id);
 }
 
 /** The waits between the tries of one job. */
@@ -98,6 +108,7 @@ export async function askTirion(deps: PipelineDeps, meter: Meter, job: TirionJob
     // Halved, because a run that reaches its limit is resumed once with the same limit.
     const timeoutSec = Math.max(1, Math.floor(meter.remainingMs / 2000));
     const run = await meter.time(() => deps.tirion({ cwd: job.cwd, promptFile, timeoutSec, resumeSessionId }));
+    noteSession(job.sessions, run.sessionId);
     if (!isProviderBusy(run)) meter.spend({ tirionRuns: run.attempts });
     return run;
   };

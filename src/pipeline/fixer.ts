@@ -22,17 +22,20 @@ export interface FixJob {
   checkout: FixCheckout;
   branch: string;
   base: string;
+  /** Shared by both fixes of the commit. */
   meter: Meter;
+  /** The Tirion sessions of this fix only. */
+  sessions: string[];
 }
 
 /** A fix that is finished is worth recording, also when the other one fails. That one is not tried again. */
-async function keepingFinished(other: Fix | undefined, source: FixSource, work: () => Promise<Fix>): Promise<Fix> {
+async function keepingFinished(other: Fix | undefined, work: () => Promise<FixOutcome>): Promise<FixOutcome> {
   try {
     return await work();
   } catch (error) {
     const isFinished = other?.state === "ready" || other?.state === "suspected-bug";
     if (!isFinished || error instanceof StepLeftOpen) throw error;
-    return { source, state: "parked", reason: describeError(error), cause: classifyFailure(error).cause };
+    return { state: "parked", reason: describeError(error), cause: classifyFailure(error).cause };
   }
 }
 
@@ -49,16 +52,21 @@ export async function fixerStage(context: StageContext): Promise<FixerResult> {
   const { survivors, used } = resultOf(context, "mutator");
   const meter = new Meter(commitBudget(config.budgets), used, clock);
 
-  const fix = async (source: FixSource, found: number, work: (job: FixJob) => Promise<FixOutcome>): Promise<Fix> => {
-    if (found === 0) return { source, state: "none", reason: "nothing to fix" };
+  type Work = (job: FixJob) => Promise<FixOutcome>;
+  const attempt = async (source: FixSource, found: number, sessions: string[], work: Work): Promise<FixOutcome> => {
+    if (found === 0) return { state: "none", reason: "nothing to fix" };
     const exhausted = meter.exhausted(["minutes", "tirionRuns"]);
-    if (exhausted.length > 0) return { source, state: "parked", reason: `budget used up: ${exhausted.join(", ")}` };
+    if (exhausted.length > 0) return { state: "parked", reason: `budget used up: ${exhausted.join(", ")}` };
     const branch = branchFor(context.sha, source);
-    const outcome = await inCheckout(context, branch, base, async (worktree: Git, adapter: RepoAdapter) => {
+    return inCheckout(context, branch, base, async (worktree: Git, adapter: RepoAdapter) => {
       const checkout = await meter.time(() => FixCheckout.prepare(worktree, adapter, base));
-      return work({ context, checkout, branch, base, meter });
+      return work({ context, checkout, branch, base, meter, sessions });
     });
-    return { source, ...outcome };
+  };
+  const fix = async (source: FixSource, found: number, other: Fix | undefined, work: Work): Promise<Fix> => {
+    const sessions: string[] = [];
+    const outcome = await keepingFinished(other, () => attempt(source, found, sessions, work));
+    return { source, ...outcome, ...(sessions.length > 0 && { sessions }) };
   };
 
   const earlier = lastFixerResult(context.deps.ledger, context.sha)?.fixes ?? [];
@@ -67,10 +75,8 @@ export async function fixerStage(context: StageContext): Promise<FixerResult> {
   const earlierIssues = reusable("analyst");
 
   // The tests come first: they are what can be merged without a person.
-  const tests =
-    reusable("mutator") ??
-    (await keepingFinished(earlierIssues, "mutator", () => fix("mutator", survivors.length, killMutants)));
+  const tests = reusable("mutator") ?? (await fix("mutator", survivors.length, earlierIssues, killMutants));
   const found = resultOf(context, "analyst").issues.length;
-  const issues = earlierIssues ?? (await keepingFinished(tests, "analyst", () => fix("analyst", found, fixIssues)));
+  const issues = earlierIssues ?? (await fix("analyst", found, tests, fixIssues));
   return { fixes: [tests, issues], used: meter.used };
 }

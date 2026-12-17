@@ -6,7 +6,7 @@ import { classifyNewTestFailure } from "./guardrails.ts";
 import { resultOf, shortSha, type FixOutcome } from "./types.ts";
 
 /** Has Tirion fix the SonarQube issues once, on the lines of the commit only. */
-export async function fixIssues({ context, checkout, branch, base, meter }: FixJob): Promise<FixOutcome> {
+export async function fixIssues({ context, checkout, branch, base, meter, sessions }: FixJob): Promise<FixOutcome> {
   const { files } = resultOf(context, "intake");
   const { issues } = resultOf(context, "analyst");
   const { baseline } = resultOf(context, "mutator");
@@ -17,6 +17,7 @@ export async function fixIssues({ context, checkout, branch, base, meter }: FixJ
     name: `${shortSha(context.sha)}-analyst`,
     cwd: checkout.worktree.dir,
     prompt: fixIssuesPrompt({ issues, files, mustNeverBreak: context.deps.config.scope.mustNeverBreak }),
+    sessions,
   });
   if (run.status === "parked") {
     const reason = `Tirion stopped (${run.reason}): ${run.detail}`;

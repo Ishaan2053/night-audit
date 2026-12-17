@@ -36,6 +36,23 @@ describe("buildReport", () => {
     expect(buildReport(nightWithCounts(counts), NIGHT).untested).toEqual(untested);
   });
 
+  it("is the same with and without the evidence of fixes and pull requests", () => {
+    const evidence = { checks: [{ name: "test", state: "passed" }], gate: { status: "passed", conditions: [] } };
+    let added = 0;
+    const extend = (result: unknown, list: string, fields: object): object => {
+      added += 1;
+      const items = (result as Record<string, object[]>)[list] ?? [];
+      return { ...(result as object), [list]: items.map((item) => ({ ...item, ...fields })) };
+    };
+    const entries = busyNight().map((old) => {
+      if (old.type !== "step" || old.state !== "done") return old;
+      if (old.key.endsWith(":fixer")) return done(old.key, extend(old.result, "fixes", { sessions: ["sess_1"] }), old.at);
+      return old.key.endsWith(":gatekeeper") ? done(old.key, extend(old.result, "pulls", evidence), old.at) : old;
+    });
+    expect(added).toBe(3);
+    expect(buildReport(entries, NIGHT)).toEqual(buildReport(busyNight(), NIGHT));
+  });
+
   it("has a commit in the night in which it finished, and ignores later entries", () => {
     const next = "2026-12-19T20:00:00.000Z";
     const entries = [...busyNight(), parkedStep(`${"4".repeat(40)}:analyst`, "no analysis", next)];

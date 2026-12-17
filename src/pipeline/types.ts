@@ -7,7 +7,7 @@ import type { PullRequests } from "../git/github.ts";
 import type { CommitStage, FailureCause, StepKey } from "../ledger/entries.ts";
 import type { Ledger } from "../ledger/ledger.ts";
 import type { LedgerView } from "../ledger/view.ts";
-import type { SonarClient } from "../sonar/client.ts";
+import type { QualityGate, SonarClient } from "../sonar/client.ts";
 import type { SonarIssue } from "../sonar/issues.ts";
 import type { TirionRequest, TirionRun } from "../tirion/run.ts";
 import type { CommitBudget, MergeDecision } from "./guardrails.ts";
@@ -81,14 +81,29 @@ export type FixOutcome =
   /** `cause` is missing in older ledgers and when it is not known. */
   | { state: "parked"; reason: string; cause?: FailureCause };
 
-export type Fix = { source: FixSource } & FixOutcome;
+export type Fix = {
+  source: FixSource;
+  /**
+   * The Tirion sessions that worked on the fix, each once. The one used last is at the end. Missing
+   * when there was none, and in older ledgers.
+   */
+  sessions?: string[];
+} & FixOutcome;
 
 export interface FixerResult {
   fixes: Fix[];
   used: CommitBudget;
 }
 
-export interface PullOutcome {
+/** What the decision about a pull request was based on. Older ledgers do not have it. */
+export interface PullEvidence {
+  /** As read last. Missing when CI was not looked at. */
+  checks?: { name: string; state: string }[];
+  /** Missing when SonarQube was not asked, such as after red CI. That is not the status `none`. */
+  gate?: QualityGate;
+}
+
+export interface PullOutcome extends PullEvidence {
   source: FixSource;
   number: number;
   url: string;

@@ -16,6 +16,8 @@
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "spike:resume": "node scripts/spike-resume.ts",
+    "spike:bridge": "node scripts/spike-tirion-bridge.ts",
     "check": "pnpm lint && pnpm typecheck && vitest run --coverage"
   },
   "devDependencies": {
@@ -26,5 +28,9 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.76.0",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@future-agi/omega-core": "^1.4.0",
+    "@future-agi/omega-sdk": "^1.4.0"
   }
 }

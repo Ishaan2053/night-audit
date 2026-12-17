@@ -26,17 +26,52 @@ node ~/code/night-audit/src/cli/index.ts replay --upstream upstream/main \
 
 This was done on 2026-12-17 (see [ACCEPTANCE.md](ACCEPTANCE.md)), so `main` is now ahead of the table.
 
-**Only two upstream commits could be replayed on ufo**: `5cd9e67`, now used, and the release `f06c800`. The
-official run in T20 plans `--count 18`, which needs a `main` that starts about 18 commits earlier.
-Humanize was at the tip of upstream when it was set up, so it has nothing to replay yet.
+**Only two upstream commits could be replayed on ufo**: `5cd9e67`, now used, and the release `f06c800`.
+Humanize was at the tip of upstream when it was set up, so it has nothing to replay. A longer run needs a
+`main` that starts further back, see the next section.
+
+## Reset
+
+`scripts/reset-forks.sh` moves `main` back, so that there is enough to replay. **It force-pushes: only the
+operator runs it**, with no `run` or `replay` active until it has ended. It has not been run on the real
+forks yet. It needs the clones and the same three variables as `setup-forks.sh`.
+
+```sh
+scripts/reset-forks.sh --dry-run            # prints every command that would change something
+scripts/reset-forks.sh --yes                # both forks
+scripts/reset-forks.sh --yes --only ufo     # or humanize
+```
+
+| Fork | `main` becomes one setup commit on |
+|---|---|
+| ufo | `f2857c73037af061718a777f521533432ac52504` (July 2024) |
+| humanize | `471cd9b3492318ef639973d29ba929ca458068db` |
+
+What happens to each fork:
+
+- The setup commit switches the agents on (`agents.model: claude-plan`). It is kept as the branch
+  `nightaudit-base`, and every later reset uses it again. To get a new one, for example after a change to
+  `nightaudit init`, delete that branch on the fork first.
+- The old `main` stays on the fork as `archive-<date>-<short sha>`.
+- Open pull requests from `nightaudit/*` are closed and those branches deleted, on the fork and in the clone.
+- Every workflow except `Night Audit CI` is disabled.
+- `reports/` and `.nightaudit/` of the clone move to `.nightaudit-archive/<timestamp>/`; `.nightaudit/tools/`
+  stays. The clone is then on the new `main`.
+- The script waits for CI and for the SonarQube analysis of the new `main`, then prints the commands for
+  `run` and `replay`. Start `run` first.
+
+It stops before any change when GitHub names another parent, when the clone has uncommitted changes or
+commits on `main` that the fork lacks, when a run or replay holds its ledger, or when `nightaudit-base`
+starts from another commit. If it stops later, fix the cause and run it again.
 
 ## Needs a human
 
 The APIs refused nothing: automatic analysis was switched off by command on both projects, and the
 scans from CI were accepted.
 
-One decision is left. **Night Audit cannot merge on the humanize fork** while these upstream workflows
-are on, because it merges only when every check on a pull request passes:
+**Night Audit cannot merge on the humanize fork** while these upstream workflows are on, because it merges
+only when every check on a pull request passes. `scripts/reset-forks.sh` disables them, with all other
+workflows of upstream:
 
 | Workflow | Why it fails on the fork |
 |---|---|
@@ -44,6 +79,6 @@ are on, because it merges only when every check on a pull request passes:
 | Lint | Its `lint` and `lockfile` jobs reject the generated `nightaudit.yml`; its actions are not in `actions.lock` |
 | Require PR label | Not seen yet; it is meant to fail on pull requests without a label, and Night Audit sets none |
 
-To switch them off: https://github.com/Ishaan2053/humanize > **Actions** > choose the workflow in the
+To switch them off without a reset: https://github.com/Ishaan2053/humanize > **Actions** > choose the workflow in the
 left sidebar > **...** (top right) > **Disable workflow**. Repeat for each of the three. The ufo fork
 has no failing workflow; its first pull request passed every check and was merged.

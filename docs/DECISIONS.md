@@ -1,5 +1,26 @@
 # Decisions
 
+## T38: Reset script for the demo forks
+
+- **The script was not run on the real forks**, only against fakes of `gh` and SonarQube with real git. `init` was
+  tried on the files of both bases and detects them.
+- Every change goes through one function, `act`. With `--dry-run` it prints the command instead.
+- `--dry-run` does fetch, so the remote-tracking refs in the clone move. The lock check can also write the `.lock`
+  and `.pid` files beside a ledger, because `acquireLock` does.
+- **The lock is tested, not held.** A run that starts during a reset is not stopped, so start none.
+- The setup commit is made in a temporary worktree: the checkout stays as it is until its state is archived.
+- **A retake waits for a new CI run.** GitHub still has the run of the last time for the same commit, so the newest
+  one is read before the push and does not count. For the same reason the newest SonarQube analysis has to name
+  the commit, and not just any.
+- Other workflows are disabled a third time after CI, because GitHub can list those of a push late.
+- Two more reasons to stop, not in the ticket: commits on the local `main` that the fork lacks, which `checkout -B`
+  would drop, and a base that is not part of upstream.
+- The new `main` is checked out before the local `nightaudit/*` branches are deleted, since one of them could be
+  checked out. They go with `update-ref -d`: `branch -D` refuses when a kill left a locked worktree.
+- Pull requests from other people's forks stay open, also when their branch is called `nightaudit/*`.
+- The printed commands have `--hours 8` and `--count <n>`: without hours `run` does not wait for replayed commits,
+  and `replay` needs a count.
+
 ## T37: Claude plan as an Omega model
 
 - **`claude` gets only `LANG`** besides Omega's PATH, HOME and temp directory. With `ANTHROPIC_API_KEY` it would

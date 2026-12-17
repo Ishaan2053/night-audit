@@ -39,3 +39,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T35 | Recognise Tirion-built commits | 2026-12-17 19:08:21 | sess_f01a7c0a46cf9f04 | 1 |
 | T36 | Preview the replay supply | 2026-12-17 19:24:55 | sess_bebca4bf005dc2c4 | 1 |
 | T37 | Claude plan as an Omega model | 2026-12-17 19:53:09 | sess_ed981be73390fad0 | 1 |
+| T38 | Reset script for the demo forks | 2026-12-17 21:59:29 | sess_c5af6baa37f11c5d | 1 |

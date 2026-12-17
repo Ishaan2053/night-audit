@@ -3,11 +3,12 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, truncateS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { EffectKey, StepKey } from "../../src/ledger/entries.ts";
+import { parseEntry, type CommitStage, type EffectKey, type StepKey } from "../../src/ledger/entries.ts";
 import { Journal } from "../../src/ledger/journal.ts";
 import { openLedger, type Ledger, type Reconciled } from "../../src/ledger/ledger.ts";
 import { LedgerLockedError } from "../../src/ledger/lock.ts";
 import { readLedger } from "../../src/ledger/view.ts";
+import { finishedCommits } from "../../src/report/night.ts";
 
 const AT = "2026-12-18T01:02:03.000Z";
 const PR: EffectKey = "aaa:gatekeeper:pr";
@@ -123,6 +124,148 @@ describe("queue", () => {
     expect(() => {
       open().enqueue(["a:b"]);
     }).toThrow('Invalid commit SHA "a:b"');
+  });
+});
+
+describe("retrying a step", () => {
+  it("keeps the state across a restart and lets the step begin again", () => {
+    const ledger = open();
+    ledger.enqueue(["aaa"]);
+    ledger.begin("aaa:mutator");
+    ledger.markRetrying("aaa:mutator", "disk full");
+
+    const restarted = reopen(ledger);
+    expect(restarted.entries()).toEqual(ledger.entries());
+    expect(restarted.status("aaa:mutator")).toMatchObject({ state: "retrying", at: AT, reason: "disk full" });
+    expect([restarted.queue(), restarted.parked()]).toEqual([["aaa"], []]);
+    restarted.begin("aaa:mutator");
+    restarted.complete("aaa:mutator", null);
+    expect(restarted.status("aaa:mutator").state).toBe("done");
+  });
+
+  it("needs a started step", () => {
+    const ledger = open();
+    const mark = () => {
+      ledger.markRetrying("aaa:mutator", "disk full");
+    };
+    expect(mark).toThrow("was not started");
+    ledger.begin("aaa:mutator");
+    mark();
+    expect(mark).toThrow("was not started");
+    expect(() => {
+      ledger.complete("aaa:mutator", null);
+    }).toThrow("was not started");
+    ledger.park("aaa:mutator", "still full");
+    expect(mark).toThrow("already parked");
+  });
+});
+
+describe("retrying a commit", () => {
+  it("keeps the cause and the result of a parked step across a restart", () => {
+    const ledger = open();
+    ledger.park("aaa:mutator", "disk full", { cause: "machine", result: { mutants: 3 } });
+    ledger.park("bbb:mutator", "tests fail", { cause: "commit", result: null });
+    ledger.park("ccc:mutator", "no details");
+    const restarted = reopen(ledger);
+    expect(restarted.entries()).toEqual(ledger.entries());
+    expect(restarted.status("aaa:mutator")).toMatchObject({ cause: "machine", result: { mutants: 3 } });
+    const common = { stage: "mutator", at: AT };
+    expect(restarted.parked()).toStrictEqual([
+      { ...common, sha: "aaa", reason: "disk full", cause: "machine", result: { mutants: 3 } },
+      { ...common, sha: "bbb", reason: "tests fail", cause: "commit", result: null },
+      { ...common, sha: "ccc", reason: "no details" },
+    ]);
+  });
+
+  it("forgets the steps from the given stage onwards, keeps effects, and finishes once", async () => {
+    const ledger = open();
+    ledger.enqueue(["aaa", "bbb"]);
+    ledger.begin("aaa:analyst");
+    ledger.complete("aaa:analyst", { issues: 0 });
+    ledger.begin("aaa:fixer");
+    ledger.complete("aaa:fixer", null);
+    await ledger.once(PR, () => 7, neverReconcile);
+    ledger.park("aaa:gatekeeper", "no network");
+    ledger.park("bbb:analyst", "no analysis");
+    expect(ledger.lastAuditedSha()).toBe("bbb");
+    ledger.retry("aaa", "fixer");
+
+    const restarted = reopen(ledger);
+    expect(restarted.entries()).toEqual(ledger.entries());
+    expect(restarted.queue()).toEqual(["aaa"]);
+    expect(restarted.lastAuditedSha()).toBeUndefined();
+    expect(restarted.parked()).toMatchObject([{ sha: "bbb" }]);
+    expect(restarted.status("aaa:analyst").state).toBe("done");
+    expect(restarted.status("aaa:fixer").state).toBe("none");
+    expect(restarted.status("aaa:gatekeeper").state).toBe("none");
+    expect(await restarted.once(PR, () => 8, neverReconcile)).toBe(7);
+
+    restarted.begin("aaa:gatekeeper");
+    restarted.complete("aaa:gatekeeper", null);
+    expect(restarted.queue()).toEqual([]);
+    expect(restarted.parked()).toMatchObject([{ sha: "bbb" }]);
+    expect([...finishedCommits(restarted.entries()).keys()]).toEqual(["bbb", "aaa"]);
+  });
+
+  it("has one finish and nothing parked after park, retry and finish", () => {
+    const ledger = open();
+    ledger.enqueue(["aaa"]);
+    ledger.park("aaa:gatekeeper", "no network");
+    ledger.retry("aaa", "gatekeeper");
+    expect(finishedCommits(ledger.entries()).size).toBe(0);
+    ledger.begin("aaa:gatekeeper");
+    ledger.complete("aaa:gatekeeper", null);
+    expect([...finishedCommits(ledger.entries())]).toMatchObject([["aaa", { index: 4 }]]);
+    expect(ledger.parked()).toEqual([]);
+  });
+
+  it("refuses a commit that is not finished, an unknown stage, and a stage after the parked one", () => {
+    const ledger = open();
+    const retry = (sha: string, from: string) => () => {
+      ledger.retry(sha, from as CommitStage);
+    };
+    ledger.enqueue(["aaa", "bbb"]);
+    ledger.park("bbb:mutator", "disk full");
+    const before = ledger.entries();
+    expect(retry("aaa", "intake")).toThrow("Commit aaa is not finished");
+    expect(retry("ccc", "intake")).toThrow("Commit ccc is not finished");
+    expect(retry("b:b", "intake")).toThrow('Invalid commit SHA "b:b"');
+    expect(retry("bbb", "reporter")).toThrow('Unknown stage "reporter"');
+    expect(retry("bbb", "fixer")).toThrow("Commit bbb is parked at mutator, before fixer");
+    expect(ledger.entries()).toEqual(before);
+  });
+});
+
+describe("the format", () => {
+  const line = (fields: object): string => JSON.stringify({ at: AT, ...fields });
+  const step = { type: "step", key: "aaa:fixer" };
+
+  it("still loads the lines of older versions", () => {
+    const lines = [
+      { type: "queued", sha: "aaa" },
+      { ...step, state: "started" },
+      { ...step, state: "done", result: null },
+      { ...step, key: "aaa:gatekeeper", state: "parked", reason: "budget" },
+      { type: "effect", key: PR, state: "started" },
+      { type: "effect", key: PR, state: "done", result: 7 },
+    ].map(line);
+    mkdirSync(join(dir, ".nightaudit"));
+    writeFileSync(path, `${lines.join("\n")}\n`);
+    const ledger = open();
+    expect(ledger.entries().map((entry) => JSON.stringify(entry))).toEqual(lines);
+    expect(ledger.parked()).toStrictEqual([{ sha: "aaa", stage: "gatekeeper", reason: "budget", at: AT }]);
+  });
+
+  it.each([
+    ["a retry from an unknown stage", { type: "retry", sha: "aaa", from: "reporter" }],
+    ["a retry without a stage", { type: "retry", sha: "aaa" }],
+    ["a retry of no commit", { type: "retry", sha: "a:b", from: "fixer" }],
+    ["an unknown cause", { ...step, state: "parked", reason: "x", cause: "weather" }],
+    ["a cause that is null", { ...step, state: "parked", reason: "x", cause: null }],
+    ["a retrying step without a reason", { ...step, state: "retrying" }],
+    ["a retrying effect", { type: "effect", key: PR, state: "retrying", reason: "x" }],
+  ])("rejects %s", (_name, fields) => {
+    expect(parseEntry(line(fields))).toBeUndefined();
   });
 });
 

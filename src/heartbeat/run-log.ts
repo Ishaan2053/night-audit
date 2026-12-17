@@ -69,7 +69,9 @@ function readTimeline({ beats, previous, redact }: RunLogInput): Timeline {
 function resultText({ state, reason = "" }: StepRun, redact: RunLogInput["redact"]): string {
   if (state === "open") return "not finished";
   if (state === "interrupted") return "**interrupted**, started again later";
-  return state === "parked" ? `parked: ${inline({ code: redact(reason) }).replaceAll("|", String.raw`\|`)}` : state;
+  if (state === "done") return state;
+  const why = inline({ code: redact(reason) }).replaceAll("|", String.raw`\|`);
+  return `${state === "parked" ? "parked" : "failed, tried again"}: ${why}`;
 }
 
 function stepRow(step: StepRun, redact: RunLogInput["redact"]): string {

@@ -4,16 +4,14 @@ import type { Clock } from "../clock.ts";
 import type { NightAuditConfig } from "../config/schema.ts";
 import type { Git } from "../git/command.ts";
 import type { PullRequests } from "../git/github.ts";
-import type { StepKey } from "../ledger/entries.ts";
+import type { CommitStage, StepKey } from "../ledger/entries.ts";
 import type { Ledger } from "../ledger/ledger.ts";
 import type { SonarClient } from "../sonar/client.ts";
 import type { SonarIssue } from "../sonar/issues.ts";
 import type { TirionRequest, TirionRun } from "../tirion/run.ts";
 import type { CommitBudget, MergeDecision } from "./guardrails.ts";
 
-/** The stages that run for each commit, in this order. The Reporter runs once after them. */
-export const COMMIT_STAGES = ["intake", "analyst", "mutator", "fixer", "gatekeeper"] as const;
-export type CommitStage = (typeof COMMIT_STAGES)[number];
+export { COMMIT_STAGES, type CommitStage } from "../ledger/entries.ts";
 
 /** Everything the pipeline needs from outside. Tests replace these with fakes. */
 export interface PipelineDeps {
@@ -37,7 +35,7 @@ export interface StageContext {
   deps: PipelineDeps;
   sha: string;
   key: StepKey;
-  /** How often this step was started, counting this time. More than 1 after a kill. */
+  /** How often this step was started, counting this time. More than 1 after a kill or a retry. */
   attempt: number;
 }
 

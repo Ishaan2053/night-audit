@@ -38,6 +38,15 @@ describe("checkDrill", () => {
     expect(table.at(-1)).toBe("Drill: PASS");
   });
 
+  it("does not take a failed try for a finished step", () => {
+    const retrying: LedgerEntry = { at: AT, type: "step", key: `${SHA}:fixer`, state: "retrying", reason: "disk full" };
+    const retry: LedgerEntry = { at: AT, type: "retry", sha: SHA, from: "fixer" };
+    const before = [...killed.slice(0, 2), step("fixer", "started"), retrying, step("fixer", "started")];
+    const evidence = { killed: before, finished: [...before, step("fixer", "started"), retrying, step("fixer", "started"), step("fixer", "done"), pr, retry] };
+    expect(failures(evidence)).toEqual([]);
+    expect(renderChecks(checkDrill({ ...good, ...evidence })).join("\n")).toContain("1 steps finished before the kill");
+  });
+
   it.each<[string, Partial<DrillEvidence>, string]>([
     ["the kill came too late", { killed: [...killed, step("fixer", "done")] }, "Killed during the Fixer stage"],
     ["the second run failed", { exitCode: 1 }, "The restarted run finished the work"],

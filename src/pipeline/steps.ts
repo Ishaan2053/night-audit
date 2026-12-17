@@ -61,7 +61,7 @@ export async function runCommitStep(deps: PipelineDeps, sha: string, stage: Comm
   // Not begun yet: the commit stays in the queue for the next run.
   if (deps.timeUp?.() === true && ledger.status(`${sha}:intake`).state === "none") return "skipped";
   return recordStep(deps, key, `${shortSha(sha)} ${stage}`, () => {
-    const attempt = ledger.entries().filter((entry) => entry.type === "step" && entry.key === key).length;
+    const attempt = ledger.entries().filter((entry) => entry.type === "step" && entry.key === key && entry.state === "started").length;
     return STAGES[stage]({ deps, sha, key, attempt });
   });
 }

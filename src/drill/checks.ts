@@ -24,19 +24,23 @@ export interface Check {
   detail: string;
 }
 
-type KeyedEntry = Exclude<LedgerEntry, { type: "queued" }>;
+type KeyedEntry = Exclude<LedgerEntry, { type: "queued" | "retry" }>;
 
 function keyed(entries: readonly LedgerEntry[], type: KeyedEntry["type"]): KeyedEntry[] {
   return entries.filter((entry): entry is KeyedEntry => entry.type === type);
+}
+
+function isFinish({ state }: KeyedEntry): boolean {
+  return state === "done" || state === "parked";
 }
 
 /** Keys with an entry after the one that finished them. */
 function repeated(entries: readonly KeyedEntry[]): string[] {
   const finished = new Set<string>();
   const again = new Set<string>();
-  for (const { key, state } of entries) {
-    if (finished.has(key)) again.add(key);
-    if (state !== "started") finished.add(key);
+  for (const entry of entries) {
+    if (finished.has(entry.key)) again.add(entry.key);
+    if (isFinish(entry)) finished.add(entry.key);
   }
   return [...again];
 }
@@ -48,7 +52,7 @@ function wasKilledInside({ killed, step }: DrillEvidence): Check {
 
 function wasContinued({ finished, step, exitCode, queue }: DrillEvidence): Check {
   const last = keyed(finished, "step").findLast(({ key }) => key === step);
-  const isDone = last?.state === "done" || last?.state === "parked";
+  const isDone = last !== undefined && isFinish(last);
   return {
     name: "The restarted run finished the work",
     passed: exitCode === 0 && isDone && queue.length === 0,
@@ -58,7 +62,7 @@ function wasContinued({ finished, step, exitCode, queue }: DrillEvidence): Check
 
 function stepsOnce({ killed, finished }: DrillEvidence): Check {
   const again = repeated(keyed(finished, "step"));
-  const done = keyed(killed, "step").filter(({ state }) => state !== "started").length;
+  const done = keyed(killed, "step").filter(isFinish).length;
   const restarted = stepRuns(finished.slice(killed.length)).length;
   const detail = again.length > 0
     ? `ran again: ${again.join(", ")}`

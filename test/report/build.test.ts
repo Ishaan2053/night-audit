@@ -3,7 +3,7 @@ import { buildReport } from "../../src/report/build.ts";
 import { isReportPath, reportPath } from "../../src/report/files.ts";
 import { finishedCommits, isNight, nightOf } from "../../src/report/night.ts";
 import { nightsToReport } from "../../src/report/publish.ts";
-import { createRedactor } from "../../src/report/redact.ts";
+import { createRedactor, redactEntry } from "../../src/report/redact.ts";
 import { busyNight, done, entry, mutant, NIGHT, nightWithCounts, parkedStep, pull, TOKENS } from "./night-ledger.ts";
 
 describe("buildReport", () => {
@@ -43,6 +43,19 @@ describe("buildReport", () => {
     expect(buildReport(entries, NIGHT)).toEqual(buildReport(busyNight(), NIGHT));
     expect(buildReport(entries, "2026-12-19")).toMatchObject({ commits: [{ sha: "4444444" }], queued: 0, pulls: [] });
     expect(buildReport(entries, "2026-12-17")).toMatchObject({ commits: [], queued: 0 });
+  });
+
+  it("has a retried commit in the night of its last finish, and still parked in the first one", () => {
+    const [next, failed] = ["2026-12-19T20:00:00.000Z", "3".repeat(40)];
+    const entries = [
+      ...busyNight(),
+      entry({ type: "retry", sha: failed, from: "intake" }, next),
+      entry({ type: "step", key: `${failed}:gatekeeper`, state: "started" }, next),
+      done(`${failed}:gatekeeper`, { pulls: [] }, next),
+    ];
+    expect(buildReport(entries, NIGHT)).toEqual(buildReport(busyNight(), NIGHT));
+    expect(buildReport(entries, NIGHT).parked).toContainEqual(expect.objectContaining({ sha: "3333333", stage: "intake" }));
+    expect(buildReport(entries, "2026-12-19")).toMatchObject({ commits: [{ sha: "3333333" }], parked: [] });
   });
 
   it("finds a merge of a commit that was parked afterwards, and a fix without a pull request", () => {
@@ -92,6 +105,26 @@ describe("report paths", () => {
     expect(reportPath("./docs/reports/", NIGHT, "md")).toBe("docs/reports/2026-12-18.md");
     const paths = ["reports/2026-12-18.md", "reports/2026-12-18.html", "reports/notes.md", "src/2026-12-18.md", "reports/x/2026-12-18.md"];
     expect(paths.map((path) => isReportPath("reports/", path))).toEqual([true, false, false, false, false]);
+  });
+});
+
+describe("redactEntry", () => {
+  const redact = createRedactor([]);
+  const text = `got ${TOKENS.github}`;
+  const step = { type: "step", key: "a:fixer" } as const;
+
+  it("removes a token from the reason and the result of a failed step", () => {
+    const parked = entry({ ...step, state: "parked", reason: text, cause: "machine", result: { output: [text], count: 1 } });
+    const clean = { reason: "got [redacted]", cause: "machine", result: { output: ["got [redacted]"], count: 1 } };
+    expect(redactEntry(parked, redact)).toEqual({ ...parked, ...clean });
+    const retrying = entry({ ...step, state: "retrying", reason: text });
+    expect(redactEntry(retrying, redact)).toEqual({ ...retrying, reason: "got [redacted]" });
+  });
+
+  it("adds no result to a parked step without one, and leaves a retry as it is", () => {
+    expect(redactEntry(parkedStep("a:fixer", text), redact)).not.toHaveProperty("result");
+    const retry = entry({ type: "retry", sha: "a", from: "fixer" });
+    expect(redactEntry(retry, redact)).toEqual(retry);
   });
 });
 

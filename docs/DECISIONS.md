@@ -1,5 +1,22 @@
 # Decisions
 
+## T23: Ledger format for retries and evidence
+
+- New in the format; nothing writes it yet:
+  - A parked step can have a `cause` (`machine` or `commit`) and a `result`, which is what it found out
+    before it failed.
+  - The step state `retrying`, with a `reason`: the step failed and will be started again. An effect
+    cannot have it.
+  - The event `retry` with `sha` and `from`: a finished commit goes back into the queue, to its old
+    place. Its steps from that stage onwards are forgotten; its effects stay, so none happens twice.
+- **"Parking is final" (T06) now has an exception**: `retry`. `lastAuditedSha()` moves back with it.
+- A commit belongs to the night of its last finish. The report of an earlier night, built again, still
+  shows it as parked, because later entries are ignored there.
+- `retry` refuses a stage after the parked one, which the ticket did not mention: the parked stage could
+  never run again, so the commit would stay in the queue forever.
+- Old ledgers load unchanged. **An older version cannot read a ledger with the new entries**: it reports
+  `retrying` and `retry` as damage, and ignores `cause` and `result`.
+
 ## T22: mutmut test ids stay stable
 
 - mutmut's pytest runs get

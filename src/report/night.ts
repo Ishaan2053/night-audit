@@ -28,12 +28,16 @@ export interface Finish {
   index: number;
 }
 
-/** The finished commits, in the order in which they finished. A commit is in the report of that night. */
+/**
+ * The finished commits, in the order in which they finished. A commit is in the report of that night.
+ * After a retry, only the new finish counts.
+ */
 export function finishedCommits(entries: readonly LedgerEntry[]): Map<string, Finish> {
   const queued = new Set<string>();
   const finished = new Map<string, Finish>();
   entries.forEach((entry, index) => {
     if (entry.type === "queued") queued.add(entry.sha);
+    if (entry.type === "retry") finished.delete(entry.sha);
     if (entry.type !== "step") return;
     const [sha = "", stage] = entry.key.split(":");
     const ends = entry.state === "parked" || (entry.state === "done" && stage === FINAL_STAGE);

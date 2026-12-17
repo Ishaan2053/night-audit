@@ -1,10 +1,14 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import {
+  COMMIT_STAGES,
+  isCommitStage,
   isEffectKey,
   isSha,
   isStepKey,
+  type CommitStage,
   type EffectKey,
+  type FailureCause,
   type JsonValue,
   type LedgerEntry,
   type LedgerEvent,
@@ -19,6 +23,13 @@ export const LEDGER_FILE = ".nightaudit/ledger.jsonl";
 
 /** What a lookup of the outside world found out about an interrupted effect. */
 export type Reconciled<T> = { happened: true; result: T } | { happened: false };
+
+/** What else is known about a parked step. */
+export interface ParkDetails {
+  cause?: FailureCause;
+  /** What the step found out before it failed. */
+  result?: JsonValue;
+}
 
 export interface LedgerOptions {
   now?: () => Date;
@@ -62,10 +73,30 @@ export class Ledger extends LedgerView {
     this.#record({ type: "step", key, state: "done", result });
   }
 
-  /** Gives up on a step, started or not. This finishes the commit: it leaves the queue. */
-  park(key: StepKey, reason: string): void {
+  /** Gives up on a step, started or not. This finishes the commit: it leaves the queue until `retry`. */
+  park(key: StepKey, reason: string, { cause, result }: ParkDetails = {}): void {
     this.#assertOpenStep(key);
-    this.#record({ type: "step", key, state: "parked", reason });
+    const details = { ...(cause !== undefined && { cause }), ...(result !== undefined && { result }) };
+    this.#record({ type: "step", key, state: "parked", reason, ...details });
+  }
+
+  /** Records that a started step failed and will be tried again. `begin` starts the next try. */
+  markRetrying(key: StepKey, reason: string): void {
+    this.#assertOpenStep(key);
+    if (this.status(key).state !== "started") throw new Error(`Step ${key} was not started`);
+    this.#record({ type: "step", key, state: "retrying", reason });
+  }
+
+  /** Puts a finished commit back into the queue. Its stages run again from `from` onwards. */
+  retry(sha: string, from: CommitStage): void {
+    if (!isSha(sha)) throw new Error(`Invalid commit SHA "${sha}"`);
+    if (!isCommitStage(from)) throw new Error(`Unknown stage "${String(from)}"`);
+    if (!this.isQueued(sha) || this.queue().includes(sha)) throw new Error(`Commit ${sha} is not finished`);
+    // A stage that stays parked can never run, so the commit could not finish again.
+    const kept = COMMIT_STAGES.slice(0, COMMIT_STAGES.indexOf(from));
+    const parked = kept.find((stage) => this.status(`${sha}:${stage}`).state === "parked");
+    if (parked !== undefined) throw new Error(`Commit ${sha} is parked at ${parked}, before ${from}`);
+    this.#record({ type: "retry", sha, from });
   }
 
   /**

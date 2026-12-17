@@ -12,11 +12,23 @@ export type StepKey = `${string}:${string}`;
 /** `sha:stage:effect` */
 export type EffectKey = `${string}:${string}:${string}`;
 
+/** The stages that run for each commit, in this order. The Reporter runs once after them. */
+export const COMMIT_STAGES = ["intake", "analyst", "mutator", "fixer", "gatekeeper"] as const;
+export type CommitStage = (typeof COMMIT_STAGES)[number];
+
+const FAILURE_CAUSES = ["machine", "commit"] as const;
+/** Whether a step failed because of the computer and its services, or because of the commit. */
+export type FailureCause = (typeof FAILURE_CAUSES)[number];
+
 export type LedgerEvent =
   | { type: "queued"; sha: string }
   | { type: "step"; key: string; state: "started" }
   | { type: "step"; key: string; state: "done"; result: JsonValue }
-  | { type: "step"; key: string; state: "parked"; reason: string }
+  | { type: "step"; key: string; state: "parked"; reason: string; cause?: FailureCause; result?: JsonValue }
+  /** The step failed and will be started again. */
+  | { type: "step"; key: string; state: "retrying"; reason: string }
+  /** A finished commit goes back into the queue, to be audited again from this stage onwards. */
+  | { type: "retry"; sha: string; from: CommitStage }
   | { type: "effect"; key: string; state: "started" }
   | { type: "effect"; key: string; state: "done"; result: JsonValue };
 
@@ -40,6 +52,19 @@ export function isEffectKey(value: unknown): value is EffectKey {
   return typeof value === "string" && EFFECT_KEY.test(value);
 }
 
+export function isCommitStage(value: unknown): value is CommitStage {
+  return (COMMIT_STAGES as readonly unknown[]).includes(value);
+}
+
+function isFailureCause(value: unknown): value is FailureCause {
+  return (FAILURE_CAUSES as readonly unknown[]).includes(value);
+}
+
+/** Effects never fail for good: they stay started until `once` settles them. */
+function isFailedStep(entry: Record<string, unknown>): boolean {
+  return entry["type"] === "step" && typeof entry["reason"] === "string";
+}
+
 function hasValidState(entry: Record<string, unknown>): boolean {
   switch (entry["state"]) {
     case "started":
@@ -47,7 +72,9 @@ function hasValidState(entry: Record<string, unknown>): boolean {
     case "done":
       return entry["result"] !== undefined;
     case "parked":
-      return entry["type"] === "step" && typeof entry["reason"] === "string";
+      return isFailedStep(entry) && (entry["cause"] === undefined || isFailureCause(entry["cause"]));
+    case "retrying":
+      return isFailedStep(entry);
     default:
       return false;
   }
@@ -64,6 +91,8 @@ function isEntry(value: unknown): value is LedgerEntry {
       return isStepKey(entry["key"]) && hasValidState(entry);
     case "effect":
       return isEffectKey(entry["key"]) && hasValidState(entry);
+    case "retry":
+      return isSha(entry["sha"]) && isCommitStage(entry["from"]);
     default:
       return false;
   }

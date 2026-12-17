@@ -102,7 +102,7 @@ alias nightaudit="node $PWD/src/cli/index.ts"
 
 - The first run audits only the newest commit of `main`. Later runs continue from there.
 - When the time is up, the commit in progress is finished and the report is published. The others stay
-  in the queue for the next run.
+  in the queue for the next run. So does the commit in progress if it is waiting for a plan limit to end.
 - After a kill, start it again: it continues at the step that was interrupted. A second start while it
   runs ends right away with exit code 0. With `--hours`, a lost connection does not end a run.
 - It works in `.nightaudit/`, not in your checkout, so add `.nightaudit/` to `.gitignore`. What it cannot
@@ -162,10 +162,11 @@ On WSL2 the cron service must be running, [see below](#windows-wsl2).
 | `scope.mustNeverBreak` | `[]` | hints for the Fixer, such as `"auth"` or `"money math"` |
 | `sonar.organization` | required | SonarQube Cloud organization key |
 | `sonar.projectKey` | required | SonarQube Cloud project key |
-| `budgets.minutesPerCommit` | `25` | working time per commit; waiting for CI does not count |
+| `budgets.minutesPerCommit` | `25` | working time per commit; waiting for CI or for a plan limit does not count |
 | `budgets.mutantsPerCommit` | `80` | mutants per commit; what is cut off is recorded |
 | `budgets.maxAttemptsPerMutant` | `2` | Tirion attempts before a mutant is reported as not killed |
 | `budgets.mutationWorkers` | `2` | parallel mutation workers |
+| `budgets.planWaitHours` | `6` | hours to wait for a model provider that refuses, such as at a plan limit; `0` means three short waits, 21 minutes in all |
 | `report.markdownDir` | `reports` | where reports go |
 | `report.slackWebhookEnv` | `NIGHTAUDIT_SLACK_WEBHOOK` | **name** of the variable with the webhook, not the webhook |
 | `report.html` | `true` | also write the HTML page |
@@ -188,8 +189,14 @@ Every policy needs green CI **and** a passed SonarQube quality gate. These rules
 - A SonarQube fix may change only lines of the audited commit.
 - Unstable tests are found before the mutation run and do not count as killing a mutant. mutmut does not
   name the killing test, so for Python this is only noted.
-- Budgets limit time, mutants and Tirion runs for each commit. Rate limits and lost connections are
-  retried with growing waits.
+- Budgets limit time, mutants and Tirion runs for each commit. Lost connections are retried with growing
+  waits.
+- When the model provider refuses because of a rate or plan limit, Tirion is tried again after 1, 5 and 15
+  minutes, then every 20 minutes for up to `budgets.planWaitHours`. **This wait holds up the whole queue**:
+  commits are audited one after the other. If the limit lasts longer, the commit is parked, but fixes that
+  were finished before still get their pull request. Then the next commit starts a wait of its own.
+- If the time of `--hours` ends during such a wait, nothing is parked: the next run starts the Fixer again
+  for that commit.
 - Tirion does not get the GitHub, SonarQube or Slack secrets. Known secrets are removed from reports.
 - Nobody is asked anything during a run. What is refused or uncertain is parked with a reason.
 

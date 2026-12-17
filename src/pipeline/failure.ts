@@ -25,6 +25,11 @@ export class StepFailure extends Error {
   }
 }
 
+/** Ends a step without a result or a failure. The ledger gets no entry, so the next run starts the step again. */
+export class StepLeftOpen extends Error {
+  override readonly name = "StepLeftOpen";
+}
+
 const TEMPORARY: Failure = { cause: "machine", retry: true };
 const NEEDS_REPAIR: Failure = { cause: "machine", retry: false };
 const COMMIT: Failure = { cause: "commit", retry: false };
@@ -138,12 +143,24 @@ export function classifyFailure(error: unknown): Failure {
   return classifyChain(error, new Set());
 }
 
-const RATE_LIMIT = /\b429\b|rate.?limit|too many requests|usage limit|overloaded/i;
+/** Rate limits and plan limits. Not the limits of Tirion itself, such as those for context and turns. */
+const REFUSAL = new RegExp(
+  [
+    String.raw`\b429\b`,
+    "rate.?limit",
+    "too many requests",
+    "overloaded",
+    "at capacity",
+    "didn['’]t take the request",
+    "(?<!disk )quota",
+    "(?:session|weekly|opus|sonnet|plan(?:['’]s)?|usage|spend(?:ing)?) limit",
+  ].join("|"),
+  "i",
+);
 
 /** Whether the model provider refused for now. Tirion has no exit code for it, only its error text. */
 export function isProviderBusy(run: TirionRun): boolean {
-  if (run.status === "done") return false;
-  return run.reason === "connection-lost" || (run.reason === "failed" && RATE_LIMIT.test(run.detail));
+  return run.status === "parked" && run.reason === "failed" && REFUSAL.test(run.detail);
 }
 
 /**
@@ -152,5 +169,6 @@ export function isProviderBusy(run: TirionRun): boolean {
  */
 export function classifyTirion(run: TirionRun): Failure | undefined {
   if (run.status === "done") return undefined;
-  return run.reason === "interrupted" || isProviderBusy(run) ? NEEDS_REPAIR : undefined;
+  const isMachine = run.reason === "interrupted" || run.reason === "connection-lost" || isProviderBusy(run);
+  return isMachine ? NEEDS_REPAIR : undefined;
 }

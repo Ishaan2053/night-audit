@@ -11,6 +11,19 @@ function unfinishedBatch({ ledger }: PipelineDeps, file: string): SavedBatch | u
   return saved?.shas.every((sha) => queued.has(sha)) ? saved : undefined;
 }
 
+/**
+ * The first commit identifies the batch. It can be the first again after the Reporter has finished,
+ * when it was left open or put back into the queue. The Reporter then needs a key of its own.
+ */
+function newBatchId({ ledger }: PipelineDeps, first: string): string {
+  const base = `batch-${first}`;
+  let id = base;
+  for (let round = 2; ["done", "parked"].includes(ledger.status(`${id}:reporter`).state); round += 1) {
+    id = `${base}-r${String(round)}`;
+  }
+  return id;
+}
+
 async function nextBatch(deps: PipelineDeps, file: string): Promise<SavedBatch | undefined> {
   const unfinished = unfinishedBatch(deps, file);
   if (unfinished !== undefined) {
@@ -20,8 +33,7 @@ async function nextBatch(deps: PipelineDeps, file: string): Promise<SavedBatch |
   await queueNewCommits(deps);
   const shas = deps.ledger.queue();
   const [first] = shas;
-  // Commits never return to the queue, so the first one identifies the batch.
-  return first === undefined ? undefined : { id: `batch-${first}`, shas };
+  return first === undefined ? undefined : { id: newBatchId(deps, first), shas };
 }
 
 /**

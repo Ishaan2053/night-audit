@@ -35,6 +35,7 @@ budgets:
   mutantsPerCommit: 80
   maxAttemptsPerMutant: 2
   mutationWorkers: 2
+  planWaitHours: 6 # how long to wait when the model plan has reached its limit
 report:
   markdownDir: reports
   slackWebhookEnv: NIGHTAUDIT_SLACK_WEBHOOK # the variable's name, not the webhook

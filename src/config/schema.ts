@@ -18,6 +18,8 @@ export interface NightAuditConfig {
     mutantsPerCommit: number;
     maxAttemptsPerMutant: number;
     mutationWorkers: number;
+    /** How long to wait for a model provider that refuses. With 0, only the first three waits, 21 minutes. */
+    planWaitHours: number;
   };
   report: {
     markdownDir: string;
@@ -88,10 +90,15 @@ const ENV_NAME = text(
   "must be the name of an environment variable (letters, digits, '_'), not the secret itself",
   (value) => /^[A-Za-z_]\w*$/.test(value),
 );
-const POSITIVE_INTEGER: Rule<number> = {
-  expected: "must be a whole number of 1 or more",
-  parse: (value) => (typeof value === "number" && Number.isSafeInteger(value) && value >= 1 ? value : undefined),
-};
+function wholeNumber(min: number): Rule<number> {
+  return {
+    expected: `must be a whole number of ${String(min)} or more`,
+    parse: (value) => (typeof value === "number" && Number.isSafeInteger(value) && value >= min ? value : undefined),
+  };
+}
+
+const POSITIVE_INTEGER = wholeNumber(1);
+const NON_NEGATIVE_INTEGER = wholeNumber(0);
 const BOOLEAN: Rule<boolean> = {
   expected: "must be true or false",
   parse: (value) => (typeof value === "boolean" ? value : undefined),
@@ -155,7 +162,7 @@ class Section {
 }
 
 const ROOT_KEYS = ["repo", "mainBranch", "language", "merge", "scope", "sonar", "budgets", "report"];
-const BUDGET_KEYS = ["minutesPerCommit", "mutantsPerCommit", "maxAttemptsPerMutant", "mutationWorkers"];
+const BUDGET_KEYS = ["minutesPerCommit", "mutantsPerCommit", "maxAttemptsPerMutant", "mutationWorkers", "planWaitHours"];
 
 /** Validates parsed YAML and fills in defaults. Throws a `ConfigError` listing every problem. */
 export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAuditConfig {
@@ -184,6 +191,7 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
       mutantsPerCommit: budgets.optional("mutantsPerCommit", POSITIVE_INTEGER, 80),
       maxAttemptsPerMutant: budgets.optional("maxAttemptsPerMutant", POSITIVE_INTEGER, 2),
       mutationWorkers: budgets.optional("mutationWorkers", POSITIVE_INTEGER, 2),
+      planWaitHours: budgets.optional("planWaitHours", NON_NEGATIVE_INTEGER, 6),
     },
     report: {
       markdownDir: report.optional("markdownDir", REPO_PATH, "reports"),

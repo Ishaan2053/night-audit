@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CommandError } from "../../src/git/command.ts";
 import { findGit } from "../../src/git/executable.ts";
 import { RemoteError } from "../../src/git/remote.ts";
-import { classifyFailure, classifyTirion, StepFailure, type Failure } from "../../src/pipeline/failure.ts";
+import { classifyFailure, classifyTirion, isProviderBusy, StepFailure, type Failure } from "../../src/pipeline/failure.ts";
 import { SonarError, type SonarErrorKind } from "../../src/sonar/errors.ts";
 import type { TirionParkReason, TirionRun } from "../../src/tirion/run.ts";
 import { DONE } from "./world.ts";
@@ -131,11 +131,41 @@ describe("StepFailure", () => {
   });
 });
 
-describe("classifyTirion", () => {
-  function parked(reason: TirionParkReason, detail = ""): TirionRun {
-    return { ...DONE, status: "parked", reason, detail };
-  }
+function parked(reason: TirionParkReason, detail = ""): TirionRun {
+  return { ...DONE, status: "parked", reason, detail };
+}
 
+describe("isProviderBusy", () => {
+  it.each([
+    "provider returned HTTP 429",
+    "rate_limit_error",
+    "Too many requests",
+    "Overloaded",
+    "the model is at capacity",
+    "The provider didn’t take the request",
+    "quota exhausted; resets in 2h",
+    "Your Claude plan's limit is reached",
+    "Your Claude plan’s limit is reached",
+    "is out of quota",
+    "weekly limit reached",
+    "You've hit your session limit",
+    "Opus limit reached",
+    "spending limit reached",
+  ])("is true for: %s", (detail) => {
+    expect(isProviderBusy(parked("failed", detail))).toBe(true);
+  });
+
+  it.each(["Disk quota exceeded", "context limit reached", "turn limit reached", "error 4290"])("is false for: %s", (detail) => {
+    expect(isProviderBusy(parked("failed", detail))).toBe(false);
+  });
+
+  it("looks only at the error text of a failed run", () => {
+    expect(isProviderBusy(parked("timeout", "usage limit"))).toBe(false);
+    expect(isProviderBusy({ ...DONE, finalText: "usage limit" })).toBe(false);
+  });
+});
+
+describe("classifyTirion", () => {
   it.each<[name: string, run: TirionRun, expected: Failure | undefined]>([
     ["a lost connection", parked("connection-lost"), NO_RETRY],
     ["an interruption", parked("interrupted"), NO_RETRY],

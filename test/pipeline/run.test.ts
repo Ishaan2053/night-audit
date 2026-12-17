@@ -8,6 +8,7 @@ import { TempFork } from "../replay/fork.ts";
 import { CONFIG, DONE, FakeAdapter, parked, SOURCE_FILE, TEST_FILE, World, write } from "./world.ts";
 
 const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 
 let fork: TempFork;
 let world: World;
@@ -28,6 +29,14 @@ function merge(source: string, path = SOURCE_FILE): string {
 
 async function run(): Promise<void> {
   expect(await world.run()).toEqual({ code: 0, err: [] });
+}
+
+/** From now on, the provider refuses every start of Tirion for this long. */
+function limitPlan(ms: number): void {
+  const work = world.tirion;
+  const end = world.clock.now().getTime() + ms;
+  world.tirion = (request, prompt, call) =>
+    world.clock.now().getTime() < end ? parked("failed", "weekly limit reached") : work(request, prompt, call);
 }
 
 function reasons(): string[] {
@@ -152,6 +161,19 @@ describe("nightaudit run", () => {
     expect(world.ledger.lastAuditedSha()).toBe(next);
   });
 
+  it("gives the Reporter a new key when the first commit of a batch comes back", async () => {
+    const sha = merge("fine\n");
+    await run();
+    for (let round = 2; round <= 3; round += 1) {
+      const ledger = openLedger(join(fork.clone.dir, LEDGER_FILE));
+      ledger.retry(sha, "gatekeeper");
+      ledger.close();
+      await run();
+    }
+    const keys = [`batch-${sha}`, `batch-${sha}-r2`, `batch-${sha}-r3`].map((id) => `${id}:reporter` as const);
+    expect(keys.map((key) => world.ledger.status(key).state)).toEqual(["done", "done", "done"]);
+  });
+
   it("reports a setup problem and a wrong time limit", async () => {
     const err: string[] = [];
     const output = { out: () => undefined, err: (line: string) => err.push(line) };
@@ -237,12 +259,106 @@ describe("the Fixer", () => {
     expect(world.requests.map(({ resumeSessionId }) => resumeSessionId)).toEqual([undefined, "sess_1", "sess_1"]);
   });
 
-  it("gives up when the rate limit does not end, without starting again", async () => {
+  it("waits out a plan limit of five hours, which does not count as runs", async () => {
+    const sha = merge("weak\n");
+    limitPlan(5 * HOUR);
+    await run();
+    expect(world.state.merges).toBe(1);
+    expect(reasons()).toEqual([]);
+    expect(world.ledger.status(`${sha}:fixer`)).toMatchObject({ result: { used: { tirionRuns: 1 } } });
+    expect(new Set(world.requests.slice(1).map(({ resumeSessionId }) => resumeSessionId))).toEqual(new Set(["sess_1"]));
+    const waits = world.lines.filter((line) => line.includes("trying again in"));
+    expect(waits).toHaveLength(world.requests.length - 1);
+    expect(waits.every((line) => line.includes("refused since 2026-12-18T20:00:00.000Z"))).toBe(true);
+  });
+
+  it.each([
+    // After 0, 1, 6 and 21 minutes, then every 20 minutes, and once more at the end.
+    ["six hours by default", CONFIG, 21, 6 * HOUR],
+    ["one hour when configured", `${CONFIG}budgets:\n  planWaitHours: 1\n`, 6, HOUR],
+    ["three short waits with 0", `${CONFIG}budgets:\n  planWaitHours: 0\n`, 4, 21 * MINUTE],
+  ])("parks the commit when the plan limit lasts longer: %s", async (_name, config, tries, waited) => {
+    fork.clone.write("nightaudit.yml", config);
+    const sha = merge("weak\n");
+    limitPlan(24 * HOUR);
+    await run();
+    expect(world.requests).toHaveLength(tries);
+    expect(world.clock.sleeps.reduce((total, ms) => total + ms, 0)).toBe(waited);
+    expect(reasons()).toEqual([expect.stringMatching(/^fixer: .*refused since 2026-12-18T20:00:00.000Z: weekly limit reached/)]);
+    expect(world.ledger.status(`${sha}:gatekeeper`).state).toBe("none");
+  });
+
+  it("tries four more times after lost connections", async () => {
     merge("weak\n");
-    world.tirion = () => parked("failed", "Too many requests");
+    world.tirion = () => parked("connection-lost", "no answer");
     await run();
     expect(world.requests).toHaveLength(5);
-    expect(reasons()).toEqual([expect.stringContaining("Too many requests")]);
+    expect(world.clock.sleeps).toEqual([MINUTE, 5 * MINUTE, 15 * MINUTE, 30 * MINUTE]);
+    expect(reasons()).toEqual([expect.stringContaining("connection-lost): no answer")]);
+  });
+
+  it("leaves the commit to the next run when the time ends during the wait", async () => {
+    merge("fine\n");
+    await run();
+    const waiting = merge("fine\nweak\n");
+    const next = merge("fine\nweak\nfine\n");
+    limitPlan(5 * HOUR);
+    const start = world.clock.now().getTime();
+    expect(await world.run({ hours: "2" })).toEqual({ code: 0, err: [] });
+    expect(world.clock.now().getTime() - start).toBe(2 * HOUR);
+    expect(reasons()).toEqual([]);
+    expect(world.ledger.queue()).toEqual([waiting, next]);
+    expect(world.ledger.status(`${waiting}:fixer`).state).toBe("started");
+    expect(world.ledger.status(`${waiting}:gatekeeper`).state).toBe("none");
+    expect(world.ledger.status(`${next}:intake`).state).toBe("none");
+    expect(world.lines).toContainEqual(expect.stringContaining("fixer: left for the next run"));
+
+    await run();
+    expect(reasons()).toEqual([]);
+    expect(world.ledger.queue()).toEqual([]);
+    expect(world.state).toMatchObject({ creates: 1, merges: 1 });
+  });
+
+  it("keeps the tests of an earlier attempt when a later one is refused", async () => {
+    const sha = merge("hard\nweak\n");
+    const work = world.tirion;
+    world.tirion = (request, prompt, call) => (call === 1 ? work(request, prompt, call) : parked("failed", "weekly limit reached"));
+    await run();
+    expect(world.ledger.status(`${sha}:fixer`)).toMatchObject({
+      result: {
+        fixes: [
+          { state: "ready", killed: [{ line: 2 }], unkilled: [{ line: 1 }], note: expect.stringContaining("weekly limit reached") as string },
+          { state: "none" },
+        ],
+      },
+    });
+    expect(world.state.merges).toBe(1);
+    expect(reasons()).toEqual([]);
+  });
+
+  it.each([
+    ["ready", "kills\n", 1],
+    ["suspected-bug", "kills BUG\n", 0],
+  ])("keeps a first fix that is %s when the second job is refused", async (state, tests, merges) => {
+    const sha = merge("weak\nfine smell\n");
+    world.tirion = ({ cwd }, prompt) => {
+      if (!prompt.includes("kill the surviving mutants")) return parked("failed", "weekly limit reached");
+      write(cwd, TEST_FILE, tests);
+      return DONE;
+    };
+    await run();
+    expect(world.ledger.status(`${sha}:fixer`)).toMatchObject({
+      result: { fixes: [{ state }, { source: "analyst", state: "parked", cause: "machine" }] },
+    });
+    expect(world.state).toMatchObject({ creates: 1, merges });
+    expect(reasons()).toEqual([expect.stringMatching(/^gatekeeper: .*weekly limit reached/)]);
+  });
+
+  it("parks the Fixer when the only job is refused", async () => {
+    merge("fine smell\n");
+    limitPlan(24 * HOUR);
+    await run();
+    expect(reasons()).toEqual([expect.stringMatching(/^fixer: .*weekly limit reached/)]);
   });
 
   it("stops when the time of the commit is used up", async () => {

@@ -3,6 +3,7 @@ import { isTestOnlyDiff } from "../git/diff.ts";
 import { killMutantsPrompt } from "../tirion/prompts.ts";
 import { askTirion } from "./ask-tirion.ts";
 import { sourceFiles } from "./checkout.ts";
+import { StepFailure } from "./failure.ts";
 import type { FixJob } from "./fixer.ts";
 import {
   accountKills,
@@ -60,6 +61,16 @@ async function attemptKill(job: FixJob, mutants: readonly Mutant[], previous: st
   return { state: "tested", head, survivors: await remainingSurvivors(job) };
 }
 
+/** After an accepted attempt, a failure of the machine only ends the work: the tests so far are kept. */
+async function attemptOrStop(job: FixJob, mutants: readonly Mutant[], previous: string): Promise<Attempt> {
+  try {
+    return await attemptKill(job, mutants, previous);
+  } catch (error) {
+    if (previous === job.base || !(error instanceof StepFailure)) throw error;
+    return { state: "stopped", reason: error.message };
+  }
+}
+
 function describeFailures(failures: readonly TestCase[]): { file: string; name: string; output: string }[] {
   return failures.map(({ file, name, failure = "" }) => ({ file, name, output: failure.slice(0, MAX_FAILURE_LENGTH) }));
 }
@@ -81,7 +92,7 @@ export async function killMutants(job: FixJob): Promise<FixOutcome> {
       stopped = `budget used up: ${exhausted.join(", ")}`;
       break;
     }
-    const result = await attemptKill(job, targets, head);
+    const result = await attemptOrStop(job, targets, head);
     attempts = recordAttempt(attempts, targets);
     if (result.state === "suspected-bug") {
       return { state: "suspected-bug", branch, head: result.head, failures: describeFailures(result.failures) };

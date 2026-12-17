@@ -1,5 +1,6 @@
 import { fixIssuesPrompt } from "../tirion/prompts.ts";
 import { askTirion } from "./ask-tirion.ts";
+import { classifyTirion, StepFailure } from "./failure.ts";
 import type { FixJob } from "./fixer.ts";
 import { classifyNewTestFailure } from "./guardrails.ts";
 import { resultOf, shortSha, type FixOutcome } from "./types.ts";
@@ -17,7 +18,12 @@ export async function fixIssues({ context, checkout, branch, base, meter }: FixJ
     cwd: checkout.worktree.dir,
     prompt: fixIssuesPrompt({ issues, files, mustNeverBreak: context.deps.config.scope.mustNeverBreak }),
   });
-  if (run.status === "parked") return { state: "parked", reason: `Tirion stopped (${run.reason}): ${run.detail}` };
+  if (run.status === "parked") {
+    const reason = `Tirion stopped (${run.reason}): ${run.detail}`;
+    const failure = classifyTirion(run);
+    if (failure !== undefined) throw new StepFailure(reason, failure);
+    return { state: "parked", reason };
+  }
 
   const message = `fix: SonarQube issues from ${shortSha(context.sha)}\n\nWritten by Tirion for Night Audit.`;
   const head = await checkout.commit(message);

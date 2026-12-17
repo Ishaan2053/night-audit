@@ -27,3 +27,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T23 | Ledger format for retries and evidence | 2026-12-17 16:30:27 | sess_9532b9b0d5e2b8c3 | 1 |
 | T24 | Classify failures | 2026-12-17 16:40:44 | sess_fbaec7108f540d3f | 1 |
 | T25 | Wait out plan limits | 2026-12-17 16:52:42 | sess_1de48fcdec36f96e | 1 |
+| T26 | Retry machine failures | 2026-12-17 17:04:21 | sess_3303e8f2ee0ffe44 | 1 |

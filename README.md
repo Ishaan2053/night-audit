@@ -197,6 +197,12 @@ Every policy needs green CI **and** a passed SonarQube quality gate. These rules
   were finished before still get their pull request. Then the next commit starts a wait of its own.
 - If the time of `--hours` ends during such a wait, nothing is parked: the next run starts the Fixer again
   for that commit.
+- A step that fails because of the machine, such as a failed installation, a full disk or a service that does
+  not answer, is tried again after 1, 5 and 15 minutes. These waits hold up the queue too, also after the
+  time of `--hours` is up. A kill does not reset the count. After the fourth failure the commit is parked.
+- What waiting cannot fix is parked at once: a problem of the commit, such as red CI, but also a rejected
+  token or CI that did not finish within 30 minutes. The ledger records whether the cause was the machine or
+  the commit.
 - Tirion does not get the GitHub, SonarQube or Slack secrets. Known secrets are removed from reports.
 - Nobody is asked anything during a run. What is refused or uncertain is parked with a reason.
 
@@ -308,8 +314,8 @@ nightaudit replay --once                    # one more commit, then stop
 - A loosened assertion in an old test is not detected.
 - "Agent-written" in the report comes from the commit's author and co-author lines. An agent that leaves
   no trace there counts as a person.
-- Parking a commit is final, also when the cause was the machine, such as a failed installation. There is
-  no command to try it again.
+- A parked commit is not audited again by later runs, also when the cause was the machine and three retries
+  did not help. There is no command yet to try it again.
 - On a protected `main` the report cannot be committed; Slack and the exit code then say so.
 
 ## Development

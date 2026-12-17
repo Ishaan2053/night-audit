@@ -3,11 +3,13 @@ import type { PullRequestChecks, PullRequestRef } from "../git/github.ts";
 import { pushCommit, runRemote } from "../git/remote.ts";
 import { CI_TIMEOUT_MS } from "./analyst.ts";
 import { detectAdapter } from "./checkout.ts";
+import { classifyFailure, describeError, StepFailure, type Failure } from "./failure.ts";
 import { decideMerge, type MergeDecision } from "./guardrails.ts";
 import { pullText, type PushedFix } from "./pull-text.ts";
 import { retryRemote } from "./remote-retry.ts";
 import {
   resultOf,
+  shortSha,
   type Fix,
   type GatekeeperResult,
   type PipelineDeps,
@@ -17,6 +19,12 @@ import {
 
 const POLL_MS = 20_000;
 const REMOTE = "origin";
+
+/** Why a fix cannot go on. */
+interface Problem {
+  text: string;
+  failure: Failure;
+}
 
 /** Effect `<sha>:<source>:push`. */
 async function pushFix({ deps, sha }: StageContext, { source, branch, head }: PushedFix): Promise<void> {
@@ -36,21 +44,24 @@ async function pushFix({ deps, sha }: StageContext, { source, branch, head }: Pu
   );
 }
 
-/** Waits until the checks on this commit have finished, or the time is up. */
+/** Waits until the checks on this commit have finished. Throws when they take too long. */
 async function waitForChecks(deps: PipelineDeps, number: number, head: string): Promise<PullRequestChecks> {
   const deadline = deps.clock.now().getTime() + CI_TIMEOUT_MS;
   for (;;) {
     const checks = await retryRemote(deps, () => deps.pulls.readChecks(number));
     // Just after a push, GitHub can still show the checks of nothing or of the commit before.
     const finished = checks.headSha === head && (checks.state === "passed" || checks.state === "failed");
-    if (finished || deps.clock.now().getTime() >= deadline) return checks;
+    if (finished) return checks;
+    if (deps.clock.now().getTime() >= deadline) {
+      const minutes = String(CI_TIMEOUT_MS / 60_000);
+      throw new StepFailure(`CI did not finish on ${shortSha(head)} within ${minutes} minutes`, { cause: "machine", retry: false });
+    }
     await deps.clock.sleep(POLL_MS);
   }
 }
 
 async function isCiGreen(deps: PipelineDeps, number: number, head: string): Promise<boolean> {
-  const { state, headSha } = await waitForChecks(deps, number, head);
-  return state === "passed" && headSha === head;
+  return (await waitForChecks(deps, number, head)).state === "passed";
 }
 
 async function decide(context: StageContext, fix: PushedFix, number: number): Promise<MergeDecision> {
@@ -92,10 +103,11 @@ async function openPull(context: StageContext, fix: PushedFix): Promise<PullRequ
   return retryRemote(deps, () => deps.pulls.create(`${sha}:${fix.source}`, pull));
 }
 
-/** Returns the reason when the fix cannot go on. A problem with one fix does not stop the other. */
-async function handleFix(context: StageContext, fix: Fix, pulls: PullOutcome[]): Promise<string | undefined> {
+/** Returns the problem when the fix cannot go on. A problem with one fix does not stop the other. */
+async function handleFix(context: StageContext, fix: Fix, pulls: PullOutcome[]): Promise<Problem | undefined> {
   if (fix.state === "none") return undefined;
-  if (fix.state === "parked") return fix.reason;
+  // This stage cannot make the fix again, so another try does not help.
+  if (fix.state === "parked") return { text: fix.reason, failure: { cause: fix.cause ?? "commit", retry: false } };
   let place = fix.branch;
   try {
     const pull = await openPull(context, fix);
@@ -103,20 +115,30 @@ async function handleFix(context: StageContext, fix: Fix, pulls: PullOutcome[]):
     const outcome = await handlePull(context, fix, pull);
     pulls.push(outcome);
     context.deps.log(`${outcome.url}: ${outcome.action} (${outcome.reason})`);
-    return outcome.action === "park" ? `${place}: ${outcome.reason}` : undefined;
+    if (outcome.action !== "park") return undefined;
+    return { text: `${place}: ${outcome.reason}`, failure: { cause: "commit", retry: false } };
   } catch (error) {
-    return `${place}: ${error instanceof Error ? error.message : String(error)}`;
+    return { text: `${place}: ${describeError(error)}`, failure: classifyFailure(error) };
   }
+}
+
+/** One problem of the commit is enough to make the whole failure the commit's: trying again cannot solve it. */
+function combine(problems: readonly Problem[]): StepFailure {
+  const isMachine = problems.every(({ failure }) => failure.cause === "machine");
+  return new StepFailure(problems.map(({ text }) => text).join("; "), {
+    cause: isMachine ? "machine" : "commit",
+    retry: isMachine && problems.every(({ failure }) => failure.retry),
+  });
 }
 
 /** Opens a pull request per fix, waits for CI and the quality gate, and applies the merge policy. */
 export async function gatekeeperStage(context: StageContext): Promise<GatekeeperResult> {
   const pulls: PullOutcome[] = [];
-  const problems: string[] = [];
+  const problems: Problem[] = [];
   for (const fix of resultOf(context, "fixer").fixes) {
     const problem = await handleFix(context, fix, pulls);
     if (problem !== undefined) problems.push(problem);
   }
-  if (problems.length > 0) throw new Error(problems.join("; "));
+  if (problems.length > 0) throw combine(problems);
   return { pulls };
 }

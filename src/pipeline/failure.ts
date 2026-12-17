@@ -30,6 +30,13 @@ export class StepLeftOpen extends Error {
   override readonly name = "StepLeftOpen";
 }
 
+const MAX_REASON_LENGTH = 2000;
+
+/** The text of an error, short enough for the ledger. */
+export function describeError(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).slice(0, MAX_REASON_LENGTH);
+}
+
 const TEMPORARY: Failure = { cause: "machine", retry: true };
 const NEEDS_REPAIR: Failure = { cause: "machine", retry: false };
 const COMMIT: Failure = { cause: "commit", retry: false };

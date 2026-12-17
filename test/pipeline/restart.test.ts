@@ -3,13 +3,13 @@ import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { TempFork } from "../replay/fork.ts";
-import { CONFIG, SOURCE_FILE, TEST_FILE, World } from "./world.ts";
+import { BrokenInstall, CONFIG, SOURCE_FILE, TEST_FILE, World } from "./world.ts";
 
 const PROGRAM = fileURLToPath(new URL("pipeline-process.ts", import.meta.url));
 
 /** Starts a run in its own process and returns the signal that ended it. */
-async function runAndKill(fork: TempFork, event: string): Promise<NodeJS.Signals | null> {
-  const child = spawn(process.execPath, [PROGRAM, fork.clone.dir, fork.origin, event], { stdio: "ignore", timeout: 60_000 });
+async function runAndKill(fork: TempFork, event: string, ...faults: string[]): Promise<NodeJS.Signals | null> {
+  const child = spawn(process.execPath, [PROGRAM, fork.clone.dir, fork.origin, event, ...faults], { stdio: "ignore", timeout: 60_000 });
   const [, signal] = (await once(child, "exit")) as [number | null, NodeJS.Signals | null];
   return signal;
 }
@@ -55,6 +55,21 @@ describe("a killed run", { timeout: 120_000 }, () => {
       expect(await world.run()).toEqual({ code: 0, err: [] });
       expect(world.lines[0]).toContain("continuing the interrupted run");
       expectFinishedOnce(world, fork, sha);
+    });
+  });
+
+  it("keeps the count of retries when it is killed during a wait", async () => {
+    await withFork(async (fork, sha) => {
+      expect(await runAndKill(fork, "trying again in 5 min", "broken-install")).toBe("SIGKILL");
+      const world = new World(fork.clone.dir, fork.origin);
+      expect(world.ledger.status(`${sha}:mutator`).state).toBe("retrying");
+      world.adapter = (dir) => new BrokenInstall(dir);
+      expect((await world.run()).code).toBe(0);
+      // Two waits were before the kill, so only the third is left.
+      expect(world.clock.sleeps).toEqual([15 * 60_000]);
+      const states = world.ledger.entries().flatMap((entry) => (entry.type === "step" && entry.key === `${sha}:mutator` ? [entry.state] : []));
+      expect(states).toEqual(["started", "retrying", "started", "retrying", "started", "retrying", "started", "parked"]);
+      expect(world.ledger.parked()).toMatchObject([{ stage: "mutator", cause: "machine" }]);
     });
   });
 

@@ -1,5 +1,24 @@
 # Decisions
 
+## T26: Retry machine failures
+
+- `recordStep` starts a step again after 1, 5 and 15 minutes when `classifyFailure` says that the machine
+  failed and waiting can help. The fourth failure parks it. Every parked step now has a `cause`, and the
+  `result` of a `StepFailure` if there is one.
+- The retries are counted from the `retrying` entries in the ledger, since the last `retry` of the commit. A
+  run that was killed during a wait starts the step right away; it does not wait for the rest.
+- The end of `--hours` does not stop these waits. A commit that was begun is finished, and the waits of one
+  step are 21 minutes at most. Only a plan limit leaves a step open (T25).
+- A retry starts the whole step again, with a new budget. For the Gatekeeper this is safe: its effects are in
+  the ledger, so a pull request that was merged before is checked again but not merged twice.
+- A finished first fix is kept after **any** error in the second one, not only a `StepFailure` (T25). The second
+  is then not tried again, even if that could help: the finished one should not wait or be made twice. The
+  same holds for an accepted attempt in `killMutants`; the error goes into the note of the pull request.
+- The Gatekeeper never retries because of a fix that the Fixer parked, since it cannot make that fix. A parked
+  fix without a `cause`, as in older ledgers, counts as the commit's.
+- CI that did not finish within 30 minutes, or never reported, used to count as "CI is not green". It is now a
+  machine failure without a retry. A repository without CI ends there too.
+
 ## T25: Wait out plan limits
 
 - `isProviderBusy` is now true only for a refusal. A lost connection keeps its own waits of 1, 5, 15 and 30

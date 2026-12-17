@@ -73,7 +73,8 @@ export class LedgerView {
     return [...this.#parked];
   }
 
-  protected isQueued(sha: string): boolean {
+  /** Whether a commit was ever queued, also when its audit is finished. */
+  isQueued(sha: string): boolean {
     return this.#queued.has(sha);
   }
 

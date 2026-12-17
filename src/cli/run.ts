@@ -63,14 +63,22 @@ interface RunSettings {
   hours: number | undefined;
   /** Ignore the planned end of a run that was killed. */
   isFresh: boolean;
+  /** Audit every commit after this one. */
+  since: string | undefined;
 }
 
-/** Reads `--hours` and `--fresh`. Throws when they make no sense. */
+function readSince(value: string | true | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  if (value === true || value.trim() === "") throw new Error("--since needs a commit");
+  return value;
+}
+
+/** Reads `--hours`, `--fresh` and `--since`. Throws when they make no sense. */
 function readSettings(options: CliOptions): RunSettings {
   const hours = parseHours(options["hours"]);
   const isFresh = options["fresh"] === true;
   if (isFresh && hours === undefined) throw new Error("--fresh needs --hours: without a time limit there is no planned end to ignore");
-  return { hours, isFresh };
+  return { hours, isFresh, since: readSince(options["since"]) };
 }
 
 /** Call this with the ledger open, so that no other run is alive, and before the first heartbeat. */
@@ -131,6 +139,7 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
       tirion: services.tirion ?? ((request) => runTirion(request, { clock, env: { ...env } })),
       adapters: services.adapters ?? configuredAdapters(config, cwd),
       trace: traceSink(env),
+      ...(settings.since !== undefined && { since: settings.since }),
     };
     const { problem } = await audit(deps, limit);
     // Without any finished commit, the report says that nothing was merged. That must be known.

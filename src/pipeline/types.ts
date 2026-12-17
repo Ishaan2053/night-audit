@@ -31,6 +31,8 @@ export interface PipelineDeps {
    * provider refuses: then it stays in the queue. Without it, never.
    */
   timeUp?: () => boolean;
+  /** Queue every commit of `main` after this revision, not only those after the newest queued one. */
+  since?: string;
   /** Receives the events of the Omega workflow. Without it, they stay in memory. */
   trace?: TraceSink;
 }

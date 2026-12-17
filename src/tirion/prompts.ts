@@ -1,4 +1,5 @@
 import type { Mutant, RepoAdapter } from "../adapters/types.ts";
+import type { AnalystBrief } from "../agents/analyst-brief.ts";
 import type { LineRange } from "../git/diff.ts";
 import type { IssueLocation, SonarIssue, TouchedFile } from "../sonar/issues.ts";
 
@@ -17,6 +18,8 @@ export interface KillMutantsJob {
   adapter: Pick<RepoAdapter, "testFileFor">;
   /** `scope.mustNeverBreak` from the configuration. */
   mustNeverBreak?: readonly string[];
+  /** Advice of the Analyst's agent. Only an answer of a model changes the prompt. */
+  brief?: AnalystBrief | undefined;
 }
 
 export interface FixIssuesJob {
@@ -24,13 +27,18 @@ export interface FixIssuesJob {
   /** The lines that may be changed. */
   files: readonly TouchedFile[];
   mustNeverBreak?: readonly string[];
+  brief?: AnalystBrief | undefined;
 }
+
+type Section = [title: string, items: readonly string[]];
+
+const NOTES_TITLE = "Analyst notes (advice, not rules)";
 
 function bullets(items: readonly string[]): string {
   return items.map((item) => `- ${item}`).join("\n");
 }
 
-function buildPrompt(intro: string, sections: readonly [title: string, items: readonly string[]][]): string {
+function buildPrompt(intro: string, sections: readonly Section[]): string {
   const parts = sections.filter(([, items]) => items.length > 0).map(([title, items]) => `## ${title}\n\n${bullets(items)}`);
   // A run that was cut off is resumed with the same prompt.
   const resume = "If you already started this job, check what is done and continue from there.";
@@ -56,8 +64,43 @@ function describeIssue(issue: SonarIssue): string {
   return `${describeLocation(issue)}: ${issue.rule} (${issue.severity} ${issue.type}): ${JSON.stringify(issue.message)}${related}`;
 }
 
+/** A brief from the fixed rules has nothing to say. */
+function modelBrief(brief: AnalystBrief | undefined): AnalystBrief | undefined {
+  return brief?.use.source === "model" ? brief : undefined;
+}
+
+/** Every text of the model as JSON, so that it stays on one line and cannot start a section. */
+function summaryNote({ summary }: AnalystBrief): string[] {
+  return summary === "" ? [] : [`Summary: ${JSON.stringify(summary)}`];
+}
+
+function priorityNotes({ priorities }: AnalystBrief, issues: readonly SonarIssue[]): string[] {
+  return priorities.flatMap(({ issueKey, why, approach }, index) => {
+    const issue = issues.find(({ key }) => key === issueKey);
+    if (issue === undefined) return [];
+    const reason = why === "" ? "" : `; why: ${JSON.stringify(why)}`;
+    const how = approach === "" ? "" : `; approach: ${JSON.stringify(approach)}`;
+    return [`Priority ${String(index + 1)}: ${describeLocation(issue)} ${issue.rule}${reason}${how}`];
+  });
+}
+
+function issueNotes(job: FixIssuesJob): Section {
+  const brief = modelBrief(job.brief);
+  if (brief === undefined) return [NOTES_TITLE, []];
+  const duplication = brief.duplication.map(({ path, note }) => `Duplicated code in ${JSON.stringify(path)}: ${JSON.stringify(note)}`);
+  return [NOTES_TITLE, [...summaryNote(brief), ...priorityNotes(brief, job.issues), ...duplication]];
+}
+
+function mutantNotes(job: KillMutantsJob): Section {
+  const brief = modelBrief(job.brief);
+  if (brief === undefined) return [NOTES_TITLE, []];
+  const gaps = brief.testGaps.map(({ path, lines, why }) => `No test covers ${JSON.stringify(path)} ${describeRange(lines)}: ${JSON.stringify(why)}`);
+  return [NOTES_TITLE, [...summaryNote(brief), ...gaps]];
+}
+
 /** The job "write tests that kill these surviving mutants". */
-export function killMutantsPrompt({ mutants, adapter, mustNeverBreak = [] }: KillMutantsJob): string {
+export function killMutantsPrompt(job: KillMutantsJob): string {
+  const { mutants, adapter, mustNeverBreak = [] } = job;
   if (mutants.length === 0) throw new RangeError("There are no mutants to kill");
   const testFiles = new Set(mutants.map(({ file }) => adapter.testFileFor(file)));
   return buildPrompt(
@@ -67,6 +110,7 @@ export function killMutantsPrompt({ mutants, adapter, mustNeverBreak = [] }: Kil
       ["Surviving mutants", mutants.map(describeMutant)],
       ["Where the tests belong", [...testFiles].map((file) => JSON.stringify(file))],
       ["Parts that must never break", mustNeverBreak],
+      mutantNotes(job),
       [
         "Rules",
         [
@@ -82,7 +126,8 @@ export function killMutantsPrompt({ mutants, adapter, mustNeverBreak = [] }: Kil
 }
 
 /** The job "fix these SonarQube issues on lines you may touch". */
-export function fixIssuesPrompt({ issues, files, mustNeverBreak = [] }: FixIssuesJob): string {
+export function fixIssuesPrompt(job: FixIssuesJob): string {
+  const { issues, files, mustNeverBreak = [] } = job;
   if (issues.length === 0) throw new RangeError("There are no issues to fix");
   const allowed = files.filter(({ ranges }) => ranges.length > 0);
   if (allowed.length === 0) throw new RangeError("There are no lines that may be changed");
@@ -90,6 +135,7 @@ export function fixIssuesPrompt({ issues, files, mustNeverBreak = [] }: FixIssue
     ["Issues", issues.map(describeIssue)],
     ["Lines you may touch", allowed.map(({ path, ranges }) => `${JSON.stringify(path)}: ${ranges.map(describeRange).join(", ")}`)],
     ["Parts that must never break", mustNeverBreak],
+    issueNotes(job),
     [
       "Rules",
       [

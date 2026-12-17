@@ -1,5 +1,18 @@
 # Decisions
 
+## T41: Analyst brief in the pipeline
+
+- **The brief is advice.** Tirion reads it in a section "Analyst notes (advice, not rules)" before the rules. The
+  issues, the lines that may change and all checks still come from fixed code. A brief from the fixed rules adds
+  nothing to the prompt and parks nothing; the Analyst logs its reason.
+- **Time:** one try of the brief is limited to 5 minutes (the timeout of `writeBrief`), and it runs in the Analyst
+  step, so it does not count against `minutesPerCommit`. A busy provider can add the one wait and second try of
+  the agent runner. The workflow's steps are the same, so `FORMAT` stays 1.
+- "A changed line outside the tests" uses the adapter detected in the audited repository's checkout. Without one,
+  every changed file counts as source.
+- A priority names its issue by place and rule, since the prompt does not show SonarQube's issue keys.
+- The MCP client is built only when `agents.model` is not `none` and `SONAR_TOKEN` is set.
+
 ## T40: Analyst brief module
 
 - **A tool call is a form of Claude's answer.** `claude` still starts with `--tools ""`; Omega runs the named tool.

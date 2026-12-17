@@ -51,10 +51,11 @@ async function attemptKill(job: FixJob, mutants: readonly Mutant[], previous: st
   const { adapter, worktree } = checkout;
   const { baseline } = resultOf(context, "mutator");
   const { mustNeverBreak } = context.deps.config.scope;
+  const { brief } = resultOf(context, "analyst");
   const run = await askTirion(context.deps, meter, {
     name: `${shortSha(context.sha)}-mutator`,
     cwd: worktree.dir,
-    prompt: killMutantsPrompt({ mutants, adapter, mustNeverBreak }),
+    prompt: killMutantsPrompt({ mutants, adapter, mustNeverBreak, brief }),
     sessions,
   });
   if (run.status === "parked") {

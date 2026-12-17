@@ -20,8 +20,10 @@ issues. Nothing merges unless CI and the SonarQube quality gate pass. In the mor
 
 ## The six agents
 
-The pipeline is a checkpointed Omega workflow with one step per commit and stage. Only the Fixer asks a
-model; the other five are fixed code, so their decisions do not depend on a prompt.
+The pipeline is a checkpointed Omega workflow with one step per commit and stage. The Fixer asks a
+model; with `agents.model: claude-plan` the Analyst can ask one too, but only for advice that Tirion
+reads. The issues and the lines that may change always come from fixed code, as do the decisions of
+the other agents, so they do not depend on a prompt.
 
 | Agent | Job | Works with |
 |---|---|---|

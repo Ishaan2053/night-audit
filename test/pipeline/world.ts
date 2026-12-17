@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Baseline, FileRanges, Mutant, MutationResult, RepoAdapter, TestRun } from "../../src/adapters/types.ts";
+import type { AgentRunner } from "../../src/agents/run-agent.ts";
 import type { CliOptions } from "../../src/cli/parser.ts";
 import { runRun } from "../../src/cli/run.ts";
 import { CommandError } from "../../src/git/command.ts";
@@ -11,6 +12,7 @@ import { readLedger, type LedgerView } from "../../src/ledger/view.ts";
 import type { PipelineDeps } from "../../src/pipeline/types.ts";
 import type { GateCondition, QualityGate } from "../../src/sonar/client.ts";
 import type { SonarIssue } from "../../src/sonar/issues.ts";
+import type { SonarMcp } from "../../src/sonar/mcp.ts";
 import type { TirionRequest, TirionRun } from "../../src/tirion/run.ts";
 import { FakeGh } from "../git/fake-gh.ts";
 import { FakeClock } from "../replay/fork.ts";
@@ -138,6 +140,10 @@ export class World {
     return DONE;
   };
   adapter: (dir: string) => RepoAdapter | undefined = (dir) => new FakeAdapter(dir);
+  /** The model's agents. Without them, only the fixed rules decide. */
+  agents: AgentRunner | undefined;
+  /** Opens the client of the SonarQube MCP server. */
+  sonarMcp: (() => SonarMcp) | undefined;
   readonly #origin: string;
   readonly #stateFile: string;
   readonly #state: FakeState = { pulls: [], creates: 0, merges: 0, tirionCalls: [] };
@@ -169,7 +175,13 @@ export class World {
       },
       err: (line: string) => err.push(line),
     };
-    const services = { sonar: this.#sonar(), tirion: this.#runTirion, adapters: { detect: (dir: string) => this.adapter(dir) } };
+    const services = {
+      sonar: this.#sonar(),
+      tirion: this.#runTirion,
+      adapters: { detect: (dir: string) => this.adapter(dir) },
+      ...(this.agents && { agents: this.agents }),
+      ...(this.sonarMcp && { sonarMcp: this.sonarMcp }),
+    };
     const code = await runRun(this.clone, this.env, options, output, { gh: this.#runGh, clock: this.clock, services, send: this.#send });
     return { code, err };
   }

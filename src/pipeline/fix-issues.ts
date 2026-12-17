@@ -9,7 +9,7 @@ import { resultOf, shortSha, type FixOutcome } from "./types.ts";
 /** Has Tirion fix the SonarQube issues once, on the lines of the commit only. */
 export async function fixIssues({ context, checkout, branch, base, meter, sessions }: FixJob): Promise<FixOutcome> {
   const { files } = resultOf(context, "intake");
-  const { issues } = resultOf(context, "analyst");
+  const { issues, brief } = resultOf(context, "analyst");
   const { baseline } = resultOf(context, "mutator");
   if (files.every(({ ranges }) => ranges.length === 0)) {
     return { state: "none", reason: "the commit has no lines left that may be changed" };
@@ -17,7 +17,7 @@ export async function fixIssues({ context, checkout, branch, base, meter, sessio
   const run = await askTirion(context.deps, meter, {
     name: `${shortSha(context.sha)}-analyst`,
     cwd: checkout.worktree.dir,
-    prompt: fixIssuesPrompt({ issues, files, mustNeverBreak: context.deps.config.scope.mustNeverBreak }),
+    prompt: fixIssuesPrompt({ issues, files, mustNeverBreak: context.deps.config.scope.mustNeverBreak, brief }),
     sessions,
   });
   if (run.status === "parked") {

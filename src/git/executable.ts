@@ -50,6 +50,10 @@ export function findTirion(dirs: readonly string[] = nodeToolDirs()): string {
   return findProgram("tirion", dirs);
 }
 
+export function findClaude(dirs: readonly string[] = nodeToolDirs()): string {
+  return findProgram("claude", dirs);
+}
+
 /**
  * The command that starts a Node package manager: the program itself, or Corepack, which
  * downloads it.

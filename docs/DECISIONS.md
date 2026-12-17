@@ -1,5 +1,21 @@
 # Decisions
 
+## T37: Claude plan as an Omega model
+
+- **`claude` gets only `LANG`** besides Omega's PATH, HOME and temp directory. With `ANTHROPIC_API_KEY` it would
+  bill the key instead of the plan. A login under another `CLAUDE_CONFIG_DIR` is therefore not found.
+- **Omega's own retry is off** (`modelRetry: false`, not in the ticket). It is on by default and repeats errors such
+  as HTTP 503 up to three times on the system's clock. Only a busy provider gets a second try, after 60 s.
+- A plan limit can be named only in `result`, which must not end up in an error. The error therefore has a flag,
+  `isBusy`, and not the text. `result` is read for it only when `is_error` is set: otherwise the model wrote it.
+- `timeoutMs` limits one try with all its calls. The second try gets the full time again, and the 60 s do not count.
+- `calls` and `tokens` include calls that failed and the repair turn. A call that was stopped reports no tokens.
+- A job with tools ends with `rules` before `claude` is started, until T40.
+- `claude` is looked up at the first job. If it is missing, each job ends with `rules` and the run goes on.
+- The flags come from `claude --help` of 2.1.351. The real command was not called while building; see the live test
+  in `docs/ACCEPTANCE.md`.
+- With the `FI_` keys set, the traces of these agents go to Future AGI like those of the workflow, with the prompts.
+
 ## T36: Preview the replay supply
 
 - **`--plan` picks for real**, in a temporary worktree without a branch, on top of `origin`'s `main`. Each commit

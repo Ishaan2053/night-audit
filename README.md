@@ -184,6 +184,12 @@ On WSL2 the cron service must be running, [see below](#windows-wsl2).
 | `report.markdownDir` | `reports` | where reports go |
 | `report.slackWebhookEnv` | `NIGHTAUDIT_SLACK_WEBHOOK` | **name** of the variable with the webhook, not the webhook |
 | `report.html` | `true` | also write and commit the HTML page |
+| `agents.model` | `none` | `none` or `claude-plan`: ask Claude through the `claude` command, which must be installed and signed in to a Claude plan. No stage asks it yet |
+| `agents.claudeModel` | `sonnet` | the Claude model: an alias or a full name |
+| `agents.timeoutSec` | `120` | seconds for one call of `claude` |
+| `agents.maxCallsPerCommit` | `12` | model calls per commit; not used yet |
+| `agents.review` | `true` | let an agent review the fixes; not used yet |
+| `agents.remember` | `true` | let the agents keep notes between nights; not used yet |
 
 ## Merge policies and guardrails
 
@@ -330,6 +336,9 @@ nightaudit replay --once                    # one more commit, then stop
 - **Tirion** is the build tool: `autobuild.sh` runs it headless, one ticket of `TICKETS.md` at a time.
   [docs/BUILD_LOG.md](docs/BUILD_LOG.md) has the session of each ticket.
 - **Omega** is the agent runtime inside the product. It is not used to write code for this repository.
+- **Claude**: the product can call it through the `claude` command, on your Claude plan, when `agents.model` is
+  `claude-plan`. This is off by default, and no stage uses it yet. It gets no tools, no API key and an empty
+  directory instead of the repository.
 - `OPERATOR.md` is a runbook for an AI assistant, such as Claude Code, that watches `autobuild.sh` and
   restarts it. It forbids the assistant to write code, tests or docs.
 - **Claude Code** planned the second phase (`TICKETS.md` from T21, `docs/ROADMAP.md`) and operates the build

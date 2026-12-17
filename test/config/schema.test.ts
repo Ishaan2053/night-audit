@@ -22,6 +22,7 @@ describe("parseConfig", () => {
     scope: { include: ["src/**"], mustNeverBreak: [] },
     budgets: { minutesPerCommit: 25, mutantsPerCommit: 80, maxAttemptsPerMutant: 2, mutationWorkers: 2, planWaitHours: 6 },
     report: { markdownDir: "reports", slackWebhookEnv: "NIGHTAUDIT_SLACK_WEBHOOK", html: true },
+    agents: { model: "none", claudeModel: "sonnet", timeoutSec: 120, maxCallsPerCommit: 12, review: true, remember: true },
   };
 
   it("fills in defaults", () => {
@@ -44,6 +45,7 @@ describe("parseConfig", () => {
       sonar: { organization: "acme", projectKey: "acme:shop" },
       budgets: { minutesPerCommit: 1, mutantsPerCommit: 2, maxAttemptsPerMutant: 3, mutationWorkers: 4, planWaitHours: 0 },
       report: { markdownDir: "docs/audit", slackWebhookEnv: "MY_HOOK", html: false },
+      agents: { model: "claude-plan", claudeModel: "claude-opus-4-5[1m]", timeoutSec: 60, maxCallsPerCommit: 3, review: false, remember: false },
     };
     expect(parseConfig(full)).toEqual(full);
   });
@@ -77,6 +79,15 @@ describe("parseConfig", () => {
     ["report.markdownDir", { report: { markdownDir: "/tmp" } }, "inside the repository"],
     ["report.slackWebhookEnv", { report: { slackWebhookEnv: "https://example.test/hook" } }, "environment variable"],
     ["report.html", { report: { html: "yes" } }, "true or false"],
+    ["agents", { agents: "claude-plan" }, "mapping"],
+    ["agents.model", { agents: { model: "sonnet" } }, "none, claude-plan"],
+    ["agents.claudeModel", { agents: { claudeModel: "--bare" } }, "Claude model"],
+    ["agents.claudeModel", { agents: { claudeModel: "" } }, "Claude model"],
+    ["agents.timeoutSec", { agents: { timeoutSec: 0 } }, "1 or more"],
+    ["agents.maxCallsPerCommit", { agents: { maxCallsPerCommit: 0 } }, "1 or more"],
+    ["agents.review", { agents: { review: "yes" } }, "true or false"],
+    ["agents.remember", { agents: { remember: 1 } }, "true or false"],
+    ["agents.apiKey", { agents: { apiKey: "x" } }, "unknown key"],
     ["token", { token: "x" }, "unknown key"],
     ["budgets.minutes", { budgets: { minutes: 5 } }, "unknown key"],
   ])("reports %s for %j", (path, change, reason) => {

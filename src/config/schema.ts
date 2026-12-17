@@ -1,7 +1,10 @@
 export const LANGUAGES = ["auto", "typescript", "python"] as const;
 export const MERGE_POLICIES = ["tests-only", "none", "all"] as const;
 
+export const AGENT_MODELS = ["none", "claude-plan"] as const;
+
 export type Language = (typeof LANGUAGES)[number];
+export type AgentModel = (typeof AGENT_MODELS)[number];
 export type MergePolicy = (typeof MERGE_POLICIES)[number];
 
 /** The contents of `nightaudit.yml`, with defaults filled in. */
@@ -26,6 +29,20 @@ export interface NightAuditConfig {
     /** Name of the environment variable that holds the webhook, never the webhook itself. */
     slackWebhookEnv: string;
     html: boolean;
+  };
+  agents: {
+    /** `claude-plan` asks Claude through the `claude` command. With `none`, only fixed rules decide. */
+    model: AgentModel;
+    /** An alias such as `sonnet`, or a full model name. */
+    claudeModel: string;
+    /** Limit of one call. */
+    timeoutSec: number;
+    /** Not used yet. */
+    maxCallsPerCommit: number;
+    /** Not used yet. */
+    review: boolean;
+    /** Not used yet. */
+    remember: boolean;
   };
 }
 
@@ -90,6 +107,8 @@ const ENV_NAME = text(
   "must be the name of an environment variable (letters, digits, '_'), not the secret itself",
   (value) => /^[A-Za-z_]\w*$/.test(value),
 );
+// It becomes a command-line argument, so it must not look like an option.
+const MODEL_NAME = text("must be the name of a Claude model, such as sonnet", (value) => /^[A-Za-z0-9][\w.:[\]-]*$/.test(value));
 function wholeNumber(min: number): Rule<number> {
   return {
     expected: `must be a whole number of ${String(min)} or more`,
@@ -161,8 +180,9 @@ class Section {
   }
 }
 
-const ROOT_KEYS = ["repo", "mainBranch", "language", "merge", "scope", "sonar", "budgets", "report"];
+const ROOT_KEYS = ["repo", "mainBranch", "language", "merge", "scope", "sonar", "budgets", "report", "agents"];
 const BUDGET_KEYS = ["minutesPerCommit", "mutantsPerCommit", "maxAttemptsPerMutant", "mutationWorkers", "planWaitHours"];
+const AGENT_KEYS = ["model", "claudeModel", "timeoutSec", "maxCallsPerCommit", "review", "remember"];
 
 /** Validates parsed YAML and fills in defaults. Throws a `ConfigError` listing every problem. */
 export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAuditConfig {
@@ -172,6 +192,7 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
   const sonar = root.section("sonar", ["organization", "projectKey"]);
   const budgets = root.section("budgets", BUDGET_KEYS);
   const report = root.section("report", ["markdownDir", "slackWebhookEnv", "html"]);
+  const agents = root.section("agents", AGENT_KEYS);
 
   const config: NightAuditConfig = {
     repo: root.required("repo", REPO),
@@ -197,6 +218,14 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
       markdownDir: report.optional("markdownDir", REPO_PATH, "reports"),
       slackWebhookEnv: report.optional("slackWebhookEnv", ENV_NAME, "NIGHTAUDIT_SLACK_WEBHOOK"),
       html: report.optional("html", BOOLEAN, true),
+    },
+    agents: {
+      model: agents.optional("model", oneOf(AGENT_MODELS), "none"),
+      claudeModel: agents.optional("claudeModel", MODEL_NAME, "sonnet"),
+      timeoutSec: agents.optional("timeoutSec", POSITIVE_INTEGER, 120),
+      maxCallsPerCommit: agents.optional("maxCallsPerCommit", POSITIVE_INTEGER, 12),
+      review: agents.optional("review", BOOLEAN, true),
+      remember: agents.optional("remember", BOOLEAN, true),
     },
   };
   if (issues.length > 0) throw new ConfigError(source, issues);

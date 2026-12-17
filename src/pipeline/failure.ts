@@ -151,7 +151,7 @@ export function classifyFailure(error: unknown): Failure {
 }
 
 /** Rate limits and plan limits. Not the limits of Tirion itself, such as those for context and turns. */
-const REFUSAL = new RegExp(
+export const REFUSAL = new RegExp(
   [
     String.raw`\b429\b`,
     "rate.?limit",

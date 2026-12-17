@@ -61,6 +61,7 @@ src/git/            git, worktrees, GitHub
 src/adapters/       language adapters (typescript, python)
 src/sonar/          SonarQube client
 src/tirion/         headless Tirion bridge
+src/agents/         Omega agents on a Claude plan
 src/pipeline/       Omega workflow and stages
 src/report/         markdown, slack, html
 src/heartbeat/      heartbeat log, run log

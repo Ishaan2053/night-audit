@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { createPythonAdapter } from "../adapters/python.ts";
 import type { LanguageAdapter } from "../adapters/types.ts";
 import { createTypeScriptAdapter } from "../adapters/typescript.ts";
+import { createAgents } from "../agents/run-agent.ts";
 import { systemClock, type Clock } from "../clock.ts";
 import { CONFIG_FILE, loadConfig, type Env } from "../config/load.ts";
 import type { NightAuditConfig } from "../config/schema.ts";
@@ -50,13 +51,13 @@ export function configuredAdapters(config: NightAuditConfig, cwd: string): Pick<
   };
 }
 
-/** Replaces what talks to GitHub, SonarQube, Slack and Tirion, and the adapters. For tests. */
+/** Replaces what talks to GitHub, SonarQube, Slack, Tirion and Claude, and the adapters. For tests. */
 export interface RunOverrides {
   /** Sends the Slack message. */
   send?: typeof fetch;
   gh?: Gh;
   clock?: Clock;
-  services?: Partial<Pick<PipelineDeps, "sonar" | "tirion" | "adapters">>;
+  services?: Partial<Pick<PipelineDeps, "sonar" | "tirion" | "adapters" | "agents">>;
 }
 
 interface RunSettings {
@@ -125,6 +126,9 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
   const log = (line: string): void => {
     output.out(`${now().toISOString()} ${line}`);
   };
+  const redact = createRedactor(Object.values(secrets) as (string | undefined)[]);
+  const trace = traceSink(env);
+  const agents = services.agents ?? createAgents({ config: config.agents, clock, env, redact, trace });
   const ledger = openLedger(join(cwd, LEDGER_FILE), { now });
   const git = openGit(cwd);
   const work = async (limit: TimeLimit | undefined): Promise<void> => {
@@ -138,7 +142,8 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
       sonar: services.sonar ?? new SonarClient({ projectKey: config.sonar.projectKey, token: secrets.sonarToken, clock }),
       tirion: services.tirion ?? ((request) => runTirion(request, { clock, env: { ...env } })),
       adapters: services.adapters ?? configuredAdapters(config, cwd),
-      trace: traceSink(env),
+      ...(agents && { agents }),
+      trace,
       ...(settings.since !== undefined && { since: settings.since }),
     };
     const { problem } = await audit(deps, limit);
@@ -150,7 +155,6 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
     if (problem !== undefined) throw problem;
   };
   try {
-    const redact = createRedactor(Object.values(secrets) as (string | undefined)[]);
     const limit = chooseLimit(cwd, settings, now(), log);
     const nights = [...nightBefore(cwd, log), nightOf(now())];
     const known = ledger.entries().length;

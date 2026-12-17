@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { queueNewCommits } from "./intake.ts";
 import { runCommitStep, runReporterStep } from "./steps.ts";
 import type { PipelineDeps } from "./types.ts";
-import { loadUnfinishedBatch, runBatch, WORKFLOW_FILE, type SavedBatch } from "./workflow.ts";
+import { loadUnfinishedBatch, runBatch, WORKFLOW_FILE, type BatchSteps, type SavedBatch } from "./workflow.ts";
 
 /** The workflow to continue, unless it belongs to a ledger that was deleted. */
 function unfinishedBatch({ ledger }: PipelineDeps, file: string): SavedBatch | undefined {
@@ -34,10 +34,11 @@ export async function runPipeline(deps: PipelineDeps): Promise<number> {
   for (;;) {
     const batch = await nextBatch(deps, file);
     if (batch === undefined) return commits;
-    await runBatch(file, batch, {
+    const steps: BatchSteps = {
       commit: (sha, stage) => runCommitStep(deps, sha, stage),
       reporter: ({ id, shas }) => runReporterStep(deps, id, shas),
-    });
+    };
+    await runBatch(file, batch, steps, deps.trace);
     const left = new Set(deps.ledger.queue());
     commits += batch.shas.filter((sha) => !left.has(sha)).length;
     if (deps.timeUp?.() === true) return commits;

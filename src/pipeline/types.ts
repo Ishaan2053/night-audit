@@ -1,3 +1,4 @@
+import type { TraceSink } from "@future-agi/omega-core";
 import type { Baseline, FileRanges, LanguageAdapter, Mutant, SkippedRange } from "../adapters/types.ts";
 import type { Clock } from "../clock.ts";
 import type { NightAuditConfig } from "../config/schema.ts";
@@ -28,6 +29,8 @@ export interface PipelineDeps {
   adapters: Pick<LanguageAdapter, "detect">;
   /** Whether the run should start nothing new. A commit that was begun is finished. Without it, never. */
   timeUp?: () => boolean;
+  /** Receives the events of the Omega workflow. Without it, they stay in memory. */
+  trace?: TraceSink;
 }
 
 export interface StageContext {

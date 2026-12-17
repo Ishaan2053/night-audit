@@ -11,6 +11,7 @@ import {
   toolStep,
   type AgentWorkflowCheckpoint,
   type ToolApprovalDecision,
+  type TraceSink,
 } from "@future-agi/omega-core";
 import { asArray, asRecord } from "../adapters/json.ts";
 import { COMMIT_STAGES, type CommitStage } from "./types.ts";
@@ -71,9 +72,10 @@ export function loadUnfinishedBatch(file: string): SavedBatch | undefined {
 
 /**
  * Runs a batch as an Omega workflow with one step per commit and stage, or continues it after its
- * last checkpoint. The step that was running when the process died runs again.
+ * last checkpoint. The step that was running when the process died runs again. Without `trace`,
+ * Omega's events stay in memory.
  */
-export async function runBatch(file: string, batch: SavedBatch, steps: BatchSteps): Promise<void> {
+export async function runBatch(file: string, batch: SavedBatch, steps: BatchSteps, trace?: TraceSink): Promise<void> {
   const { id, shas, checkpoint } = batch;
   const problems: unknown[] = [];
   const stageTool = tool({
@@ -113,7 +115,13 @@ export async function runBatch(file: string, batch: SavedBatch, steps: BatchStep
     ],
   });
   const runner = new AgentWorkflowRunner({
-    runtime: new OmegaRuntime({ tools: new ToolRegistry().register(stageTool), approveTool: refuseApproval }),
+    runtime: new OmegaRuntime({
+      tools: new ToolRegistry().register(stageTool),
+      approveTool: refuseApproval,
+      // Otherwise Omega sends traces when `process.env` has the keys of Future AGI.
+      autoTracing: false,
+      ...(trace && { trace }),
+    }),
     // Our own ledger has this role.
     journal: false,
     maxSupersteps: shas.length * COMMIT_STAGES.length + 10,

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runReport } from "../../src/cli/report.ts";
 import { LEDGER_FILE } from "../../src/ledger/ledger.ts";
-import { CONFIG, SOURCE_FILE, World } from "../pipeline/world.ts";
+import { CONFIG, parked, SOURCE_FILE, World } from "../pipeline/world.ts";
 import { TempFork } from "../replay/fork.ts";
 
 const NIGHT = "2026-12-18";
@@ -135,6 +135,17 @@ describe("the report of a run", () => {
     expect(world.slackPosts).toHaveLength(1);
     const ledger = readFileSync(join(fork.clone.dir, LEDGER_FILE), "utf8");
     expect([...world.lines, ...err, ledger].join("\n")).not.toContain("very-secret-path");
+  });
+
+  // One key at a time: with both, the run would send traces.
+  it.each(["FI_API_KEY", "FI_SECRET_KEY"])("masks the value of %s", async (name) => {
+    const value = "made-up-fi-value";
+    world.env = { [name]: value };
+    world.tirion = () => parked("failed", `refused ${value} today`);
+    fork.pushToOrigin(SOURCE_FILE, "weak\n");
+    await run();
+    expect(onMain(MD)).toContain("refused [redacted] today");
+    expect(onMain(MD)).not.toContain(value);
   });
 
   it("refuses a webhook that is not https, and follows the settings", async () => {

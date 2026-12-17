@@ -4,6 +4,7 @@ import {
   DurableRunController,
   DurableRunDueTaskScheduler,
   DurableRunWorker,
+  InMemoryTraceSink,
   OmegaRuntime,
   ProviderRegistry,
   SqliteDurableRunStore,
@@ -83,6 +84,8 @@ function nightRuntime(work: TickOptions["work"]): OmegaRuntime {
     providers: new ProviderRegistry().register(provider),
     tools: new ToolRegistry().register(nightTool),
     approveTool: refuseApproval,
+    // The run that the night starts traces itself.
+    autoTracing: false,
   });
 }
 
@@ -100,7 +103,9 @@ function toNight({ metadata, status, error }: DurableRunRecord): Night {
 export async function tick({ repo, now, due, work, staleMs = STALE_MS }: TickOptions): Promise<Night[]> {
   const store = await SqliteDurableRunStore.open(join(repo, NIGHTS_FILE));
   try {
-    const controller = new DurableRunController({ runtime: nightRuntime(work), store });
+    // Without a sink of its own, the controller takes one from `process.env`.
+    const trace = new InMemoryTraceSink({ maxEvents: 10_000 });
+    const controller = new DurableRunController({ runtime: nightRuntime(work), store, trace });
     if (due !== undefined) {
       const start = due.toISOString();
       const queue = new DurableRunDueTaskScheduler({

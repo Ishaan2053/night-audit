@@ -1,5 +1,14 @@
 # Decisions
 
+## T21: Tracing is off unless asked
+
+- Omega reads `FI_API_KEY` and `FI_SECRET_KEY` from `process.env` by itself. Both runtimes now have
+  `autoTracing: false`, and `run` builds its sink from the environment that the command was given
+  (`src/trace.ts`). The drill gives its run an empty one, so it never sends a trace.
+- `OMEGA_TRACE_FILE` and `OTEL_EXPORTER_OTLP_ENDPOINT` no longer have an effect.
+- `DurableRunController`, which the schedule uses, also takes a sink from `process.env` when it has none,
+  and has no `autoTracing` option. It gets one in memory. The ticket did not mention it.
+
 ## T17: Nightly schedule
 
 - Recipe 41 calls the commands `omega durable-task due-run` and `omega worker`. That worker cannot run our

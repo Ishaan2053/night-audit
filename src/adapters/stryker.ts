@@ -16,6 +16,7 @@ const TYPESCRIPT_VERSION = "6.0.3";
 
 const CORE = "@stryker-mutator/core";
 const DISCOVER_TIMEOUT_MS = 2 * 60_000;
+const MIN_DRY_RUN_MINUTES = 5;
 /** Enough of Stryker's log to see why it failed. */
 const LOG_TAIL = 2000;
 
@@ -97,7 +98,18 @@ export interface StrykerRun {
   env: NodeJS.ProcessEnv;
 }
 
-export function strykerConfig(run: Omit<StrykerRun, "repo" | "env">, files: readonly FileRanges[]) {
+export interface StrykerLimits {
+  /** Run only tests that import a mutated file. */
+  related: boolean;
+  /** Time for the whole run. */
+  timeoutMs: number;
+}
+
+export function strykerConfig(
+  run: Omit<StrykerRun, "repo" | "env">,
+  files: readonly FileRanges[],
+  { related, timeoutMs }: StrykerLimits,
+) {
   return {
     testRunner: run.runner,
     plugins: [run.tool.plugin],
@@ -109,9 +121,11 @@ export function strykerConfig(run: Omit<StrykerRun, "repo" | "env">, files: read
     tempDirName: join(run.workDir, "sandbox"),
     // Holds our worktrees and tools; Stryker would copy them.
     ignorePatterns: ["/.nightaudit"],
-    // By default only tests that import a mutated file run, and Stryker fails when there are none.
-    // With all tests, the mutants in an untested file are reported.
-    ...(run.runner === "vitest" ? { vitest: { related: false } } : { jest: { enableFindRelatedTests: false } }),
+    // The first test run uses one worker. Stryker's own limit of 5 minutes is too short for a slow suite.
+    dryRunTimeoutMinutes: Math.max(MIN_DRY_RUN_MINUTES, Math.ceil(timeoutMs / 60_000)),
+    ...(run.runner === "vitest" ? { vitest: { related } } : { jest: { enableFindRelatedTests: related } }),
+    // Without related tests Stryker then ends without a report instead of failing; see runStryker.
+    ...(related ? { allowEmpty: true } : {}),
     allowConsoleColors: false,
   };
 }
@@ -122,36 +136,52 @@ function explain(error: unknown): unknown {
   return new Error(`${error.message}\n${error.stdout.slice(-LOG_TAIL)}`, { cause: error });
 }
 
-/** Tests the mutants in the given lines, as many as the budget allows. */
-export async function runStryker(
-  run: StrykerRun,
-  files: readonly FileRanges[],
-  budget: MutationBudget,
-): Promise<MutationResult> {
+async function configure(run: StrykerRun, files: readonly FileRanges[], limits: StrykerLimits): Promise<string> {
+  const configFile = join(run.workDir, "stryker.config.json");
+  await writeFile(configFile, JSON.stringify(strykerConfig(run, files, limits)));
+  return configFile;
+}
+
+/** Runs Stryker once. Returns its report, or undefined when it did not write one. */
+async function runOnce(run: StrykerRun, files: readonly FileRanges[], limits: StrykerLimits): Promise<unknown> {
   const { repo: cwd, env, tool, workDir } = run;
-  const configFile = join(workDir, "stryker.config.json");
-  const configure = (selected: readonly FileRanges[]): Promise<void> =>
-    writeFile(configFile, JSON.stringify(strykerConfig(run, selected)));
-
-  await configure(files);
-  const timeoutMs = Math.min(DISCOVER_TIMEOUT_MS, budget.timeoutMs);
-  const planned = await discoverMutants({ bin: tool.bin, configFile, cwd, env, timeoutMs });
-  const trimmed = trimToBudget(files, planned, budget.mutants);
-  const { skipped } = trimmed;
-  if (trimmed.mutants === 0) return { status: "tested", mutants: [], skipped };
-
-  await configure(trimmed.files);
+  const configFile = await configure(run, files, limits);
   try {
     await runCommand(process.execPath, [tool.bin, "run", configFile], {
       label: "StrykerJS",
-      timeoutMs: budget.timeoutMs,
+      timeoutMs: limits.timeoutMs,
       cwd,
       env,
     });
   } catch (error) {
     throw explain(error);
   }
-  const report = readReport(join(workDir, "mutation.json"));
+  return readReport(join(workDir, "mutation.json"));
+}
+
+/**
+ * Tests the mutants in the given lines, as many as the budget allows. Only related tests run. When
+ * there are none, all tests run, so that the mutants in an untested file are reported too.
+ */
+export async function runStryker(
+  run: StrykerRun,
+  files: readonly FileRanges[],
+  budget: MutationBudget,
+): Promise<MutationResult> {
+  const { repo: cwd, env, tool } = run;
+  const configFile = await configure(run, files, { related: true, timeoutMs: budget.timeoutMs });
+  const timeoutMs = Math.min(DISCOVER_TIMEOUT_MS, budget.timeoutMs);
+  const planned = await discoverMutants({ bin: tool.bin, configFile, cwd, env, timeoutMs });
+  const trimmed = trimToBudget(files, planned, budget.mutants);
+  const { skipped } = trimmed;
+  if (trimmed.mutants === 0) return { status: "tested", mutants: [], skipped };
+
+  const started = performance.now();
+  let report = await runOnce(run, trimmed.files, { related: true, timeoutMs: budget.timeoutMs });
+  if (report === undefined) {
+    const left = Math.ceil(budget.timeoutMs - (performance.now() - started));
+    report = await runOnce(run, trimmed.files, { related: false, timeoutMs: Math.max(1, left) });
+  }
   if (report === undefined) throw new Error("StrykerJS did not write a report");
   return { status: "tested", mutants: parseStrykerReport(report), skipped };
 }

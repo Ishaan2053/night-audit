@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mutatePatterns, STRYKER_VERSION } from "../../src/adapters/stryker.ts";
+import { mutatePatterns, STRYKER_VERSION, strykerConfig } from "../../src/adapters/stryker.ts";
 import type { RepoAdapter } from "../../src/adapters/types.ts";
 import { createTypeScriptAdapter } from "../../src/adapters/typescript.ts";
 import { NodeRepo } from "./node-repo.ts";
@@ -129,8 +129,60 @@ describe("mutate", () => {
       concurrency: 3,
       coverageAnalysis: "perTest",
       mutate: ["src/a.ts:1-2", "src/a.ts:8-9"],
+      vitest: { related: true },
+      allowEmpty: true,
+      dryRunTimeoutMinutes: 5,
     });
+    expect(repo.strykerRuns()).toHaveLength(1);
     expect(existsSync(join(repo.dir, "tools"))).toBe(false);
+  });
+
+  it("takes the limit of the first test run from the budget", async () => {
+    repo.addRunner("vitest");
+    repo.addStryker(STRYKER_VERSION);
+    await open().mutate(files, { ...budget, timeoutMs: 25 * 60_000 });
+    expect(repo.read("used-config.json")).toMatchObject({ dryRunTimeoutMinutes: 25 });
+  });
+
+  it.each([
+    [20_000, 5],
+    [25 * 60_000, 25],
+  ])("configures related tests for Jest with a budget of %i ms", (timeoutMs, dryRunTimeoutMinutes) => {
+    const run = { runner: "jest", tool: { bin: "bin", plugin: "plugin" }, workDir: "work", workers: 1 } as const;
+    const related = strykerConfig(run, [], { related: true, timeoutMs });
+    expect(related).toMatchObject({ jest: { enableFindRelatedTests: true }, allowEmpty: true, dryRunTimeoutMinutes });
+    expect(related).not.toHaveProperty("vitest");
+    const all = strykerConfig(run, [], { related: false, timeoutMs });
+    expect(all).toMatchObject({ jest: { enableFindRelatedTests: false }, dryRunTimeoutMinutes });
+    expect(all).not.toHaveProperty("allowEmpty");
+  });
+
+  it("runs all tests in the time that is left when no test is related", async () => {
+    repo.addRunner("vitest");
+    repo.addStryker(STRYKER_VERSION);
+    vi.stubEnv("FAKE_STRYKER", "run-unrelated");
+    // The first run takes longer than the 5 ms over 25 minutes, so the second limit is a minute lower.
+    const { mutants, skipped } = await open().mutate(files, { mutants: 3, timeoutMs: 25 * 60_000 + 5 });
+    expect(mutants.map(({ line }) => line)).toEqual([1, 2, 8]);
+    expect(skipped).toEqual([{ file: "src/a.ts", start: 9, end: 9, reason: "budget" }]);
+    const mutate = ["src/a.ts:1-2", "src/a.ts:8-8"];
+    const runs = repo.strykerRuns();
+    expect(runs).toMatchObject([
+      { mutate, vitest: { related: true }, allowEmpty: true, dryRunTimeoutMinutes: 26 },
+      { mutate, vitest: { related: false }, dryRunTimeoutMinutes: 25 },
+    ]);
+    expect(runs[1]).not.toHaveProperty("allowEmpty");
+  });
+
+  it.each([
+    ["run-error", 1],
+    ["run-silent", 2],
+  ])("starts Stryker for %s this many times: %i", async (mode, runs) => {
+    repo.addRunner("vitest");
+    repo.addStryker(STRYKER_VERSION);
+    vi.stubEnv("FAKE_STRYKER", mode);
+    await expect(open().mutate(files, budget)).rejects.toThrow();
+    expect(repo.strykerRuns()).toHaveLength(runs);
   });
 
   it("uses the tool directory when the repository has another major version", async () => {

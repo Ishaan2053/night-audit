@@ -343,6 +343,9 @@ nightaudit replay --once                    # one more commit, then stop
 - Lines that a later commit replaced are not audited.
 - Some mutants cannot be killed, because they do not change what the code does. They cost
   `maxAttemptsPerMutant` attempts and are reported as not killed.
+- StrykerJS runs only the tests that import a changed file, directly or through other files; if there are none,
+  it runs all of them. Tests that reach the code only through a child process or a lazy import can be missed,
+  so a mutant that they would kill can be reported as not killed.
 - mutmut skips module-level code, nested classes and most decorated functions.
 - "Agent-written" in the report comes from the commit's author and co-author lines. An agent that leaves
   no trace there counts as a person.

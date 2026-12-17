@@ -1,5 +1,18 @@
 # Decisions
 
+## T34: StrykerJS on slow suites
+
+- **Only tests that import a mutated file run**, directly or through other files. Stryker runs its tests once
+  on one worker before it mutates, and the whole suite of this repository did not fit into its 5 minutes.
+- When no test is related, Stryker (with `allowEmpty`) ends without a report. Then it runs once more with all
+  tests, in the time that is left, so the mutants in an untested file are still reported. A run that fails is
+  not repeated.
+- The limit of that first test run comes from the budget: its minutes, rounded up, and at least 5.
+- **Some tests can be missed**: those that reach the code only through a child process or a lazy import may
+  not count as related. If other tests are related, they do not run, and a mutant that only they would kill
+  is reported as `survived` or `no-coverage`.
+- The time for listing the mutants is not part of the budget's time, as before.
+
 ## T33: Audit from a given commit
 
 - **`--since` replaces the starting point, not the queue.** It is the last commit that is not audited. A wrong
@@ -430,9 +443,10 @@
   mean the same, but the argument is split at commas and the budget check reads the config.
 - A range limits mutants to those completely inside it, so a mutant that starts above the changed
   lines is not made.
-- Stryker's filter for related tests is off (`vitest.related`, `jest.enableFindRelatedTests`).
-  With it, a commit that adds an untested file ends in an error. Without it, the mutants there are reported. They are `survived` rather than
-  `no-coverage` when no test loads any of the mutated files: Stryker then has no coverage data.
+- Stryker's filter for related tests (`vitest.related`, `jest.enableFindRelatedTests`) is on since T34. It is
+  off only in a second run, when no test is related, so that the mutants in an untested file are reported.
+  They are `survived` rather than `no-coverage` when no test loads any of the mutated files: Stryker then has
+  no coverage data.
 - To apply the budget, Stryker first lists its mutants (`stryker serve stdio`, the `discover`
   request). Ranges are then cut at whole lines, earlier lines first. What is cut off is returned
   in `skipped` with the reason `budget`.

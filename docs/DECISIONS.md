@@ -1,5 +1,43 @@
 # Decisions
 
+## T10: Python adapter
+
+- **humanize:** mutmut 3.10.0 works on `python-humanize/humanize` (commit `14c3654`) with
+  `process_isolation = "forkserver"`, so cosmic-ray is not needed. With the default `fork`, the clean
+  run fails: `test_naturalsize` negates its parametrized argument in place (`test_args[0] *= -1`),
+  and mutmut runs the tests for its statistics and the clean run in the same process, so the second
+  run gets negative input. `spawn` fails the same way. No change to humanize was needed. The adapter
+  tested the 74 mutants on lines 60-110 of `filesize.py` in about 30 s with 4 workers.
+- mutmut runs in a temporary copy of the checkout. It reads its settings from `pyproject.toml` and
+  writes `mutants/` next to it, so the generated `[tool.mutmut]` never touches the repository, not
+  even after a kill. `.git` is not copied: tests that need it fail there. The repository's own
+  `[tool.mutmut]` settings are replaced.
+- Every other top-level entry is in `also_copy`. mutmut copies only the tests and a few known files,
+  which leaves out `pytest.ini`, `tox.ini` and a `conftest.py` in the root.
+- The ticket runs `<module>.x_<func>*`. That also matches `x_<func>2`, so the pattern is
+  `<module>.x_<func>__mutmut_*`, and it is used when all mutants of the function are selected.
+  Otherwise single mutants are named. A long function with one changed line would use up
+  `mutantsPerCommit` with mutants on lines that did not change. Ranges and the budget work as for
+  TypeScript (T09).
+- To know the mutants before the run, `scripts/py_list_mutants.py` calls mutmut's internals: it has
+  no command for that. The version is therefore pinned. Check that script when changing it.
+- Results come from the JSON in mutmut's `.meta` files. They have no kind of mutation and no
+  killing test: `mutator` is mutmut's name for the mutant, and `killedBy` is always empty. T13
+  cannot use it to tell flaky kills in Python.
+- `mutate` returns a `status`. `unsupported` has the `reason` and no mutants; the pipeline must park
+  that commit. Running out of time is an error, as for TypeScript.
+- Only the changed files are mutated. When no test runs any of them, mutmut stops with an error, so
+  it runs again with all files mutated. If that works, the changed code has no tests
+  (`no-coverage`). If not, mutmut cannot see what the tests run, and the result is `unsupported`.
+- mutmut leaves some code alone: module level, nested classes, and functions with decorators other
+  than `staticmethod` and `classmethod`. Changes there give no mutants.
+- The environment is `.nightaudit/venv/` in the checkout, so a worktree needs its own `install`:
+  the project is installed in editable mode. It has a `.gitignore` that keeps it out of commits.
+- pytest results come from a small plugin, `scripts/nightaudit_pytest_report.py`, because Node
+  cannot read JUnit XML without a dependency. Coverage is turned off with `--no-cov`.
+- `isTestPath` accepts `test` and `tests` at the top level, and `test_*.py`, `*_test.py` and
+  `conftest.py` anywhere.
+
 ## T09: TypeScript adapter
 
 - `detect(repo)` returns an adapter for that checkout, which has the other methods. They take no

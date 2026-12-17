@@ -158,7 +158,8 @@ function findPipInstalls(dir: string): string[] {
   return [...installs, "pytest pytest-cov"];
 }
 
-function detectPython(dir: string): PythonProject | undefined {
+/** The Python project at `dir`, or undefined when there is none that uses pytest. */
+export function detectPython(dir: string): PythonProject | undefined {
   const usesPytest =
     existsSync(join(dir, "pytest.ini")) ||
     [...TEST_DIRS, "."].some((name) => existsSync(join(dir, name, "conftest.py"))) ||

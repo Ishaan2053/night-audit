@@ -2,4 +2,5 @@ node_modules/
 coverage/
 .autobuild/
 .nightaudit/
+__pycache__/
 .env*

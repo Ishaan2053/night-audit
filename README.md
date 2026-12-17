@@ -27,7 +27,8 @@ The planned pipeline runs on Omega, one step per commit and stage:
 
 ## How to run
 
-Needs Node.js 22.18 or newer and pnpm, on Linux or macOS.
+Needs Node.js 22.18 or newer and pnpm, on Linux or macOS. Python repositories, and the tests
+of this one, also need `python3` 3.10 or newer (on Debian and Ubuntu with `python3-venv`).
 
 ```sh
 pnpm install

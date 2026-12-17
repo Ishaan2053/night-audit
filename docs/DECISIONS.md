@@ -1,5 +1,19 @@
 # Decisions
 
+## T28: The planned end after a kill
+
+- **This replaces the rule of T16** that `--hours` counts from the new start after a kill. A start beat now
+  has `until`, and a restart with the same `--hours` keeps it. The last start without an `end` beat decides.
+- An end that has passed is kept until the next noon. To start new hours in the same night after such a kill,
+  use `--fresh`, or run the command twice: the first run ends cleanly.
+- The start beat also has `isEndKept`, which the ticket does not name. The run log needs it: the time of the
+  beat is a little later than the time from which the end was counted, so the two cannot be compared.
+- `schedule tick` passes `--fresh`. Its hours already lead to the end of the night. At the exact start they are
+  the full hours, so a killed manual run with the same number would otherwise have set the end of the night.
+- `run` now publishes whenever a finished commit is in no report, also when `main` could not be read. A report
+  that could not be committed is thus tried again by the next run, even if that run audits nothing.
+- When the heartbeat log cannot be read, the hours count from now and the run says so.
+
 ## T27: The retry command
 
 - `nightaudit retry` only writes `retry` entries to the ledger. It needs no config and no secrets, and loads
@@ -161,7 +175,7 @@
 
 - `run --hours` polls every five minutes. When the time is up, a commit that was begun is finished and
   the others stay in the queue, so a full queue cannot delay the morning report for hours.
-- After a kill, `--hours` counts from the new start. The earlier end is not remembered.
+- After a kill, `--hours` counts from the new start. The earlier end is not remembered. (Replaced by T28.)
 - With `--hours`, reports are published once, at the end. When nothing was audited and `main` could
   not be read, or commits are left, nothing is published: "nothing merged" would not be true.
 - The date in both log names is that of the night (noon to noon), as for reports. The log of a new night

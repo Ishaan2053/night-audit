@@ -2,7 +2,7 @@ import type { LedgerEntry } from "../ledger/entries.ts";
 import { inline } from "../report/markdown.ts";
 import { nightOf } from "../report/night.ts";
 import { MAX_SILENCE_MS, type Beat } from "./beats.ts";
-import { duration, localTime, utcOffset } from "./format.ts";
+import { clockTime, duration, localTime, utcOffset } from "./format.ts";
 import { stepRuns, type StepRun } from "./steps.ts";
 
 export interface RunLogInput {
@@ -29,8 +29,16 @@ function between(from: Beat, to: Beat): number {
   return Date.parse(to.at) - Date.parse(from.at);
 }
 
-function startText({ hours }: Beat, previous: Beat | undefined): string {
-  const limit = hours === undefined ? "until the queue is empty" : `for ${String(hours)} h`;
+function limitText({ hours, until, isEndKept }: Beat): string {
+  if (hours === undefined) return "until the queue is empty";
+  const length = `for ${String(hours)} h`;
+  if (until === undefined) return length;
+  const end = `until ${clockTime(until)}`;
+  return isEndKept === true ? `${end} (planned end kept after a restart)` : `${length}, ${end}`;
+}
+
+function startText(beat: Beat, previous: Beat | undefined): string {
+  const limit = limitText(beat);
   if (previous === undefined || previous.event === "end") return `run started, ${limit}`;
   return `**restart**, ${limit}: the run before did not end properly, its last sign of life was at ${localTime(previous.at)}`;
 }

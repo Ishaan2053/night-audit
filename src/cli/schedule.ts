@@ -208,7 +208,8 @@ export async function runSchedule(
         // For this process too: the programs that a run starts inherit it.
         process.env["PATH"] = path;
         const { runRun } = await import("./run.ts");
-        return runRun(cwd, { ...env, PATH: path }, { hours }, output);
+        // The hours already lead to the end of the night. The end of a killed manual run must not replace it.
+        return runRun(cwd, { ...env, PATH: path }, { hours, fresh: true }, output);
       }),
   };
   try {

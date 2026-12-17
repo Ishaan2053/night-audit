@@ -32,15 +32,20 @@ function reporterKey(night: string): `${string}:${string}` {
 
 /**
  * The nights with a commit that finished after their last report, oldest first. More than one when
- * a run passed noon or was killed before it reported. Without any, the night of `now`.
+ * a run passed noon or was killed before it reported.
  */
-export function nightsToReport(entries: readonly LedgerEntry[], now: Date): string[] {
+export function unreportedNights(entries: readonly LedgerEntry[]): string[] {
   const lastReport = (night: string): number =>
     entries.findLastIndex(
       (entry) => entry.type === "effect" && entry.state === "done" && entry.key.startsWith(`${reporterKey(night)}:report-`),
     );
   const open = [...finishedCommits(entries).values()].filter(({ night, index }) => index > lastReport(night));
-  const nights = [...new Set(open.map(({ night }) => night))].sort((a, b) => a.localeCompare(b));
+  return [...new Set(open.map(({ night }) => night))].sort((a, b) => a.localeCompare(b));
+}
+
+/** The unreported nights. Without any, the night of `now`, whose report says that nothing was merged. */
+export function nightsToReport(entries: readonly LedgerEntry[], now: Date): string[] {
+  const nights = unreportedNights(entries);
   return nights.length > 0 ? nights : [nightOf(now)];
 }
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildReport } from "../../src/report/build.ts";
 import { isReportPath, reportPath } from "../../src/report/files.ts";
 import { finishedCommits, isNight, nightOf } from "../../src/report/night.ts";
-import { nightsToReport } from "../../src/report/publish.ts";
+import { nightsToReport, unreportedNights } from "../../src/report/publish.ts";
 import { createRedactor, redactEntry } from "../../src/report/redact.ts";
 import { busyNight, done, entry, mutant, NIGHT, nightWithCounts, parkedStep, pull, TOKENS } from "./night-ledger.ts";
 
@@ -97,6 +97,8 @@ describe("nights", () => {
     expect(nightsToReport(both, now)).toEqual([NIGHT, "2026-12-19"]);
     expect(nightsToReport([...both, report(NIGHT)], now)).toEqual(["2026-12-19"]);
     expect(nightsToReport([...both, report(NIGHT), report("2026-12-19")], now)).toEqual(["2026-12-20"]);
+    expect(unreportedNights(both)).toEqual([NIGHT, "2026-12-19"]);
+    expect(unreportedNights([...both, report(NIGHT), report("2026-12-19")])).toEqual([]);
   });
 });
 

@@ -38,6 +38,7 @@ describe("parseCli", () => {
 
   it("reads a flag, which takes no value", () => {
     expect(parseCli(["replay", "--once"])).toEqual({ kind: "command", name: "replay", options: { once: true } });
+    expect(parseCli(["run", "--hours", "7", "--fresh"])).toEqual({ kind: "command", name: "run", options: { hours: "7", fresh: true } });
     expect(parseCli(["replay", "--once=yes"])).toMatchObject({ kind: "error" });
   });
 

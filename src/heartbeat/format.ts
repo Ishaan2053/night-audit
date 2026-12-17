@@ -20,6 +20,12 @@ export function localTime(moment: string): string {
   return `${day} ${[date.getHours(), date.getMinutes(), date.getSeconds()].map(pad).join(":")}`;
 }
 
+/** Local time, as `HH:MM`. */
+export function clockTime(moment: string): string {
+  const date = new Date(moment);
+  return [date.getHours(), date.getMinutes()].map(pad).join(":");
+}
+
 /** The local time zone at that moment, such as `UTC+05:30`. */
 export function utcOffset(moment: string): string {
   const offset = -new Date(moment).getTimezoneOffset();

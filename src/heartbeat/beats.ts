@@ -23,6 +23,10 @@ export interface Beat {
   parked: number;
   /** Of a start: the time limit, when there is one. */
   hours?: number;
+  /** Of a start with a time limit: the planned end, ISO 8601, UTC. Older versions did not write it. */
+  until?: string;
+  /** Of a start: the planned end is that of the run before, which was killed. */
+  isEndKept?: boolean;
   /** Of an end: why the run failed. */
   problem?: string;
 }
@@ -49,18 +53,31 @@ export function readBeats(repo: string, night: string): Beat[] {
   return existsSync(path) ? readFileSync(path, "utf8").split("\n").flatMap(parseBeat) : [];
 }
 
-/** The last beat of all nights, or of those before the given one. */
-export function lastBeat(repo: string, before?: string): Beat | undefined {
+/** The nights that have a log, newest first. */
+function loggedNights(repo: string): string[] {
   const dir = join(repo, LOG_DIR);
-  if (!existsSync(dir)) return undefined;
-  const nights = readdirSync(dir)
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
     .filter((name) => LOG_FILE.test(name))
     .map((name) => name.slice("run-".length, -".log".length))
-    .filter((night) => before === undefined || night < before)
     .sort((a, b) => b.localeCompare(a));
-  for (const night of nights) {
+}
+
+/** The last beat of all nights, or of those before the given one. */
+export function lastBeat(repo: string, before?: string): Beat | undefined {
+  for (const night of loggedNights(repo)) {
+    if (before !== undefined && night >= before) continue;
     const last = readBeats(repo, night).at(-1);
     if (last !== undefined) return last;
+  }
+  return undefined;
+}
+
+/** The start of the last run, also in the log of an earlier night, if that run has no end. */
+export function interruptedStart(repo: string): Beat | undefined {
+  for (const night of loggedNights(repo)) {
+    const last = readBeats(repo, night).findLast(({ event }) => event !== "beat");
+    if (last !== undefined) return last.event === "start" ? last : undefined;
   }
   return undefined;
 }

@@ -4,7 +4,6 @@ import { runPipeline } from "./run.ts";
 import type { PipelineDeps } from "./types.ts";
 
 const POLL_MS = 5 * 60_000;
-const HOUR_MS = 3_600_000;
 
 export interface WatchResult {
   /** Commits whose audit finished. */
@@ -32,14 +31,13 @@ async function poll(deps: PipelineDeps): Promise<Pick<WatchResult, "problem">> {
 }
 
 /**
- * Audits what is merged during the next `hours`. When the time is up, the commit in progress is
- * finished and the others stay in the queue for the next run. So does the one in progress while it
- * waits for the model provider.
+ * Audits what is merged until `end`. When the time is up, the commit in progress is finished and the
+ * others stay in the queue for the next run. So does the one in progress while it waits for the model
+ * provider. An `end` that has passed only finishes the commit that a killed run had begun.
  */
-export async function watch(deps: PipelineDeps, hours: number): Promise<WatchResult> {
+export async function watch(deps: PipelineDeps, end: Date): Promise<WatchResult> {
   const { clock, ledger, log } = deps;
-  const end = clock.now().getTime() + hours * HOUR_MS;
-  const remaining = (): number => end - clock.now().getTime();
+  const remaining = (): number => end.getTime() - clock.now().getTime();
   const limited: PipelineDeps = { ...deps, timeUp: () => remaining() <= 0 };
   const before = countFinished(ledger);
   for (;;) {

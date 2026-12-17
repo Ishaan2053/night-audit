@@ -138,7 +138,7 @@ export async function runStryker(
   const planned = await discoverMutants({ bin: tool.bin, configFile, cwd, env, timeoutMs });
   const trimmed = trimToBudget(files, planned, budget.mutants);
   const { skipped } = trimmed;
-  if (trimmed.mutants === 0) return { mutants: [], skipped };
+  if (trimmed.mutants === 0) return { status: "tested", mutants: [], skipped };
 
   await configure(trimmed.files);
   try {
@@ -153,5 +153,5 @@ export async function runStryker(
   }
   const report = readReport(join(workDir, "mutation.json"));
   if (report === undefined) throw new Error("StrykerJS did not write a report");
-  return { mutants: parseStrykerReport(report), skipped };
+  return { status: "tested", mutants: parseStrykerReport(report), skipped };
 }

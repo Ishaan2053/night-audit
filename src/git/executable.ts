@@ -32,6 +32,10 @@ export function findGh(dirs: readonly string[] = SYSTEM_DIRS): string {
   return findProgram("gh", dirs);
 }
 
+export function findPython(dirs: readonly string[] = SYSTEM_DIRS): string {
+  return findProgram("python3", dirs);
+}
+
 /** Next to the running Node first, then where pnpm and `npm --prefix ~/.local` install. */
 function nodeToolDirs(): string[] {
   const userDirs = [".local/bin", ".local/share/pnpm", "Library/pnpm"].map((dir) => join(homedir(), dir));

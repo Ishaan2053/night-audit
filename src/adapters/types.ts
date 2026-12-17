@@ -15,11 +15,12 @@ export interface Mutant {
   file: string;
   /** First line of the mutated code, counted from 1. */
   line: number;
+  /** Kind of mutation. mutmut does not tell, so for Python it is mutmut's name for the mutant. */
   mutator: string;
   status: MutantStatus;
-  /** The code that replaced the original. */
+  /** The code that replaced the original. For Python these are the whole changed lines. */
   replacement: string;
-  /** Tests that failed because of the mutant. Tools stop at the first one. */
+  /** Tests that failed because of the mutant. Tools stop at the first one. Empty for Python: mutmut does not tell. */
   killedBy: TestRef[];
 }
 
@@ -41,10 +42,14 @@ export interface SkippedRange extends LineRange {
   reason: "budget";
 }
 
-export interface MutationResult {
+/**
+ * `unsupported` means that the tool cannot test this repository, so nothing is known about the
+ * changed lines: `mutants` is empty, and that does not mean that the tests are good.
+ */
+export type MutationResult = {
   mutants: Mutant[];
   skipped: SkippedRange[];
-}
+} & ({ status: "tested" } | { status: "unsupported"; reason: string });
 
 export interface TestCase extends TestRef {
   status: "passed" | "failed" | "skipped";

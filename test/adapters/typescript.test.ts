@@ -162,7 +162,7 @@ describe("mutate", () => {
 
   it("does not start Stryker when there is nothing to test", async () => {
     repo.addRunner("vitest");
-    await expect(open().mutate(files.slice(1), budget)).resolves.toEqual({ mutants: [], skipped: [] });
+    await expect(open().mutate(files.slice(1), budget)).resolves.toEqual({ status: "tested", mutants: [], skipped: [] });
     repo.addStryker(STRYKER_VERSION);
     const { mutants } = await open().mutate(files, { ...budget, mutants: 0 });
     expect(mutants).toEqual([]);

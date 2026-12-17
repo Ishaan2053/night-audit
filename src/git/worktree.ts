@@ -1,5 +1,6 @@
 import { realpathSync } from "node:fs";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { CommandError, openGit, type Git } from "./command.ts";
 
@@ -17,6 +18,9 @@ export interface WorktreeSpec {
    */
   attempt?: number;
 }
+
+/** The repository's own hooks could install packages or wait for input. */
+const NO_HOOKS = ["-c", "core.hooksPath=/dev/null"];
 
 /** Deletes a worktree in any state, including one that a kill left half created. */
 async function removeWorktree(git: Git, path: string): Promise<void> {
@@ -49,11 +53,25 @@ export async function withWorktree<T>(
   for (let number = 1; number <= attempt; number += 1) await removeWorktree(git, pathOf(number));
   await mkdir(dirname(path), { recursive: true });
   try {
-    // The repository's own hooks could install packages or wait for input.
-    const noHooks = ["-c", "core.hooksPath=/dev/null"];
-    await git.run([...noHooks, "worktree", "add", "--quiet", "-B", branch, "--end-of-options", path, base]);
+    await git.run([...NO_HOOKS, "worktree", "add", "--quiet", "-B", branch, "--end-of-options", path, base]);
     return await work(openGit(path));
   } finally {
     await removeWorktree(git, path);
+  }
+}
+
+/** Runs `work` in a temporary worktree without a branch. Nothing of it stays in the repository. */
+export async function withDetachedWorktree<T>(git: Git, base: string, work: (worktree: Git) => Promise<T>): Promise<T> {
+  const dir = await mkdtemp(join(realpathSync(tmpdir()), "nightaudit-worktree-"));
+  const path = join(dir, "tree");
+  try {
+    await git.run([...NO_HOOKS, "worktree", "add", "--quiet", "--detach", "--end-of-options", path, base]);
+    return await work(openGit(path));
+  } finally {
+    try {
+      await removeWorktree(git, path);
+    } finally {
+      await rm(dir, { recursive: true, force: true, maxRetries: 3 });
+    }
   }
 }

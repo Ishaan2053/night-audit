@@ -1,5 +1,20 @@
 # Decisions
 
+## T36: Preview the replay supply
+
+- **`--plan` picks for real**, in a temporary worktree without a branch, on top of `origin`'s `main`. Each commit
+  is tried after the clean ones before it. The result holds as long as nothing else reaches `main`: a merged
+  Night Audit fix can still cause a conflict later.
+- It does fetch, so the remote-tracking refs in the clone move. The picked commits stay behind as loose objects
+  until git cleans up. A kill leaves the worktree in the temporary directory; `git worktree prune` forgets it
+  once that directory is gone.
+- `planReplay` takes the path of the ledger, not a `LedgerView`: if a live replay writes to it during the fetch,
+  both are read again, so that `main` and the ledger belong together.
+- A commit that was pushed but not recorded before a kill counts as applied, as the next `replay` will find it.
+- Lines are added and modified ones, the same that the audit looks at. Removed lines do not count.
+- "How long they last" is the number of clean commits times the interval, so the last one gets its interval too.
+- A failed fetch is not retried: someone is waiting for the answer and can repeat the command.
+
 ## T35: Tirion-built commits
 
 - **The line of `autobuild.sh` counts as a co-author**, `Tirion` without an address. The commits that are

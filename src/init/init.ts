@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFi
 import { dirname, join } from "node:path";
 import { CONFIG_FILE, type Env } from "../config/load.ts";
 import { isSonarKey } from "../config/schema.ts";
+import { findGit } from "../git/executable.ts";
 import { detectProject, type DetectedProject } from "./detect.ts";
 import { configTemplate, sonarTemplate, workflowTemplate, type RepoIdentity } from "./templates.ts";
 
@@ -21,9 +22,10 @@ export interface InitResult {
 }
 
 export function gitReader(cwd: string): GitReader {
+  const gitPath = findGit();
   return (args) => {
     try {
-      const stdout = execFileSync("git", args, {
+      const stdout = execFileSync(gitPath, args, {
         cwd,
         encoding: "utf8",
         stdio: ["ignore", "pipe", "ignore"],

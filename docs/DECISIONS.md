@@ -16,6 +16,8 @@
   default shown in `PLAN.md` section 6, except `scope.mustNeverBreak`, which defaults to empty.
   Unknown keys are errors, so a typo cannot silently turn a setting off.
 - Missing secrets load as undefined. The stage that needs one reports it.
+- git runs by absolute path from a fixed list of system directories (`src/git/executable.ts`),
+  not through `PATH` (SonarQube rule S4036). A git installed elsewhere is an error.
 - `nightaudit init` writes its workflow to `.github/workflows/nightaudit.yml`. It skips that
   file when another workflow already runs a SonarQube scan.
 - The SonarQube project key defaults to `<owner>_<repo>` with the owner's GitHub casing, as in

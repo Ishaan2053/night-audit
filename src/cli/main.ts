@@ -10,11 +10,8 @@ export interface CliContext {
 }
 
 /** Runs the CLI and returns the process exit code. */
-export function main(
-  argv: readonly string[],
-  output: CliOutput,
-  context: CliContext = { cwd: process.cwd(), env: process.env },
-): number {
+export function main(argv: readonly string[], output: CliOutput, context?: CliContext): number {
+  const { cwd, env } = context ?? { cwd: process.cwd(), env: process.env };
   const parsed = parseCli(argv);
   switch (parsed.kind) {
     case "help":
@@ -28,7 +25,7 @@ export function main(
       output.err("Run 'nightaudit --help' for usage.");
       return EXIT_USAGE;
     case "command":
-      if (parsed.name === "init") return runInit(context.cwd, context.env, output);
+      if (parsed.name === "init") return runInit(cwd, env, output);
       // Stub: fails so that nothing mistakes an unbuilt command for a finished audit.
       output.err(`nightaudit ${parsed.name}: not implemented yet`);
       return EXIT_FAILED;

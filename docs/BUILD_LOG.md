@@ -41,3 +41,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T37 | Claude plan as an Omega model | 2026-12-17 19:53:09 | sess_ed981be73390fad0 | 1 |
 | T38 | Reset script for the demo forks | 2026-12-17 21:59:29 | sess_c5af6baa37f11c5d | 1 |
 | T39 | SonarQube MCP client and spike script | 2026-12-17 22:14:48 | sess_b1b3110f781545bd | 1 |
+| T40 | Analyst brief module | 2026-12-17 22:30:33 | sess_4c5201c90cd3c7f7 | 1 |

@@ -89,6 +89,9 @@ alias nightaudit="node $PWD/src/cli/index.ts"
    | `SONAR_TOKEN` | reading issues and the quality gate |
    | `GITHUB_TOKEN` | `gh`, unless it is signed in another way |
    | `NIGHTAUDIT_SLACK_WEBHOOK` | the Slack message; optional |
+   | `FI_API_KEY` and `FI_SECRET_KEY` | sending Omega traces to Future AGI; optional |
+
+   Without both `FI_` keys, no trace is sent anywhere.
 
 4. Run it:
 

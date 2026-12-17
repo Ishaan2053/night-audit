@@ -12,6 +12,8 @@ export interface Secrets {
   githubToken: string | undefined;
   sonarToken: string | undefined;
   slackWebhook: string | undefined;
+  futureAgiKey: string | undefined;
+  futureAgiSecret: string | undefined;
 }
 
 export interface LoadedConfig {
@@ -53,6 +55,8 @@ export function resolveSecrets(config: NightAuditConfig, env: Env): Secrets {
     githubToken: read("GITHUB_TOKEN"),
     sonarToken: read("SONAR_TOKEN"),
     slackWebhook: read(config.report.slackWebhookEnv),
+    futureAgiKey: read("FI_API_KEY"),
+    futureAgiSecret: read("FI_SECRET_KEY"),
   };
 }
 

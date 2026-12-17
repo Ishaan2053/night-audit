@@ -20,9 +20,16 @@ describe("loadConfig", () => {
 
   it("reads secrets from the environment by name", () => {
     writeFileSync(path, `${MINIMAL}report: { slackWebhookEnv: MY_HOOK }\n`);
-    const { config, secrets } = loadConfig(path, { GITHUB_TOKEN: "gh", SONAR_TOKEN: "sq", MY_HOOK: "hook" });
+    const env = { GITHUB_TOKEN: "gh", SONAR_TOKEN: "sq", MY_HOOK: "hook", FI_API_KEY: "fi", FI_SECRET_KEY: "fs" };
+    const { config, secrets } = loadConfig(path, env);
     expect(config.repo).toBe("acme/shop");
-    expect(secrets).toEqual({ githubToken: "gh", sonarToken: "sq", slackWebhook: "hook" });
+    expect(secrets).toEqual({
+      githubToken: "gh",
+      sonarToken: "sq",
+      slackWebhook: "hook",
+      futureAgiKey: "fi",
+      futureAgiSecret: "fs",
+    });
     expect(JSON.stringify(config)).not.toContain('"hook"');
   });
 
@@ -32,6 +39,8 @@ describe("loadConfig", () => {
       githubToken: undefined,
       sonarToken: undefined,
       slackWebhook: undefined,
+      futureAgiKey: undefined,
+      futureAgiSecret: undefined,
     });
   });
 

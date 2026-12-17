@@ -22,3 +22,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T18 | Forks and their SonarQube projects | 2026-12-17 11:42:21 | sess_16c38d5a96bb505c | 1 |
 | T19 | End-to-end acceptance and docs | 2026-12-17 12:07:33 | sess_31e5520e002ebb0e | 1 |
 | T17 | Nightly schedule | 2026-12-17 12:18:10 | sess_bd64a1ed86d63103 | 1 |
+| T21 | Tracing is off unless asked | 2026-12-17 16:13:04 | sess_0d0b8f3dec1b0318 | 1 |

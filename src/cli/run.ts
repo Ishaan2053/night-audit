@@ -17,6 +17,7 @@ import { publishReports } from "../report/publish.ts";
 import { createRedactor } from "../report/redact.ts";
 import { SonarClient } from "../sonar/client.ts";
 import { runTirion } from "../tirion/run.ts";
+import { traceSink } from "../trace.ts";
 import { parseHours } from "./hours.ts";
 import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
 import type { CliOptions } from "./parser.ts";
@@ -81,6 +82,7 @@ async function runIn(cwd: string, env: Env, hours: number | undefined, output: C
       sonar: services.sonar ?? new SonarClient({ projectKey: config.sonar.projectKey, token: secrets.sonarToken, clock }),
       tirion: services.tirion ?? ((request) => runTirion(request, { clock, env: { ...env } })),
       adapters: services.adapters ?? configuredAdapters(config, cwd),
+      trace: traceSink(env),
     };
     const { commits, problem } = await audit(deps, hours);
     // Without any finished commit, the report says that nothing was merged. That must be known.

@@ -19,10 +19,11 @@ if (process.env.FAKE_EXIT) { console.error("runner crashed"); process.exit(Numbe
 
 /**
  * Finds one mutant on every line of each range. $FAKE_STRYKER makes it fail: "serve-error",
- * "serve-exit", "serve-garbage", "run-error" or "run-silent".
+ * "serve-exit", "serve-garbage", "run-error" or "run-silent". With "run-unrelated" it writes no
+ * report while the filter for related tests is on. The config of every run goes to runs.jsonl.
  */
 const FAKE_STRYKER = `
-const { copyFileSync, readFileSync, writeFileSync } = require("node:fs");
+const { appendFileSync, copyFileSync, readFileSync, writeFileSync } = require("node:fs");
 const mode = process.env.FAKE_STRYKER;
 const planned = (config) => {
   const files = {};
@@ -37,8 +38,10 @@ const planned = (config) => {
 if (process.argv[2] === "run") {
   const config = JSON.parse(readFileSync(process.argv[3], "utf8"));
   copyFileSync(process.argv[3], "used-config.json");
+  appendFileSync("runs.jsonl", JSON.stringify(config) + "\\n");
   if (mode === "run-error") { console.log("ERROR the initial test run failed"); process.exit(1); }
-  if (mode !== "run-silent") writeFileSync(config.jsonReporter.fileName, JSON.stringify({ files: planned(config) }));
+  const silent = mode === "run-silent" || (mode === "run-unrelated" && config.vitest.related);
+  if (!silent) writeFileSync(config.jsonReporter.fileName, JSON.stringify({ files: planned(config) }));
 } else {
   if (mode === "serve-exit") { console.error("no such channel"); process.exit(1); }
   const send = (message) => {
@@ -74,7 +77,16 @@ export class NodeRepo {
 
   /** How the fake test runner was called. */
   calls(): unknown[] {
-    const lines = readFileSync(join(this.dir, "calls.jsonl"), "utf8").trim().split("\n");
+    return this.#readLines("calls.jsonl");
+  }
+
+  /** The config of every run of the fake Stryker. */
+  strykerRuns(): unknown[] {
+    return this.#readLines("runs.jsonl");
+  }
+
+  #readLines(path: string): unknown[] {
+    const lines = readFileSync(join(this.dir, path), "utf8").trim().split("\n");
     return lines.map((line) => JSON.parse(line) as unknown);
   }
 

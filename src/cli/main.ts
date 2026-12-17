@@ -1,17 +1,17 @@
 import packageJson from "../../package.json" with { type: "json" };
+import type { Env } from "../config/load.ts";
+import { runInit } from "./init.ts";
+import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
 import { helpText, parseCli } from "./parser.ts";
 
-export interface CliOutput {
-  out: (line: string) => void;
-  err: (line: string) => void;
+export interface CliContext {
+  cwd: string;
+  env: Env;
 }
 
-export const EXIT_OK = 0;
-export const EXIT_FAILED = 1;
-export const EXIT_USAGE = 2;
-
 /** Runs the CLI and returns the process exit code. */
-export function main(argv: readonly string[], output: CliOutput): number {
+export function main(argv: readonly string[], output: CliOutput, context?: CliContext): number {
+  const { cwd, env } = context ?? { cwd: process.cwd(), env: process.env };
   const parsed = parseCli(argv);
   switch (parsed.kind) {
     case "help":
@@ -25,6 +25,7 @@ export function main(argv: readonly string[], output: CliOutput): number {
       output.err("Run 'nightaudit --help' for usage.");
       return EXIT_USAGE;
     case "command":
+      if (parsed.name === "init") return runInit(cwd, env, output);
       // Stub: fails so that nothing mistakes an unbuilt command for a finished audit.
       output.err(`nightaudit ${parsed.name}: not implemented yet`);
       return EXIT_FAILED;

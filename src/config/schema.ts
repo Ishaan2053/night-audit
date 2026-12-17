@@ -1,0 +1,196 @@
+export const LANGUAGES = ["auto", "typescript", "python"] as const;
+export const MERGE_POLICIES = ["tests-only", "none", "all"] as const;
+
+export type Language = (typeof LANGUAGES)[number];
+export type MergePolicy = (typeof MERGE_POLICIES)[number];
+
+/** The contents of `nightaudit.yml`, with defaults filled in. */
+export interface NightAuditConfig {
+  /** `owner/name` on GitHub. */
+  repo: string;
+  mainBranch: string;
+  language: Language;
+  merge: MergePolicy;
+  scope: { include: string[]; mustNeverBreak: string[] };
+  sonar: { organization: string; projectKey: string };
+  budgets: {
+    minutesPerCommit: number;
+    mutantsPerCommit: number;
+    maxAttemptsPerMutant: number;
+    mutationWorkers: number;
+  };
+  report: {
+    markdownDir: string;
+    /** Name of the environment variable that holds the webhook, never the webhook itself. */
+    slackWebhookEnv: string;
+    html: boolean;
+  };
+}
+
+export interface ConfigIssue {
+  /** Dotted field path, such as `budgets.mutationWorkers`. Empty for the file as a whole. */
+  path: string;
+  reason: string;
+}
+
+export class ConfigError extends Error {
+  override readonly name = "ConfigError";
+  readonly issues: readonly ConfigIssue[];
+
+  constructor(source: string, issues: readonly ConfigIssue[]) {
+    const lines = issues.map(({ path, reason }) => (path === "" ? `  ${reason}` : `  ${path}: ${reason}`));
+    super([`Invalid ${source}:`, ...lines].join("\n"));
+    this.issues = issues;
+  }
+}
+
+/** `parse` returns undefined when the value does not match `expected`. */
+interface Rule<T> {
+  expected: string;
+  parse: (value: unknown) => T | undefined;
+}
+
+function text(expected: string, accepts: (value: string) => boolean): Rule<string> {
+  return { expected, parse: (value) => (typeof value === "string" && accepts(value) ? value : undefined) };
+}
+
+function oneOf<T extends string>(allowed: readonly T[]): Rule<T> {
+  return {
+    expected: `must be one of: ${allowed.join(", ")}`,
+    parse: (value) => allowed.find((item) => item === value),
+  };
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+function textList(expected: string, minLength: number): Rule<string[]> {
+  return {
+    expected,
+    parse: (value) =>
+      Array.isArray(value) && value.length >= minLength && value.every(isText) ? value : undefined,
+  };
+}
+
+function isInsideRepo(path: string): boolean {
+  return path.trim() !== "" && !/^(?:[\\/~]|[A-Za-z]:)/.test(path) && !path.split(/[\\/]/).includes("..");
+}
+
+const REPO = text("must be a GitHub repository written as owner/name", (value) =>
+  /^[A-Za-z0-9][\w-]*\/[\w.-]+$/.test(value),
+);
+const BRANCH = text("must be a branch name", (value) => /^[^\s-]\S*$/.test(value));
+const SONAR_KEY = text("must be a SonarQube key (letters, digits, '-', '_', '.', ':')", isSonarKey);
+const REPO_PATH = text("must be a relative path inside the repository", isInsideRepo);
+// The reason never repeats the value: the likely mistake is pasting the webhook itself.
+const ENV_NAME = text(
+  "must be the name of an environment variable (letters, digits, '_'), not the secret itself",
+  (value) => /^[A-Za-z_]\w*$/.test(value),
+);
+const POSITIVE_INTEGER: Rule<number> = {
+  expected: "must be a whole number of 1 or more",
+  parse: (value) => (typeof value === "number" && Number.isSafeInteger(value) && value >= 1 ? value : undefined),
+};
+const BOOLEAN: Rule<boolean> = {
+  expected: "must be true or false",
+  parse: (value) => (typeof value === "boolean" ? value : undefined),
+};
+
+export function isSonarKey(value: string): boolean {
+  return /^[\w.:-]+$/.test(value);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Reads one YAML mapping and collects every problem instead of stopping at the first. */
+class Section {
+  readonly #values: Record<string, unknown>;
+  readonly #path: string;
+  readonly #issues: ConfigIssue[];
+  readonly #isMapping: boolean;
+
+  constructor(value: unknown, path: string, keys: readonly string[], issues: ConfigIssue[]) {
+    // A key with nothing after it is null in YAML; treat it like a missing key.
+    const present = value ?? {};
+    this.#isMapping = isRecord(present);
+    this.#values = isRecord(present) ? present : {};
+    this.#path = path;
+    this.#issues = issues;
+    if (!this.#isMapping) issues.push({ path, reason: "must be a mapping of keys to values" });
+    for (const key of Object.keys(this.#values)) {
+      if (!keys.includes(key)) this.#report(key, `unknown key; expected one of: ${keys.join(", ")}`);
+    }
+  }
+
+  section(key: string, keys: readonly string[]): Section {
+    return new Section(this.#values[key], this.#pathOf(key), keys, this.#issues);
+  }
+
+  /** Returns the fallback for an invalid value too; the reported issue makes the parse fail. */
+  optional<T>(key: string, rule: Rule<T>, fallback: T): T {
+    const value = this.#values[key] ?? undefined;
+    if (value === undefined) return fallback;
+    const parsed = rule.parse(value);
+    if (parsed === undefined) this.#report(key, rule.expected);
+    return parsed ?? fallback;
+  }
+
+  required(key: string, rule: Rule<string>): string {
+    if (this.#isMapping && (this.#values[key] ?? undefined) === undefined) {
+      this.#report(key, `is required; ${rule.expected}`);
+    }
+    return this.optional(key, rule, "");
+  }
+
+  #pathOf(key: string): string {
+    return this.#path === "" ? key : `${this.#path}.${key}`;
+  }
+
+  #report(key: string, reason: string): void {
+    this.#issues.push({ path: this.#pathOf(key), reason });
+  }
+}
+
+const ROOT_KEYS = ["repo", "mainBranch", "language", "merge", "scope", "sonar", "budgets", "report"];
+const BUDGET_KEYS = ["minutesPerCommit", "mutantsPerCommit", "maxAttemptsPerMutant", "mutationWorkers"];
+
+/** Validates parsed YAML and fills in defaults. Throws a `ConfigError` listing every problem. */
+export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAuditConfig {
+  const issues: ConfigIssue[] = [];
+  const root = new Section(value, "", ROOT_KEYS, issues);
+  const scope = root.section("scope", ["include", "mustNeverBreak"]);
+  const sonar = root.section("sonar", ["organization", "projectKey"]);
+  const budgets = root.section("budgets", BUDGET_KEYS);
+  const report = root.section("report", ["markdownDir", "slackWebhookEnv", "html"]);
+
+  const config: NightAuditConfig = {
+    repo: root.required("repo", REPO),
+    mainBranch: root.optional("mainBranch", BRANCH, "main"),
+    language: root.optional("language", oneOf(LANGUAGES), "auto"),
+    merge: root.optional("merge", oneOf(MERGE_POLICIES), "tests-only"),
+    scope: {
+      include: scope.optional("include", textList("must be a list of one or more glob patterns", 1), ["src/**"]),
+      mustNeverBreak: scope.optional("mustNeverBreak", textList("must be a list of short descriptions", 0), []),
+    },
+    sonar: {
+      organization: sonar.required("organization", SONAR_KEY),
+      projectKey: sonar.required("projectKey", SONAR_KEY),
+    },
+    budgets: {
+      minutesPerCommit: budgets.optional("minutesPerCommit", POSITIVE_INTEGER, 25),
+      mutantsPerCommit: budgets.optional("mutantsPerCommit", POSITIVE_INTEGER, 80),
+      maxAttemptsPerMutant: budgets.optional("maxAttemptsPerMutant", POSITIVE_INTEGER, 2),
+      mutationWorkers: budgets.optional("mutationWorkers", POSITIVE_INTEGER, 2),
+    },
+    report: {
+      markdownDir: report.optional("markdownDir", REPO_PATH, "reports"),
+      slackWebhookEnv: report.optional("slackWebhookEnv", ENV_NAME, "NIGHTAUDIT_SLACK_WEBHOOK"),
+      html: report.optional("html", BOOLEAN, true),
+    },
+  };
+  if (issues.length > 0) throw new ConfigError(source, issues);
+  return config;
+}

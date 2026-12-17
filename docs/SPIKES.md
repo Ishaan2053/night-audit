@@ -47,5 +47,15 @@ code. The codes are mapped in `src/tirion/result.ts`.
 
 | Spike | Date (UTC) | Result | Notes |
 |---|---|---|---|
-| resume | | | |
-| bridge | | | |
+| resume | 2026-12-17 | PASS | `kill -9` about 5 s into step-2; the second run printed `resuming at step-2` and exited 0 |
+| bridge | 2026-12-17 | PASS | `exit code: 0 (ok)`, `final_text: READY`, `outcome: completed`; well inside the 5 minute limit |
+
+resume: PASS - after `kill -9` during step-2, the second run continued at step-2 without repeating step-1, and `spike.log` has exactly three lines with no duplicates.
+bridge: PASS - Omega ran headless Tirion, which answered READY with exit code 0.
+
+What these runs do not show:
+
+- The interrupted step itself ran again from its start. Only the idempotency key kept its
+  line from being written twice, so effects inside a step still need effect keys.
+- The bridge ran one short prompt in `ask` mode. File edits in `build` mode, long runs and
+  rate limits are untested.

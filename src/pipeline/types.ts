@@ -26,6 +26,8 @@ export interface PipelineDeps {
   sonar: Pick<SonarClient, "waitForAnalysis" | "newIssues" | "qualityGate">;
   tirion: (request: TirionRequest) => Promise<TirionRun>;
   adapters: Pick<LanguageAdapter, "detect">;
+  /** Whether the run should start nothing new. A commit that was begun is finished. Without it, never. */
+  timeUp?: () => boolean;
 }
 
 export interface StageContext {

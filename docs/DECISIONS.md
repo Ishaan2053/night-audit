@@ -1,5 +1,23 @@
 # Decisions
 
+## T16: Run loop, heartbeat and the drill
+
+- `run --hours` polls every five minutes. When the time is up, a commit that was begun is finished and
+  the others stay in the queue, so a full queue cannot delay the morning report for hours.
+- After a kill, `--hours` counts from the new start. The earlier end is not remembered.
+- With `--hours`, reports are published once, at the end. When nothing was audited and `main` could
+  not be read, or commits are left, nothing is published: "nothing merged" would not be true.
+- The date in both log names is that of the night (noon to noon), as for reports. The log of a new night
+  looks at the last beat of the one before, so a gap around noon is not lost.
+- The heartbeat log also has a line for each start and end. A missing end is how a kill is recognised,
+  so Ctrl-C counts as one too.
+- Step times come from the ledger. The run log is rebuilt every minute, so it can be a minute old.
+- A heartbeat that cannot be written does not stop the audit. It shows as a gap.
+- The run log is written to the checkout only; T20 commits it by hand.
+- The drill's fakes are in `src/drill/`, as a command cannot depend on `test/`. Its GitHub accepts a
+  second pull request from one branch, which the real one refuses; otherwise the check proves little.
+- The killed step does start twice. The drill checks that no *finished* step or effect is repeated.
+
 ## T15: Reports
 
 - A night lasts from noon to noon in local time and has the date on which it starts, so a run over

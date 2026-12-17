@@ -130,12 +130,12 @@ describe("nightaudit run", () => {
     expect(world.ledger.lastAuditedSha()).toBe(next);
   });
 
-  it("reports a setup problem and an option that does not exist yet", async () => {
+  it("reports a setup problem and a wrong time limit", async () => {
     const err: string[] = [];
     const output = { out: () => undefined, err: (line: string) => err.push(line) };
     expect(await runRun(fork.upstream.dir, {}, {}, output)).toBe(1);
-    expect(await runRun(fork.clone.dir, {}, { hours: "7" }, output)).toBe(2);
-    expect(err).toEqual([expect.stringContaining("file not found"), expect.stringContaining("--hours")]);
+    for (const hours of ["0", "-1", "soon", "169"]) expect(await runRun(fork.clone.dir, {}, { hours }, output)).toBe(2);
+    expect(err).toEqual([expect.stringContaining("file not found"), ...Array<unknown>(4).fill(expect.stringContaining("--hours"))]);
   });
 
   it("refuses every approval", () => {

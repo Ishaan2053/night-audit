@@ -39,6 +39,7 @@ function run(request: Partial<TirionRequest> = {}, options: TirionOptions = {}):
       sleeps.push(ms);
       return Promise.resolve();
     },
+    every: () => () => undefined,
   };
   return runTirion(
     { cwd: tirion.repo, promptFile: tirion.promptFile, timeoutSec: 60, ...request },

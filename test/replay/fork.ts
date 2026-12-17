@@ -8,6 +8,7 @@ import { TempRepo } from "../git/temp-repo.ts";
 export class FakeClock implements Clock {
   readonly sleeps: number[] = [];
   #time = Date.parse("2026-12-18T20:00:00Z");
+  readonly #timers = new Set<{ at: number; ms: number; work: () => void }>();
   /** Runs at the start of every sleep. */
   onSleep: () => void = () => undefined;
 
@@ -18,8 +19,30 @@ export class FakeClock implements Clock {
   sleep(ms: number): Promise<void> {
     this.sleeps.push(ms);
     this.onSleep();
-    this.#time += ms;
+    const end = this.#time + ms;
+    for (;;) {
+      const next = [...this.#timers].sort((a, b) => a.at - b.at)[0];
+      if (next === undefined || next.at > end) break;
+      this.#time = next.at;
+      next.at += next.ms;
+      next.work();
+    }
+    this.#time = end;
     return Promise.resolve();
+  }
+
+  every(ms: number, work: () => void): () => void {
+    const timer = { ms, work, at: this.#time + ms };
+    this.#timers.add(timer);
+    return () => {
+      this.#timers.delete(timer);
+    };
+  }
+
+  /** Time passes without any timer running, as when the computer sleeps. */
+  skip(ms: number): void {
+    this.#time += ms;
+    for (const timer of this.#timers) timer.at += ms;
   }
 }
 

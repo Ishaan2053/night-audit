@@ -2,8 +2,8 @@
 
 **Your agents ship all day. This checks their work all night.**
 
-> Status: in development. `nightaudit init`, `replay`, `run` and `report` work so far; `status`
-> and `drill` do not exist yet.
+> Status: in development. All commands listed by `nightaudit --help` work; a nightly schedule does
+> not exist yet.
 
 ## What it does
 
@@ -59,11 +59,47 @@ node /path/to/night-audit/src/cli/index.ts run
 - It needs `gh` and `tirion`, both signed in, `SONAR_TOKEN`, and a CI workflow that runs the
   SonarQube scan on `main` and on pull requests.
 - The first run audits only the newest commit of `main`. Later runs continue from there.
-- It ends when no commit is left. After a kill, start it again: it continues at the step that was
+- It ends when no commit is left. With `--hours 7` it looks for new commits every five minutes
+  until the time is up, then finishes the commit in progress and publishes the report. Commits that
+  it did not begin stay in the queue for the next run.
+- A lost connection does not end a run with `--hours`. After a kill, start it again: it continues at the step that was
   interrupted and does not repeat a pull request or a merge. A second start while it runs ends
   right away with exit code 0.
 - It works in `.nightaudit/`, not in your checkout. New tests and SonarQube fixes get a pull
   request each. What it cannot finish is parked, with the reason in `.nightaudit/ledger.jsonl`.
+
+### Is it still running?
+
+```sh
+node /path/to/night-audit/src/cli/index.ts status
+```
+
+This shows whether a run is alive, its last heartbeat, the step in progress, the queue and what was
+parked. It also works during a run.
+
+A run leaves two logs per night in your checkout, neither of them committed:
+
+- `.nightaudit/run-YYYY-MM-DD.log` has one JSON line per minute, and one for each start and end.
+- `reports/runlog-YYYY-MM-DD.md` is the same for people: start and end, every step with its times,
+  and restarts. A time without a heartbeat for more than three minutes is listed as a **gap**,
+  whether the process was dead or the computer slept.
+
+### The pull-the-plug drill
+
+```sh
+scripts/pull-the-plug.sh                  # same as: nightaudit drill
+scripts/pull-the-plug.sh --repo <dir>     # on a real repository
+```
+
+The drill starts a run, kills it with `kill -9` while the Fixer works, starts it again, and checks
+in the ledger and on GitHub that no finished step ran twice and no pull request exists twice. It
+prints a PASS/FAIL table and ends with exit code 1 on a FAIL. The step that was killed does start
+again: that is how the work continues.
+
+Without `--repo` it uses a temporary repository and needs no accounts: git, Omega, the ledger and
+the kill are real; GitHub, SonarQube, Tirion and the test tools are fakes. With `--repo` everything
+is real, including the pull requests and merges, and the repository must have a commit that the Fixer
+works on.
 
 ### The morning report
 

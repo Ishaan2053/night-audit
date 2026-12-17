@@ -61,6 +61,8 @@ src/sonar/          SonarQube client
 src/tirion/         headless Tirion bridge
 src/pipeline/       Omega workflow and stages
 src/report/         markdown, slack, html
+src/heartbeat/      heartbeat log, run log
+src/drill/          pull-the-plug drill and its fixture
 scripts/            spikes, drills
 test/fixtures/      tiny sample repos
 docs/               DECISIONS.md, BLOCKERS.md, SPIKES.md, BUILD_LOG.md

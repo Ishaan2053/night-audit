@@ -23,6 +23,11 @@ export interface TirionJob {
   prompt: string;
   /** Receives the id of every session, also when the job fails. See `Fix`. */
   sessions: string[];
+  /**
+   * The session to continue at the first start. When Tirion does not know it, the job starts once
+   * more without one, so the prompt must be complete on its own.
+   */
+  resumeSessionId?: string | undefined;
 }
 
 /** The session used last goes to the end, also when it was used before. */
@@ -114,7 +119,11 @@ export async function askTirion(deps: PipelineDeps, meter: Meter, job: TirionJob
   };
 
   const waits = new ProviderWaits(deps);
-  let run = await start(undefined);
+  let run = await start(job.resumeSessionId);
+  if (job.resumeSessionId !== undefined && run.status === "parked" && run.reason === "not-found") {
+    deps.log(`Tirion does not know the session ${job.resumeSessionId}; starting a new one`);
+    run = await start(undefined);
+  }
   while (meter.exhausted(["minutes", "tirionRuns"]).length === 0 && (await waits.beforeNextTry(run))) {
     run = await start(run.sessionId);
   }

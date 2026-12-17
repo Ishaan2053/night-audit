@@ -1,5 +1,18 @@
 # Decisions
 
+## T45: Shared fix checks and resumable sessions
+
+- Every `--resume` also passes `--folder-gone here --force-cross-workspace`. A fix's worktree is removed after the
+  stage, and a later correction runs in another worktree. Without the flags Tirion 0.5.0 would ask (folder gone) or
+  ask to confirm (other workspace); with `fail-on-ask` and a prompt that is exit 1. `here` opens the session in the
+  folder of this launch, as a fork of its conversation, so Tirion may answer with a **new** session id. That id is
+  stored last in `Fix.sessions`, also when it was there before.
+- `recreate` was not chosen: it would bring back the removed worktree instead of using the current one.
+- A session Tirion does not know (exit 3, `not-found`) leads to one fresh start without a session; both starts
+  count in `tirionRuns`. Prompts must therefore be complete on their own.
+- `checkReadyFix` names the reasons that are new: `new tests fail on the current code: …` for a suspected bug and
+  `mutants that were killed survive again: file:line mutator` for a lost kill.
+
 ## T44: Model-call budget and Omega line in the report
 
 - `agents.maxCallsPerCommit` is counted in the model provider (`beforeStart` of `claudeModel`), by `job.commit`, over

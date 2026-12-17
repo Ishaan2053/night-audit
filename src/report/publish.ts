@@ -1,0 +1,136 @@
+import { createHash } from "node:crypto";
+import type { Clock } from "../clock.ts";
+import type { Secrets } from "../config/load.ts";
+import type { NightAuditConfig } from "../config/schema.ts";
+import type { Git } from "../git/command.ts";
+import type { LedgerEntry } from "../ledger/entries.ts";
+import type { Ledger } from "../ledger/ledger.ts";
+import { retryRemote } from "../pipeline/remote-retry.ts";
+import { buildReport, type NightReport } from "./build.ts";
+import { reportCommitter, reportPath, writeReportFile, type CommittedReport } from "./files.ts";
+import { renderHtml } from "./html.ts";
+import { renderMarkdown } from "./markdown.ts";
+import { finishedCommits, nightOf } from "./night.ts";
+import { renderSlack } from "./slack.ts";
+import { postToSlack, type SlackResult } from "./webhook.ts";
+
+export interface PublishDeps {
+  config: NightAuditConfig;
+  secrets: Secrets;
+  git: Git;
+  ledger: Ledger;
+  clock: Clock;
+  log: (line: string) => void;
+  /** For tests. */
+  send?: typeof fetch | undefined;
+}
+
+/** The effects of a night have keys `night-<date>:reporter:<effect>`. */
+function reporterKey(night: string): `${string}:${string}` {
+  return `night-${night}:reporter`;
+}
+
+/**
+ * The nights with a commit that finished after their last report, oldest first. More than one when
+ * a run passed noon or was killed before it reported. Without any, the night of `now`.
+ */
+export function nightsToReport(entries: readonly LedgerEntry[], now: Date): string[] {
+  const lastReport = (night: string): number =>
+    entries.findLastIndex(
+      (entry) => entry.type === "effect" && entry.state === "done" && entry.key.startsWith(`${reporterKey(night)}:report-`),
+    );
+  const open = [...finishedCommits(entries).values()].filter(({ night, index }) => index > lastReport(night));
+  const nights = [...new Set(open.map(({ night }) => night))].sort((a, b) => a.localeCompare(b));
+  return nights.length > 0 ? nights : [nightOf(now)];
+}
+
+function linkTo({ repo, mainBranch }: NightAuditConfig, path: string): string {
+  return `https://github.com/${repo}/blob/${encodeURI(`${mainBranch}/${path}`)}`;
+}
+
+/**
+ * Effect `<night>:reporter:report-<hash of the text>`: a night that gets more commits later is
+ * committed again, the same text is not. Returns the link to the report.
+ */
+async function commitMarkdown(deps: PublishDeps, report: NightReport): Promise<string> {
+  const { config, git, ledger, log } = deps;
+  const text = renderMarkdown(report);
+  const path = reportPath(config.report.markdownDir, report.night, "md");
+  const link = linkTo(config, path);
+  const hash = createHash("sha256").update(text).digest("hex").slice(0, 12);
+  const key = `${reporterKey(report.night)}:report-${hash}` as const;
+  if (ledger.effectStatus(key).state === "done") return link;
+  const committer = reportCommitter(git, config.mainBranch, path, text);
+  await retryRemote(deps, () =>
+    ledger.once<CommittedReport>(key, committer.commit, async () => {
+      const result = await committer.find();
+      return result === undefined ? { happened: false } : { happened: true, result };
+    }),
+  );
+  log(`report committed: ${link}`);
+  return link;
+}
+
+/** How often Slack certainly did not get the message of the night. Each such try has its own effect key. */
+function refusedPosts({ ledger }: PublishDeps, night: string): number {
+  const prefix = `${reporterKey(night)}:slack-`;
+  return ledger.entries().filter((entry) => {
+    if (entry.type !== "effect" || entry.state !== "done" || !entry.key.startsWith(prefix)) return false;
+    // Only `notifySlack` records these keys.
+    return !(entry.result as SlackResult).posted;
+  }).length;
+}
+
+/** Effect `<night>:reporter:slack-<try>`. Once a message may have been posted, there is no other. */
+async function notifySlack(deps: PublishDeps, report: NightReport, link: string | undefined): Promise<void> {
+  const { config, secrets, ledger, log } = deps;
+  const { slackWebhook } = secrets;
+  const { slackWebhookEnv } = config.report;
+  if (slackWebhook === undefined) return;
+  const key = `${reporterKey(report.night)}:slack-${String(refusedPosts(deps, report.night) + 1)}` as const;
+  if (ledger.effectStatus(key).state === "done") return;
+  const result = await ledger.once<SlackResult>(
+    key,
+    () => postToSlack(slackWebhook, renderSlack(report, link), deps),
+    () => {
+      // A webhook cannot be asked what it posted. A missing message is better than two.
+      throw new Error("an earlier try was interrupted and may have posted the message, so it is not sent again");
+    },
+  );
+  if (!result.posted) throw new Error(`${result.problem} (webhook from ${slackWebhookEnv})`);
+  log("Slack message posted");
+}
+
+async function publishNight(deps: PublishDeps, night: string): Promise<string[]> {
+  const { config, git, ledger, secrets } = deps;
+  const report = buildReport(ledger.entries(), night, Object.values(secrets) as (string | undefined)[]);
+  const problems: string[] = [];
+  const attempt = async <T>(what: string, work: () => T | Promise<T>): Promise<T | undefined> => {
+    try {
+      return await work();
+    } catch (error) {
+      problems.push(`${what} of ${night}: ${error instanceof Error ? error.message : String(error)}`);
+      return undefined;
+    }
+  };
+  if (config.report.html) {
+    await attempt("HTML report", () => {
+      writeReportFile(git.dir, reportPath(config.report.markdownDir, night, "html"), renderHtml(report));
+    });
+  }
+  const link = await attempt("report", () => commitMarkdown(deps, report));
+  await attempt("Slack message", () => notifySlack(deps, report, link));
+  return problems;
+}
+
+/**
+ * Publishes what the ledger has and was not reported yet. Safe to call again after a kill. A
+ * problem with one output does not stop the others; all of them are in the error at the end.
+ */
+export async function publishReports(deps: PublishDeps): Promise<void> {
+  const problems: string[] = [];
+  for (const night of nightsToReport(deps.ledger.entries(), deps.clock.now())) {
+    problems.push(...(await publishNight(deps, night)));
+  }
+  if (problems.length > 0) throw new Error(problems.join("; "));
+}

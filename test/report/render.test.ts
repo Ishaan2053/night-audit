@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import type { LedgerEntry } from "../../src/ledger/entries.ts";
+import { buildReport } from "../../src/report/build.ts";
+import { renderHtml } from "../../src/report/html.ts";
+import { renderMarkdown } from "../../src/report/markdown.ts";
+import { renderSlack } from "../../src/report/slack.ts";
+import { busyNight, NIGHT, PLAIN_SECRET, TOKENS } from "./night-ledger.ts";
+
+const LINK = "https://github.com/acme/shop/blob/main/reports/2026-12-18.md";
+
+function render(entries: readonly LedgerEntry[], secrets: string[] = []) {
+  const report = buildReport(entries, NIGHT, secrets);
+  return { md: renderMarkdown(report), slack: renderSlack(report, LINK), html: renderHtml(report) };
+}
+
+describe("the outputs", () => {
+  it.each([
+    ["busy", busyNight()],
+    ["quiet", []],
+  ])("match the snapshots of a %s night", async (name, entries) => {
+    const { md, slack, html } = render(entries);
+    await expect(md).toMatchFileSnapshot(`snapshots/${name}.md`);
+    await expect(`${slack}\n`).toMatchFileSnapshot(`snapshots/${name}.slack.txt`);
+    await expect(html).toMatchFileSnapshot(`snapshots/${name}.html`);
+  });
+
+  it("say so on a quiet day", () => {
+    for (const text of Object.values(render([]))) expect(text).toContain("Nothing merged. Nothing to audit.");
+  });
+
+  it("do not call a night quiet when commits are unfinished", () => {
+    const { md } = render(busyNight().slice(0, 1));
+    expect(md).toContain("0 (0 agent-written, 0 human), 1 not finished yet");
+    expect(md).not.toContain("Nothing merged");
+  });
+
+  it("contain no token-like string", () => {
+    const planted = [...Object.values(TOKENS), PLAIN_SECRET];
+    const outputs = Object.values(render(busyNight(planted.join(" ")), [PLAIN_SECRET]));
+    const tokenLike = /gh[a-z]_\w{10}|github_pat_|sq[a-z]_\w{10}|xox[a-z]-|hooks\.slack|\bsk-|AKIA|AIza|eyJ|[0-9a-f]{32}/;
+    for (const text of outputs) {
+      for (const secret of planted) expect(text).not.toContain(secret);
+      expect(text).not.toMatch(tokenLike);
+    }
+    // The planted text was there.
+    expect(outputs[0]).toContain("[redacted]");
+  });
+
+  it("keep text from outside from acting as markup", () => {
+    const { md, html } = render(busyNight("<script>alert(1)</script>"));
+    expect(html).not.toContain("<script");
+    expect(html).not.toContain("<b>up</b>");
+    expect(md).toContain("`Round prices <b>up</b> & @everyone 'now' <script>alert(1)</script>`");
+    expect(md.match(/```/g)).toHaveLength(2);
+  });
+
+  it("load nothing from the network in HTML", () => {
+    const { html } = render(busyNight());
+    expect(html).not.toMatch(/<(?:script|img|iframe|object|embed)|@import|url\(|\bsrc=/);
+    expect([...html.matchAll(/<link [^>]*>/g)].map(([tag]) => tag)).toEqual(['<link rel="icon" href="data:,">']);
+    expect(html).toContain("width: 1200px; height: 630px");
+  });
+
+  it("tell in Slack when there is no link", () => {
+    const lines = renderSlack(buildReport(busyNight(), NIGHT), undefined).split("\n");
+    expect(lines).toHaveLength(6);
+    expect(lines.at(-1)).toContain("could not be committed");
+  });
+
+  it("shorten very long reasons in Markdown", () => {
+    const { md } = render(busyNight("long ".repeat(400)));
+    expect(Math.max(...md.split("\n").filter((line) => line.startsWith("- `3333333`")).map((line) => line.length))).toBeLessThan(600);
+  });
+});

@@ -1,0 +1,141 @@
+import type { NightReport, ReportedCommit, ReportedPull } from "./build.ts";
+
+export const QUIET = "Nothing merged. Nothing to audit.";
+
+/** A piece of a line. Text from outside is always `code` or `output`, so it cannot act as markup. */
+export type Inline = string | { code: string } | { text: string; url: string };
+
+export interface Item {
+  line: Inline[];
+  /** Shown as a block below the line. */
+  output?: string;
+}
+
+export interface Section {
+  title: string;
+  intro?: string;
+  items: Item[];
+}
+
+export interface Fact {
+  label: string;
+  value: string;
+}
+
+export function isQuiet({ commits, queued }: NightReport): boolean {
+  return commits.length === 0 && queued === 0;
+}
+
+export function count(amount: number, singular: string, plural = `${singular}s`): string {
+  return `${String(amount)} ${amount === 1 ? singular : plural}`;
+}
+
+export function pullsIn({ pulls }: NightReport, state: ReportedPull["state"]): ReportedPull[] {
+  return pulls.filter((pull) => pull.state === state);
+}
+
+function commitsFact({ commits, queued }: NightReport): string {
+  const by = (author: ReportedCommit["author"]): number => commits.filter((commit) => commit.author === author).length;
+  const authors = [`${String(by("agent"))} agent-written`, `${String(by("human"))} human`];
+  if (by("unknown") > 0) authors.push(`${String(by("unknown"))} unknown`);
+  const waiting = queued > 0 ? `, ${String(queued)} not finished yet` : "";
+  return `${String(commits.length)} (${authors.join(", ")})${waiting}`;
+}
+
+function mutantsFact({ mutants }: NightReport): string {
+  const parts = [`${String(mutants.generated)} generated`, `${String(mutants.killed)} killed`, `${String(mutants.survived)} survived`];
+  if (mutants.inconclusive > 0) parts.push(`${String(mutants.inconclusive)} inconclusive`);
+  return parts.join(", ");
+}
+
+function testsFact(report: NightReport): string {
+  const pulls = report.pulls.filter(({ source, state }) => source === "mutator" && state !== "suspected-bug");
+  if (pulls.length === 0) return "none";
+  const merged = pulls.filter(({ state }) => state === "merged").length;
+  const killed = count(report.mutants.killedByNewTests, "surviving mutant");
+  return `${count(pulls.length, "pull request")}, ${String(merged)} merged, killing ${killed}`;
+}
+
+function issuesFact({ issues }: NightReport): string {
+  const { found, fixMerged, fixWaiting } = issues;
+  return `${String(found)} found, ${String(fixMerged)} fixed, ${String(fixWaiting)} with a fix waiting`;
+}
+
+function budgetFact({ used }: NightReport): string {
+  const minutes = count(Math.round(used.minutes), "minute");
+  return `${minutes}, ${count(used.mutants, "mutant")}, ${count(used.tirionRuns, "Tirion run")}`;
+}
+
+/** The numbers of the night, in the order of importance to a reader. */
+export function facts(report: NightReport) {
+  return {
+    commits: { label: "Commits audited", value: commitsFact(report) },
+    mutants: { label: "Mutants", value: mutantsFact(report) },
+    tests: { label: "New tests", value: testsFact(report) },
+    issues: { label: "SonarQube issues", value: issuesFact(report) },
+    waiting: { label: "Pull requests waiting", value: String(pullsIn(report, "waiting").length) },
+    bugs: { label: "Suspected bugs", value: String(report.bugs.length) },
+    parked: { label: "Commits parked", value: String(report.parked.length) },
+    budget: { label: "Budget used", value: budgetFact(report) },
+  } satisfies Record<string, Fact>;
+}
+
+function pullItem({ number, url, sha, source, reason }: ReportedPull): Item {
+  const kind = source === "mutator" ? "tests" : "SonarQube fix";
+  return { line: [{ text: `#${String(number)}`, url }, ` ${kind} for `, { code: sha }, ": ", { code: reason }] };
+}
+
+function bugItem({ sha, file, name, output, pull }: NightReport["bugs"][number]): Item {
+  const link: Inline[] = pull === undefined ? [] : [", see ", { text: `#${String(pull.number)}`, url: pull.url }];
+  return { line: [{ code: `${file}: ${name}` }, " fails on ", { code: sha }, ...link], output };
+}
+
+function accuracyItems({ mutants, skippedLines }: NightReport): Item[] {
+  const notes: string[] = [];
+  if (skippedLines > 0) notes.push(`${count(skippedLines, "changed line")} not mutated: the budget was used up.`);
+  if (mutants.unattributed > 0) {
+    notes.push(`${count(mutants.unattributed, "killed mutant")} may have been killed by an unstable test.`);
+  }
+  if (mutants.inconclusive > 0) {
+    notes.push(`${count(mutants.inconclusive, "mutant")} without a result: only unstable tests failed, or the tool had an error.`);
+  }
+  return notes.map((note) => ({ line: [note] }));
+}
+
+/** The details, with what needs a person first. Empty sections are left out. */
+export function sections(report: NightReport): Section[] {
+  const all: Section[] = [
+    {
+      title: "Suspected bugs",
+      intro: "New tests fail on the current code. They were not edited to pass: please check who is right.",
+      items: report.bugs.map(bugItem),
+    },
+    { title: "Pull requests waiting", items: pullsIn(report, "waiting").map(pullItem) },
+    {
+      title: "Parked",
+      intro: "Night Audit gave up on these commits and did not finish them.",
+      items: report.parked.map(({ sha, stage, reason }) => ({ line: [{ code: sha }, ` ${stage}: `, { code: reason }] })),
+    },
+    { title: "Merged", items: pullsIn(report, "merged").map(pullItem) },
+    {
+      title: "Surviving mutants",
+      intro: "No test notices these changes. Those that Tirion tried to kill are likely equivalent to the original code.",
+      items: report.survivors.map(({ commit, file, line, mutator, replacement }) => ({
+        line: [{ code: `${file}:${String(line)}` }, " ", { code: mutator }, " replaced with ", { code: replacement }, " in ", { code: commit }],
+      })),
+    },
+    {
+      title: "Unstable tests",
+      intro: "These tests gave different results on the same code and were not trusted.",
+      items: report.flakyTests.map(({ file, name }) => ({ line: [{ code: `${file}: ${name}` }] })),
+    },
+    { title: "Limits of this report", items: accuracyItems(report) },
+    {
+      title: "Commits",
+      items: report.commits.map(({ sha, subject, author }) => ({
+        line: subject === "" ? [{ code: sha }, ` (${author})`] : [{ code: sha }, ` (${author}) `, { code: subject }],
+      })),
+    },
+  ];
+  return all.filter(({ items }) => items.length > 0);
+}

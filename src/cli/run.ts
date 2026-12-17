@@ -11,6 +11,7 @@ import { LedgerLockedError } from "../ledger/lock.ts";
 import { LEDGER_FILE, openLedger } from "../ledger/ledger.ts";
 import { runPipeline } from "../pipeline/run.ts";
 import type { PipelineDeps } from "../pipeline/types.ts";
+import { publishReports } from "../report/publish.ts";
 import { SonarClient } from "../sonar/client.ts";
 import { runTirion } from "../tirion/run.ts";
 import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
@@ -39,8 +40,10 @@ export function configuredAdapters(config: NightAuditConfig, cwd: string): Pick<
   };
 }
 
-/** Replaces what talks to GitHub, SonarQube and Tirion, and the adapters. For tests. */
+/** Replaces what talks to GitHub, SonarQube, Slack and Tirion, and the adapters. For tests. */
 export interface RunOverrides {
+  /** Sends the Slack message. */
+  send?: typeof fetch;
   gh?: Gh;
   clock?: Clock;
   services?: Partial<Pick<PipelineDeps, "sonar" | "tirion" | "adapters">>;
@@ -54,19 +57,22 @@ async function runIn(cwd: string, env: Env, output: CliOutput, overrides: RunOve
     output.out(`${now().toISOString()} ${line}`);
   };
   const ledger = openLedger(join(cwd, LEDGER_FILE), { now });
+  const git = openGit(cwd);
   try {
     const commits = await runPipeline({
       config,
       ledger,
       clock,
       log,
-      git: openGit(cwd),
+      git,
       pulls: new PullRequests(overrides.gh ?? ghCli(), config.repo, ledger),
       sonar: services.sonar ?? new SonarClient({ projectKey: config.sonar.projectKey, token: secrets.sonarToken, clock }),
       tirion: services.tirion ?? ((request) => runTirion(request, { clock, env: { ...env } })),
       adapters: services.adapters ?? configuredAdapters(config, cwd),
     });
     log(commits === 0 ? "nothing merged, nothing to audit" : "the queue is empty");
+    // Not a step of the workflow: one night can have many workflows, but has one report.
+    await publishReports({ config, secrets, git, ledger, clock, log, send: overrides.send });
   } finally {
     ledger.close();
   }

@@ -75,7 +75,7 @@ export class LedgerView {
     return this.#queued.has(sha);
   }
 
-  protected effectStatus(key: string): EffectStatus {
+  effectStatus(key: string): EffectStatus {
     return this.#effects.get(key) ?? { state: "none" };
   }
 

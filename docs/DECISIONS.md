@@ -1,5 +1,28 @@
 # Decisions
 
+## T15: Reports
+
+- A night lasts from noon to noon in local time and has the date on which it starts, so a run over
+  midnight has one report. A commit is in the report of the night in which its audit finished.
+- Publishing is not a step of the Omega workflow: one night can have many workflows but has one
+  report. `run` publishes when the queue is empty. T16 must decide when `--hours` publishes: the
+  Slack message goes out once, so it should come at the end of the run.
+- The report commit goes straight to `main`, as a pull request per night would wait for a person.
+  With a protected `main` it fails; Slack then says so and `run` ends with exit code 1.
+- The effect key is `night-<date>:reporter:report-<hash of the text>`. When more commits finish in the
+  same night, the report is committed again; the same text is not.
+- Intake skips commits that change only reports, recognised by their paths. Otherwise every report
+  would be the next thing to audit.
+- A Slack webhook cannot be asked what it posted. After a kill, a lost connection or a server error
+  the message is not sent again: a missing one is better than two. Later runs in that night report
+  this again with exit code 1. A refused message is tried again under a new key, `slack-<try>`.
+- The HTML page is only written to the checkout: the ticket asks to commit only the Markdown file.
+- The ledger has the number of pull requests with tests, not the number of tests, so the report
+  shows pull requests and the mutants that they kill.
+- Secrets are removed when the report is built, by value and by pattern. Long hexadecimal strings are
+  cut to seven characters, since old SonarQube tokens look like a commit SHA. The ledger itself is
+  not redacted; it stays in `.nightaudit/`.
+
 ## T14: The Omega workflow
 
 - The ledger decides what is finished; the Omega checkpoint (`.nightaudit/workflow.json`) only says

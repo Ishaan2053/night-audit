@@ -112,6 +112,10 @@ export class World {
   readonly requests: TirionRequest[] = [];
   checks: Record<string, string>[] = [{ name: "test", status: "COMPLETED", conclusion: "SUCCESS" }];
   gate: "passed" | "failed" | "none" = "passed";
+  env: Record<string, string> = {};
+  /** What Slack answers. */
+  slack: () => Response | Promise<Response> = () => new Response("ok");
+  readonly slackPosts: { url: string; text: string }[] = [];
   /** Called for every line of output and for some moments within a step. */
   onEvent: (event: string) => void = () => undefined;
   /** Does the work in the worktree. `call` counts from 1. */
@@ -153,9 +157,14 @@ export class World {
       err: (line: string) => err.push(line),
     };
     const services = { sonar: this.#sonar(), tirion: this.#runTirion, adapters: { detect: (dir: string) => this.adapter(dir) } };
-    const code = await runRun(this.clone, {}, {}, output, { gh: this.#runGh, clock: this.clock, services });
+    const code = await runRun(this.clone, this.env, {}, output, { gh: this.#runGh, clock: this.clock, services, send: this.#send });
     return { code, err };
   }
+
+  readonly #send = (async (url: string, { body }: { body: string }) => {
+    this.slackPosts.push({ url, ...(JSON.parse(body) as { text: string }) });
+    return this.slack();
+  }) as unknown as typeof fetch;
 
   #git(...args: string[]): string {
     return execFileSync(findGit(), args, { cwd: this.#origin, encoding: "utf8", timeout: 10_000 }).trim();

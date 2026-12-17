@@ -9,6 +9,21 @@
 - A step that was running when the process died runs again on resume, so every effect
   inside a step needs an idempotency key.
 
+## T06: Ledger
+
+- Entries are appended and fsynced. A last line that was cut short is dropped on the next
+  open; damage anywhere else is an error, since a lost entry could repeat an effect.
+- Node has no file lock API. The lock is an exclusive transaction on an empty `node:sqlite`
+  database (`ledger.jsonl.lock`), which the OS releases on `kill -9`, so locks never go stale.
+  Node 22 prints an `ExperimentalWarning` for it.
+- One writer per ledger file. `readLedger` needs no lock, so `status` works during a run. A
+  command that writes while a run is alive (replay, T08) needs its own ledger file.
+- `once` takes `reconcile` as a required argument. It is also used after `fn` threw, because a
+  timeout does not say whether the effect happened. If it cannot tell, it must throw.
+- Additions to the ticket's API: `enqueue(shas)` fills the queue and `entries()` feeds reports.
+- A commit is finished when its `gatekeeper` step is done or any of its steps is parked.
+  Parking is final. `lastAuditedSha()` never moves past an unfinished commit.
+
 ## T05: Config and init
 
 - `yaml` is a new runtime dependency: Node has no YAML parser. Validation is our own code.

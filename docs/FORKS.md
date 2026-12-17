@@ -24,7 +24,9 @@ node ~/code/night-audit/src/cli/index.ts replay --upstream upstream/main \
   --from a7b94e69ff6159de8ddfd4940c90db4708c0d67e --once
 ```
 
-**Only two upstream commits can be replayed on ufo**: `5cd9e67` and the release `f06c800`. The
+This was done on 2026-12-17 (see [ACCEPTANCE.md](ACCEPTANCE.md)), so `main` is now ahead of the table.
+
+**Only two upstream commits could be replayed on ufo**: `5cd9e67`, now used, and the release `f06c800`. The
 official run in T20 plans `--count 18`, which needs a `main` that starts about 18 commits earlier.
 Humanize was at the tip of upstream when it was set up, so it has nothing to replay yet.
 
@@ -44,4 +46,4 @@ are on, because it merges only when every check on a pull request passes:
 
 To switch them off: https://github.com/Ishaan2053/humanize > **Actions** > choose the workflow in the
 left sidebar > **...** (top right) > **Disable workflow**. Repeat for each of the three. The ufo fork
-has no failing workflow on `main`; its pull requests have not been tried.
+has no failing workflow; its first pull request passed every check and was merged.

@@ -4,10 +4,10 @@ import { describe, expect, it } from "vitest";
 import packageJson from "../../package.json" with { type: "json" };
 import { main } from "../../src/cli/main.ts";
 
-async function runMain(argv: string[]) {
+async function runMain(argv: string[], cwd = process.cwd()) {
   const out: string[] = [];
   const err: string[] = [];
-  const code = await main(argv, { out: (line) => out.push(line), err: (line) => err.push(line) });
+  const code = await main(argv, { out: (line) => out.push(line), err: (line) => err.push(line) }, { cwd, env: {} });
   return { code, out: out.join("\n"), err: err.join("\n") };
 }
 
@@ -29,8 +29,9 @@ describe("main", () => {
     });
   });
 
-  it("fails for a stub command", async () => {
-    expect(await runMain(["drill"])).toEqual({ code: 1, out: "", err: "nightaudit drill: not implemented yet" });
+  it.each(["run", "status", "report"])("passes the folder to %s", async (name) => {
+    const cwd = fileURLToPath(new URL("../fixtures", import.meta.url));
+    expect(await runMain([name], cwd)).toEqual({ code: 1, out: "", err: expect.stringContaining(`nightaudit ${name}: Invalid nightaudit.yml`) as string });
   });
 
   it("runs as a script under plain Node", () => {

@@ -145,7 +145,8 @@ describe("the report of a run", () => {
     expect(err).toEqual([expect.stringMatching(/not an https URL/)]);
     expect(err.join()).not.toContain("very-secret-path");
     expect(onMain(`docs/nights/${NIGHT}.md`)).toContain("# Night Audit");
-    expect(existsSync(join(fork.clone.dir, "docs/nights"))).toBe(false);
+    expect(existsSync(join(fork.clone.dir, `docs/nights/${NIGHT}.html`))).toBe(false);
+    expect(existsSync(join(fork.clone.dir, `docs/nights/runlog-${NIGHT}.md`))).toBe(true);
     expect(world.slackPosts).toEqual([]);
   });
 

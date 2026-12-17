@@ -18,3 +18,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T13 | Guardrails and merge policy | 2026-12-17 10:06:31 | sess_9fd51879b6b74ee8 | 1 |
 | T14 | The Omega workflow | 2026-12-17 10:32:24 | sess_d880559e808b4d40 | 1 |
 | T15 | Reports | 2026-12-17 10:50:04 | sess_612ac2f12c6a8b9f | 1 |
+| T16 | Run loop, heartbeat and the drill | 2026-12-17 11:11:18 | sess_d820e1a70ab8b262 | 1 |

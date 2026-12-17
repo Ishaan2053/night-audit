@@ -1,0 +1,69 @@
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join, posix } from "node:path";
+import type { Clock } from "../clock.ts";
+import type { LedgerView } from "../ledger/view.ts";
+import { nightOf } from "../report/night.ts";
+import { appendBeat, lastBeat, readBeats, type Beat } from "./beats.ts";
+import { renderRunLog } from "./run-log.ts";
+import { openStep } from "./steps.ts";
+
+const BEAT_MS = 60_000;
+
+export interface HeartbeatOptions {
+  /** The audited repository. */
+  repo: string;
+  /** `report.markdownDir` */
+  markdownDir: string;
+  ledger: LedgerView;
+  clock: Clock;
+  log: (line: string) => void;
+  redact: (text: string) => string;
+  hours: number | undefined;
+}
+
+/** Relative to the repository. */
+export function runLogPath(markdownDir: string, night: string): string {
+  return posix.join(markdownDir, `runlog-${night}.md`);
+}
+
+function writeRunLog({ repo, markdownDir, ledger, redact }: HeartbeatOptions, night: string): void {
+  const file = join(repo, runLogPath(markdownDir, night));
+  const entries = ledger.entries();
+  const text = renderRunLog({ night, beats: readBeats(repo, night), previous: lastBeat(repo, night), entries, redact });
+  mkdirSync(dirname(file), { recursive: true });
+  // Write then rename: a kill during the write leaves the previous log whole.
+  writeFileSync(`${file}.tmp`, text);
+  renameSync(`${file}.tmp`, file);
+}
+
+function record(options: HeartbeatOptions, event: Pick<Beat, "event" | "hours" | "problem">): void {
+  const { repo, ledger, clock, log } = options;
+  try {
+    const at = clock.now().toISOString();
+    const doing = openStep(ledger.entries())?.label ?? null;
+    appendBeat(repo, { at, pid: process.pid, ...event, doing, queue: ledger.queue().length, parked: ledger.parked().length });
+    writeRunLog(options, nightOf(at));
+  } catch (error) {
+    // The audit is worth more than its log. What is missing shows up as a gap.
+    log(`could not write the heartbeat: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/** Does the work with a heartbeat: a line per minute in the log, and the run log rebuilt from it. */
+export async function withHeartbeat<T>(options: HeartbeatOptions, work: () => Promise<T>): Promise<T> {
+  const { clock, hours, redact } = options;
+  record(options, { event: "start", ...(hours !== undefined && { hours }) });
+  const stop = clock.every(BEAT_MS, () => {
+    record(options, { event: "beat" });
+  });
+  try {
+    const result = await work();
+    stop();
+    record(options, { event: "end" });
+    return result;
+  } catch (error) {
+    stop();
+    record(options, { event: "end", problem: redact(error instanceof Error ? error.message : String(error)) });
+    throw error;
+  }
+}

@@ -3,7 +3,7 @@ import { facts, isQuiet, QUIET, sections, type Inline, type Item, type Section }
 
 const MAX_CODE_LENGTH = 500;
 
-function inline(part: Inline): string {
+export function inline(part: Inline): string {
   if (typeof part === "string") return part;
   if ("url" in part) return `[${part.text}](${part.url})`;
   // Inside code, GitHub does not act on mentions, links or HTML.

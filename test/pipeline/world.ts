@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Baseline, FileRanges, Mutant, MutationResult, RepoAdapter, TestRun } from "../../src/adapters/types.ts";
+import type { CliOptions } from "../../src/cli/parser.ts";
 import { runRun } from "../../src/cli/run.ts";
 import { findGit } from "../../src/git/executable.ts";
 import { LEDGER_FILE } from "../../src/ledger/ledger.ts";
@@ -147,7 +148,7 @@ export class World {
   }
 
   /** One `nightaudit run` process. */
-  async run(): Promise<{ code: number; err: string[] }> {
+  async run(options: CliOptions = {}): Promise<{ code: number; err: string[] }> {
     const err: string[] = [];
     const output = {
       out: (line: string) => {
@@ -157,7 +158,7 @@ export class World {
       err: (line: string) => err.push(line),
     };
     const services = { sonar: this.#sonar(), tirion: this.#runTirion, adapters: { detect: (dir: string) => this.adapter(dir) } };
-    const code = await runRun(this.clone, this.env, {}, output, { gh: this.#runGh, clock: this.clock, services, send: this.#send });
+    const code = await runRun(this.clone, this.env, options, output, { gh: this.#runGh, clock: this.clock, services, send: this.#send });
     return { code, err };
   }
 

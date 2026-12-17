@@ -25,8 +25,8 @@ async function nextBatch(deps: PipelineDeps, file: string): Promise<SavedBatch |
 }
 
 /**
- * Audits all commits in the queue, then those that were merged meanwhile, until none is left.
- * Continues where a killed run stopped. Returns the number of commits in its workflows.
+ * Audits all commits in the queue, then those that were merged meanwhile, until none is left or
+ * the time is up. Continues where a killed run stopped. Returns the number of audited commits.
  */
 export async function runPipeline(deps: PipelineDeps): Promise<number> {
   const file = join(deps.git.dir, WORKFLOW_FILE);
@@ -38,6 +38,8 @@ export async function runPipeline(deps: PipelineDeps): Promise<number> {
       commit: (sha, stage) => runCommitStep(deps, sha, stage),
       reporter: ({ id, shas }) => runReporterStep(deps, id, shas),
     });
-    commits += batch.shas.length;
+    const left = new Set(deps.ledger.queue());
+    commits += batch.shas.filter((sha) => !left.has(sha)).length;
+    if (deps.timeUp?.() === true) return commits;
   }
 }

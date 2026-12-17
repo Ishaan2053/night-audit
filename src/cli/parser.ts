@@ -18,7 +18,7 @@ export const COMMANDS = {
     options: ["upstream", "from", "count", "interval"],
     flags: ["once"],
   },
-  drill: { summary: "pull-the-plug drill: kill mid-step, restart, check for duplicates", options: [] },
+  drill: { summary: "pull-the-plug drill: kill mid-step, restart, check for duplicates", options: ["repo"] },
 } as const satisfies Record<string, CommandSpec>;
 
 export type CommandName = keyof typeof COMMANDS;

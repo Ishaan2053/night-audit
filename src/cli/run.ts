@@ -7,11 +7,14 @@ import { CONFIG_FILE, loadConfig, type Env } from "../config/load.ts";
 import type { NightAuditConfig } from "../config/schema.ts";
 import { openGit } from "../git/command.ts";
 import { ghCli, PullRequests, type Gh } from "../git/github.ts";
+import { withHeartbeat } from "../heartbeat/heartbeat.ts";
 import { LedgerLockedError } from "../ledger/lock.ts";
 import { LEDGER_FILE, openLedger } from "../ledger/ledger.ts";
 import { runPipeline } from "../pipeline/run.ts";
 import type { PipelineDeps } from "../pipeline/types.ts";
+import { watch, type WatchResult } from "../pipeline/watch.ts";
 import { publishReports } from "../report/publish.ts";
+import { createRedactor } from "../report/redact.ts";
 import { SonarClient } from "../sonar/client.ts";
 import { runTirion } from "../tirion/run.ts";
 import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
@@ -49,7 +52,25 @@ export interface RunOverrides {
   services?: Partial<Pick<PipelineDeps, "sonar" | "tirion" | "adapters">>;
 }
 
-async function runIn(cwd: string, env: Env, output: CliOutput, overrides: RunOverrides): Promise<void> {
+const MAX_HOURS = 168;
+
+/** Reads `--hours`. Throws when it makes no sense. */
+function parseHours(given: string | true | undefined): number | undefined {
+  if (given === undefined) return undefined;
+  const hours = typeof given === "string" && /^\d{1,3}(?:\.\d{1,3})?$/.test(given) ? Number(given) : 0;
+  if (hours > 0 && hours <= MAX_HOURS) return hours;
+  throw new Error(`--hours must be a number above 0, at most ${String(MAX_HOURS)}, such as 7 or 0.5; got "${String(given)}"`);
+}
+
+/** Without a time limit, the run ends when nothing is left to audit. */
+async function audit(deps: PipelineDeps, hours: number | undefined): Promise<WatchResult> {
+  if (hours !== undefined) return watch(deps, hours);
+  const commits = await runPipeline(deps);
+  deps.log(commits === 0 ? "nothing merged, nothing to audit" : "the queue is empty");
+  return { commits };
+}
+
+async function runIn(cwd: string, env: Env, hours: number | undefined, output: CliOutput, overrides: RunOverrides): Promise<void> {
   const { clock = systemClock, services = {} } = overrides;
   const { config, secrets } = loadConfig(join(cwd, CONFIG_FILE), env);
   const now = (): Date => clock.now();
@@ -58,8 +79,8 @@ async function runIn(cwd: string, env: Env, output: CliOutput, overrides: RunOve
   };
   const ledger = openLedger(join(cwd, LEDGER_FILE), { now });
   const git = openGit(cwd);
-  try {
-    const commits = await runPipeline({
+  const work = async (): Promise<void> => {
+    const deps: PipelineDeps = {
       config,
       ledger,
       clock,
@@ -69,10 +90,17 @@ async function runIn(cwd: string, env: Env, output: CliOutput, overrides: RunOve
       sonar: services.sonar ?? new SonarClient({ projectKey: config.sonar.projectKey, token: secrets.sonarToken, clock }),
       tirion: services.tirion ?? ((request) => runTirion(request, { clock, env: { ...env } })),
       adapters: services.adapters ?? configuredAdapters(config, cwd),
-    });
-    log(commits === 0 ? "nothing merged, nothing to audit" : "the queue is empty");
+    };
+    const { commits, problem } = await audit(deps, hours);
+    // Without any finished commit, the report says that nothing was merged. That must be known.
+    const isQuiet = problem === undefined && ledger.queue().length === 0;
     // Not a step of the workflow: one night can have many workflows, but has one report.
-    await publishReports({ config, secrets, git, ledger, clock, log, send: overrides.send });
+    if (commits > 0 || isQuiet) await publishReports({ config, secrets, git, ledger, clock, log, send: overrides.send });
+    if (problem !== undefined) throw problem;
+  };
+  try {
+    const redact = createRedactor(Object.values(secrets) as (string | undefined)[]);
+    await withHeartbeat({ repo: cwd, markdownDir: config.report.markdownDir, ledger, clock, log, redact, hours }, work);
   } finally {
     ledger.close();
   }
@@ -85,12 +113,15 @@ export async function runRun(
   output: CliOutput,
   overrides: RunOverrides = {},
 ): Promise<number> {
-  if (options["hours"] !== undefined) {
-    output.err("nightaudit run: --hours is not implemented yet; without it, the run ends when the queue is empty");
+  let hours;
+  try {
+    hours = parseHours(options["hours"]);
+  } catch (error) {
+    output.err(`nightaudit run: ${error instanceof Error ? error.message : String(error)}`);
     return EXIT_USAGE;
   }
   try {
-    await runIn(cwd, env, output, overrides);
+    await runIn(cwd, env, hours, output, overrides);
     return EXIT_OK;
   } catch (error) {
     if (error instanceof LedgerLockedError) {

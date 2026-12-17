@@ -58,6 +58,8 @@ export async function runCommitStep(deps: PipelineDeps, sha: string, stage: Comm
   const key = `${sha}:${stage}` as const;
   // A commit leaves the queue when one of its stages is parked.
   if (!ledger.queue().includes(sha) || ledger.status(key).state === "done") return "skipped";
+  // Not begun yet: the commit stays in the queue for the next run.
+  if (deps.timeUp?.() === true && ledger.status(`${sha}:intake`).state === "none") return "skipped";
   return recordStep(deps, key, `${shortSha(sha)} ${stage}`, () => {
     const attempt = ledger.entries().filter((entry) => entry.type === "step" && entry.key === key).length;
     return STAGES[stage]({ deps, sha, key, attempt });
@@ -68,8 +70,12 @@ export async function runCommitStep(deps: PipelineDeps, sha: string, stage: Comm
 export async function runReporterStep(deps: PipelineDeps, batchId: string, shas: readonly string[]): Promise<StepOutcome> {
   const key = `${batchId}:reporter` as const;
   if (["done", "parked"].includes(deps.ledger.status(key).state)) return "skipped";
+  const queue = new Set(deps.ledger.queue());
+  const audited = shas.filter((sha) => !queue.has(sha));
+  // The time was up before the first commit. The next run uses the same batch id.
+  if (audited.length === 0) return "skipped";
   return recordStep(deps, key, "reporter", () => {
-    const summary = summarize(deps.ledger, shas);
+    const summary = summarize(deps.ledger, audited);
     const { commits, parked, merged } = summary;
     deps.log(`audited ${String(commits)} commits: ${String(merged)} fixes merged, ${String(parked)} commits parked`);
     return Promise.resolve(summary);

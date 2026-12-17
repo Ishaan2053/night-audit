@@ -77,6 +77,20 @@ function overallState(states: readonly CheckState[]): PullRequestChecks["state"]
 }
 
 /**
+ * All pull requests from a branch of this repository, in any state: first the open ones, then the
+ * newest. Forks are ignored, since anyone can open one from a branch with the same name.
+ */
+export async function pullsFromBranch(gh: Gh, repo: string, branch: string): Promise<PullRequest[]> {
+  const fields = "number,url,state,headRefName,headRefOid,isCrossRepository";
+  const args = ["pr", "list", "--head", branch, "--state", "all", "--limit", "100", "--json", fields, "--repo", repo];
+  const listed = JSON.parse(await gh(args)) as ListedPullRequest[];
+  return listed
+    .filter((pr) => !pr.isCrossRepository && pr.headRefName === branch)
+    .sort((a, b) => Number(b.state === "OPEN") - Number(a.state === "OPEN") || b.number - a.number)
+    .map(({ number, url, state, headRefOid }) => ({ number, url, state, branch, headSha: headRefOid }));
+}
+
+/**
  * Pull requests of one repository. Every change goes through the ledger, so it happens once
  * per step even when the process is killed halfway.
  */
@@ -92,18 +106,9 @@ export class PullRequests {
     this.#ledger = ledger;
   }
 
-  /**
-   * The pull request from a branch of this repository: the open one, else the newest. Forks
-   * are ignored, since anyone can open one from a branch with the same name.
-   */
+  /** The pull request from a branch of this repository: the open one, else the newest. */
   async findByBranch(branch: string): Promise<PullRequest | undefined> {
-    const fields = "number,url,state,headRefName,headRefOid,isCrossRepository";
-    const args = ["list", "--head", branch, "--state", "all", "--limit", "100", "--json", fields];
-    const listed = JSON.parse(await this.#pr(args)) as ListedPullRequest[];
-    const own = listed.filter((pr) => !pr.isCrossRepository && pr.headRefName === branch);
-    own.sort((a, b) => Number(b.state === "OPEN") - Number(a.state === "OPEN") || b.number - a.number);
-    const pr = own[0];
-    return pr && { number: pr.number, url: pr.url, state: pr.state, branch, headSha: pr.headRefOid };
+    return (await pullsFromBranch(this.#gh, this.#repo, branch))[0];
   }
 
   /** Effect `<step>:pr`. */

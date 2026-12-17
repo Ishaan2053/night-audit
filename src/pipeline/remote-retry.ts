@@ -6,7 +6,8 @@ import type { PipelineDeps } from "./types.ts";
 const NETWORK_PROBLEM =
   /HTTP (?:429|5\d\d)|rate limit|time(?:d )?out|connection|error connecting|could not resolve|network|\bEOF\b/i;
 
-function isTemporary(error: unknown): boolean {
+/** Whether a git or GitHub operation failed in a way that can be over later. */
+export function isTemporary(error: unknown): error is Error {
   if (error instanceof RemoteError) return true;
   return error instanceof CommandError && NETWORK_PROBLEM.test(error.message);
 }

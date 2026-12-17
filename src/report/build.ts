@@ -51,6 +51,8 @@ export interface NightReport {
   };
   /** Survivors that no new test kills. */
   survivors: (Mutant & { commit: string })[];
+  /** Commits with mutants of which the tool could not test any. */
+  untested: string[];
   /** Changed lines that were not mutated, because the budget was used up. */
   skippedLines: number;
   issues: { found: number; fixMerged: number; fixWaiting: number };
@@ -131,6 +133,12 @@ function remainingSurvivors(audit: Audit): NightReport["survivors"] {
     .map((mutant) => ({ ...mutant, commit: shortSha(audit.sha) }));
 }
 
+function isUntested({ results: { mutator } }: Audit): boolean {
+  if (mutator === undefined) return false;
+  const { killed, survived, flakyKills, errors } = mutator.counts;
+  return errors > 0 && killed + survived + flakyKills === 0;
+}
+
 function fixedIssues(audit: Audit, state: ReportedPull["state"]): number {
   const delivered = deliveredFix(audit, "analyst");
   return delivered?.pull.state === state ? delivered.fix.issues.length : 0;
@@ -181,6 +189,7 @@ export function buildReport(
       killedByNewTests: sum((audit) => killedByNewTests(audit).length),
     },
     survivors: audits.flatMap(remainingSurvivors),
+    untested: audits.filter(isUntested).map(({ sha }) => shortSha(sha)),
     skippedLines: sum(({ results }) =>
       (results.mutator?.skipped ?? []).reduce((lines, { start, end }) => lines + end - start + 1, 0),
     ),

@@ -90,7 +90,7 @@ function bugItem({ sha, file, name, output, pull }: NightReport["bugs"][number])
   return { line: [{ code: `${file}: ${name}` }, " fails on ", { code: sha }, ...link], output };
 }
 
-function accuracyItems({ mutants, skippedLines }: NightReport): Item[] {
+function accuracyItems({ mutants, skippedLines, untested }: NightReport): Item[] {
   const notes: string[] = [];
   if (skippedLines > 0) notes.push(`${count(skippedLines, "changed line")} not mutated: the budget was used up.`);
   if (mutants.unattributed > 0) {
@@ -99,7 +99,12 @@ function accuracyItems({ mutants, skippedLines }: NightReport): Item[] {
   if (mutants.inconclusive > 0) {
     notes.push(`${count(mutants.inconclusive, "mutant")} without a result: only unstable tests failed, or the tool had an error.`);
   }
-  return notes.map((note) => ({ line: [note] }));
+  return [
+    ...notes.map((note) => ({ line: [note] })),
+    ...untested.map((sha) => ({
+      line: ["No mutant of ", { code: sha }, " could be tested, so nothing is known about its tests."],
+    })),
+  ];
 }
 
 /** The details, with what needs a person first. Empty sections are left out. */

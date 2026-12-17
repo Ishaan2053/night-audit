@@ -85,6 +85,17 @@ Expected and seen: two mutants survive on line 8 of `src/py_sample/__init__.py`,
 exactly 50. Tirion's tests kill both, only files under `tests/` change, and the pull request is merged on
 the fake GitHub. It took 111 s. Inside the sandbox it failed at `pip install -e`.
 
+### The Python adapter alone
+
+Needs `python3` with `venv` and access to PyPI, but no account. It also checks that mutants are tested when
+the test ids are not ASCII (`ids=str`), which ended in `error` for every mutant before T22.
+
+```sh
+NIGHTAUDIT_LIVE=1 pnpm exec vitest run test/adapters/python.live.test.ts --disable-console-intercept
+```
+
+Expected: both tests pass. The test with non-ASCII ids was added in T22 and has not been run yet.
+
 ## (c) The drill
 
 Needs no account. Git, Omega, the ledger and the `kill -9` are real; the rest are fakes.

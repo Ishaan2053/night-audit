@@ -87,6 +87,28 @@ describe("nightaudit run", () => {
     expect(world.gh.pulls).toHaveLength(1);
   });
 
+  it.each([
+    ["warns when no mutant could be tested", "fine\nfine\n", 2, [expect.stringContaining("warning: the mutation tool could not test any of the 2 mutants")]],
+    ["does not warn about one error among killed mutants", "fine\nfine\n", 1, []],
+  ])("%s, and finishes the commit", async (_name, source, errors, warnings) => {
+    const sha = merge(source);
+    world.adapter = (dir) => {
+      const adapter = new FakeAdapter(dir);
+      const mutate = adapter.mutate.bind(adapter);
+      adapter.mutate = async (files) => {
+        const result = await mutate(files);
+        const mutants = result.mutants.map((mutant, index) => (index < errors ? { ...mutant, status: "error" as const } : mutant));
+        return { ...result, mutants };
+      };
+      return adapter;
+    };
+    await run();
+    expect(world.lines.filter((line) => line.includes("warning:"))).toEqual(warnings);
+    expect(reasons()).toEqual([]);
+    expect(world.ledger.status(`${sha}:mutator`)).toMatchObject({ result: { counts: { errors, killed: 2 - errors } } });
+    expect(world.ledger.status(`${sha}:gatekeeper`).state).toBe("done");
+  });
+
   it("uses the line numbers of the current main for an older commit", async () => {
     merge("fine\n");
     await run();

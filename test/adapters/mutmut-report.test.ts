@@ -62,7 +62,7 @@ source_paths = ["src"]
 also_copy = ["tests","tox.ini"]
 only_mutate = ["src/[[]id].py"]
 process_isolation = "fork"
-pytest_add_cli_args = ["--no-cov","-p","no:cacheprovider"]
+pytest_add_cli_args = ["--no-cov","-p","no:cacheprovider","-o","disable_test_id_escaping_and_forfeit_all_rights_to_community_support=true"]
 `);
   });
 

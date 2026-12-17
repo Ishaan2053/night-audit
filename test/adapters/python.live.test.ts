@@ -1,7 +1,7 @@
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createPythonAdapter } from "../../src/adapters/python.ts";
 
 const FIXTURE = join(import.meta.dirname, "../fixtures/py-sample");
@@ -9,11 +9,11 @@ const FIXTURE = join(import.meta.dirname, "../fixtures/py-sample");
 // Installs packages from PyPI.
 describe.skipIf(process.env["NIGHTAUDIT_LIVE"] !== "1")("Python adapter on the fixture", () => {
   let dir: string;
-  beforeAll(() => {
+  beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "nightaudit-live-"));
     cpSync(FIXTURE, join(dir, "repo"), { recursive: true });
   });
-  afterAll(() => {
+  afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -66,5 +66,31 @@ describe.skipIf(process.env["NIGHTAUDIT_LIVE"] !== "1")("Python adapter on the f
     const reason: unknown = expect.stringContaining("test_twice");
     expect(broken).toMatchObject({ status: "unsupported", mutants: [], reason });
     expect(readFileSync(join(repo, "pyproject.toml"), "utf8")).toBe(manifest);
+  });
+
+  it("tests mutants when the test ids are not ASCII", { timeout: 600_000 }, async () => {
+    const repo = join(dir, "repo");
+    const path = "src/py_sample/units.py";
+    writeFileSync(join(repo, path), 'def per(unit):\n    return "per " + unit\n');
+    const test = [
+      "import pytest",
+      "",
+      "from py_sample.units import per",
+      "",
+      "",
+      String.raw`@pytest.mark.parametrize("unit", ["m", "10\u207b\u00b2"], ids=str)`,
+      "def test_per(unit):",
+      '    assert per(unit) == "per " + unit',
+      "",
+    ];
+    writeFileSync(join(repo, "tests/test_units.py"), test.join("\n"));
+    const adapter = createPythonAdapter({ mutationWorkers: 2 }).detect(repo);
+    if (adapter === undefined) throw new Error("The fixture was not detected");
+    await adapter.install();
+    const result = await adapter.mutate([{ path, ranges: [{ start: 1, end: 2 }] }], { mutants: 80, timeoutMs: 120_000 });
+    expect(result.status).toBe("tested");
+    const statuses = result.mutants.map(({ status }) => status);
+    expect(statuses).toContain("killed");
+    expect(statuses).not.toContain("error");
   });
 });

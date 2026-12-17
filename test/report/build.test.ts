@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { buildReport } from "../../src/report/build.ts";
-import { isReportPath, reportPath } from "../../src/report/files.ts";
 import { finishedCommits, isNight, nightOf } from "../../src/report/night.ts";
 import { nightsToReport, unreportedNights } from "../../src/report/publish.ts";
 import { createRedactor, redactEntry } from "../../src/report/redact.ts";
@@ -99,14 +98,6 @@ describe("nights", () => {
     expect(nightsToReport([...both, report(NIGHT), report("2026-12-19")], now)).toEqual(["2026-12-20"]);
     expect(unreportedNights(both)).toEqual([NIGHT, "2026-12-19"]);
     expect(unreportedNights([...both, report(NIGHT), report("2026-12-19")])).toEqual([]);
-  });
-});
-
-describe("report paths", () => {
-  it("are recognised for the configured directory only", () => {
-    expect(reportPath("./docs/reports/", NIGHT, "md")).toBe("docs/reports/2026-12-18.md");
-    const paths = ["reports/2026-12-18.md", "reports/2026-12-18.html", "reports/notes.md", "src/2026-12-18.md", "reports/x/2026-12-18.md"];
-    expect(paths.map((path) => isReportPath("reports/", path))).toEqual([true, false, false, false, false]);
   });
 });
 

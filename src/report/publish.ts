@@ -7,7 +7,7 @@ import type { LedgerEntry } from "../ledger/entries.ts";
 import type { Ledger } from "../ledger/ledger.ts";
 import { retryRemote } from "../pipeline/remote-retry.ts";
 import { buildReport, type NightReport } from "./build.ts";
-import { reportCommitter, reportPath, writeReportFile, type CommittedReport } from "./files.ts";
+import { reportCommitter, reportPath, writeReportFile, type CommittedReport, type ReportFile } from "./files.ts";
 import { renderHtml } from "./html.ts";
 import { renderMarkdown } from "./markdown.ts";
 import { finishedCommits, nightOf } from "./night.ts";
@@ -54,10 +54,12 @@ function linkTo({ repo, mainBranch }: NightAuditConfig, path: string): string {
 }
 
 /**
- * Effect `<night>:reporter:report-<hash of the text>`: a night that gets more commits later is
+ * Commits the Markdown, with the other files in the same commit.
+ *
+ * Effect `<night>:reporter:report-<hash of the Markdown>`: a night that gets more commits later is
  * committed again, the same text is not. Returns the link to the report.
  */
-async function commitMarkdown(deps: PublishDeps, report: NightReport): Promise<string> {
+async function commitMarkdown(deps: PublishDeps, report: NightReport, others: readonly ReportFile[]): Promise<string> {
   const { config, git, ledger, log } = deps;
   const text = renderMarkdown(report);
   const path = reportPath(config.report.markdownDir, report.night, "md");
@@ -65,7 +67,8 @@ async function commitMarkdown(deps: PublishDeps, report: NightReport): Promise<s
   const hash = createHash("sha256").update(text).digest("hex").slice(0, 12);
   const key = `${reporterKey(report.night)}:report-${hash}` as const;
   if (ledger.effectStatus(key).state === "done") return link;
-  const committer = reportCommitter(git, config.mainBranch, path, text);
+  const files = [{ path, content: text }, ...others];
+  const committer = reportCommitter(git, config.mainBranch, files, `docs: Night Audit report ${report.night}`);
   await retryRemote(deps, () =>
     ledger.once<CommittedReport>(key, committer.commit, async () => {
       const result = await committer.find();
@@ -118,12 +121,16 @@ async function publishNight(deps: PublishDeps, night: string): Promise<string[]>
       return undefined;
     }
   };
+  const others: ReportFile[] = [];
   if (config.report.html) {
     await attempt("HTML report", () => {
-      writeReportFile(git.dir, reportPath(config.report.markdownDir, night, "html"), renderHtml(report));
+      const page = { path: reportPath(config.report.markdownDir, night, "html"), content: renderHtml(report) };
+      // First, so that a page that cannot be written to the checkout is still committed.
+      others.push(page);
+      writeReportFile(git.dir, page.path, page.content);
     });
   }
-  const link = await attempt("report", () => commitMarkdown(deps, report));
+  const link = await attempt("report", () => commitMarkdown(deps, report, others));
   await attempt("Slack message", () => notifySlack(deps, report, link));
   return problems;
 }

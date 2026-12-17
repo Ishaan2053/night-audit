@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Clock } from "../../src/clock.ts";
@@ -64,6 +64,8 @@ export class TempFork {
     this.clone.run("remote", "add", "origin", this.origin);
     this.clone.run("remote", "add", "upstream", this.upstream.dir);
     this.clone.run("pull", "--quiet", "origin", "main");
+    // As the README says. Otherwise a pull stops at the HTML page that a run wrote here.
+    appendFileSync(join(this.clone.dir, ".git", "info", "exclude"), "reports/\n");
   }
 
   /** Adds a file to upstream in a commit of its own. */
@@ -74,10 +76,16 @@ export class TempFork {
 
   /** Someone else pushes a commit to the fork's `main`. */
   pushToOrigin(path: string, contents: string): void {
+    this.pushFilesToOrigin({ [path]: contents });
+  }
+
+  /** The same with several files in one commit. */
+  pushFilesToOrigin(files: Record<string, string>): void {
+    const paths = Object.keys(files);
     this.clone.run("pull", "--quiet", "origin", "main");
-    this.clone.write(path, contents);
-    this.clone.run("add", path);
-    this.clone.run("commit", "--quiet", "-m", `fork changes ${path}`);
+    for (const [path, contents] of Object.entries(files)) this.clone.write(path, contents);
+    this.clone.run("add", "--force", ...paths);
+    this.clone.run("commit", "--quiet", "-m", `fork changes ${paths.join(", ")}`);
     this.clone.run("push", "--quiet", "origin", "main");
   }
 

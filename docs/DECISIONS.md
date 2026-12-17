@@ -1,5 +1,19 @@
 # Decisions
 
+## T29: Several report files in one commit
+
+- **This replaces the rule of T15** that the HTML page is only written to the checkout. It is now in the same
+  commit as the Markdown, and still written to the checkout.
+- Only the Markdown decides whether a report is on `main` already, in the effect key and after a kill. A page
+  that could not be made is therefore not added later, unless the Markdown of that night changes.
+- A page that was made but cannot be written to the checkout is still committed. The problem is reported.
+- `reportCommitter` throws when its first file is missing or not text.
+- `isReportPath` takes the name of the run log from `runLogPath`, so the two cannot drift apart.
+- Night Audit does not write to `.git/info/exclude` of the audited clone itself: the README asks the user to.
+  The tests do the same in their clones, so their pulls show that git replaces the ignored page.
+- The exclude line only helps while the page is untracked. After a pull it is tracked, and a second run in the
+  same night changes it, so the next pull stops again. The README names `git restore` for that case.
+
 ## T28: The planned end after a kill
 
 - **This replaces the rule of T16** that `--hours` counts from the new start after a kill. A start beat now

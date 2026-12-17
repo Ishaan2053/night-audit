@@ -30,3 +30,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T26 | Retry machine failures | 2026-12-17 17:04:21 | sess_3303e8f2ee0ffe44 | 1 |
 | T27 | The retry command | 2026-12-17 17:14:56 | sess_274f421afe3770dd | 1 |
 | T28 | Keep the planned end after a kill | 2026-12-17 17:26:46 | sess_7d8c021f6f6ed5fb | 1 |
+| T29 | Commit several report files at once | 2026-12-17 17:39:03 | sess_f6fa78599752f0d3 | 1 |

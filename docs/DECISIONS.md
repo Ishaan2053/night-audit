@@ -1,5 +1,19 @@
 # Decisions
 
+## T24: Machine or commit failure
+
+- `src/pipeline/failure.ts` sorts errors into `machine` and `commit`. Nothing uses the result yet (T25, T26).
+  What is not recognised counts as `commit`, so that nothing is repeated forever.
+- Where two rules of the ticket apply to the same error:
+  - A rejected push is `commit`, whatever else its text says.
+  - An installation that timed out or met a full disk is tried again, even if its output also has a text
+    such as `ERESOLVE`: npm prints that as a warning too. A network text does not outweigh such a text,
+    because package names can contain `network` or `connection`.
+  - Several errors at once (`AggregateError`) are tried again only if every machine error among them allows it.
+- A plain HTTP 403 of `gh` is not a sign-in error, because GitHub also answers rate limits with it.
+- The texts for a full disk and the like count in any error, not only in those with a `code`: the StrykerJS
+  adapter passes on only the text.
+
 ## T23: Ledger format for retries and evidence
 
 - New in the format; nothing writes it yet:

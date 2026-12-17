@@ -3,7 +3,8 @@ import { RemoteError } from "../git/remote.ts";
 import { withRetry } from "../retry.ts";
 import type { PipelineDeps } from "./types.ts";
 
-const NETWORK_PROBLEM =
+/** In the message of a git or gh command. */
+export const NETWORK_PROBLEM =
   /HTTP (?:429|5\d\d)|rate limit|time(?:d )?out|connection|error connecting|could not resolve|network|\bEOF\b/i;
 
 /** Whether a git or GitHub operation failed in a way that can be over later. */

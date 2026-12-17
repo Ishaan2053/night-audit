@@ -1,8 +1,9 @@
 import { testKey } from "../adapters/baseline.ts";
 import type { Baseline, FileRanges, RepoAdapter, TestCase, TestRun } from "../adapters/types.ts";
 import type { Git } from "../git/command.ts";
-import { diffFiles, touchedPaths, type LineRange } from "../git/diff.ts";
+import { diffFiles, diffText, touchedPaths, type FileText, type LineRange } from "../git/diff.ts";
 import { resolveCommit } from "../git/remote.ts";
+import { testProblems } from "./test-rules.ts";
 
 async function untrackedFiles(worktree: Git): Promise<string[]> {
   const stdout = await worktree.run(["ls-files", "--others", "--exclude-standard", "-z"]);
@@ -73,6 +74,18 @@ export class FixCheckout {
       return status === "modified" && ranges.length > 0 && lines.every((range) => isInside(range, ranges));
     };
     return files.filter(({ path, status, ranges }) => !isAllowed(path, status, ranges)).map(({ path }) => path);
+  }
+
+  /**
+   * What was done to the tests of the base other than adding to them, as `file: line`. Tests that
+   * Tirion added itself are not in the base, so a later attempt may rewrite them.
+   */
+  async changedTests(head: string): Promise<string[]> {
+    const files = await diffText(this.worktree, this.#base, head);
+    const oldText = async ({ path, status }: FileText): Promise<string> =>
+      status === "modified" && path.endsWith(".py") ? this.worktree.run(["cat-file", "blob", `${this.#base}:${path}`]) : "";
+    const problems = await Promise.all(files.map(async (file) => testProblems(file, await oldText(file), this.adapter)));
+    return problems.flat();
   }
 
   /** Runs the tests. `lost` are tests that passed before and are now skipped or gone. */

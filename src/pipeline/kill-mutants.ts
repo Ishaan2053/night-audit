@@ -13,6 +13,7 @@ import {
   recordAttempt,
   type MutantAttempts,
 } from "./guardrails.ts";
+import { describeTestProblems } from "./test-rules.ts";
 import { resultOf, shortSha, type FixOutcome } from "./types.ts";
 
 const MAX_FAILURE_LENGTH = 2000;
@@ -33,6 +34,16 @@ async function remainingSurvivors({ context, checkout, meter }: FixJob): Promise
   const result = await meter.time(() => checkout.adapter.mutate(sourceFiles(files, checkout.adapter), budget));
   if (result.status === "unsupported") throw new Error(`the new tests could not be checked: ${result.reason}`);
   return accountKills(result.mutants, baseline.flaky).survived;
+}
+
+/**
+ * Whether mutants survive now that were killed before. As many as the first run could not judge may
+ * be new among the survivors: those were never known to be killed.
+ */
+function killsFewer({ context }: FixJob, survivors: readonly Mutant[]): boolean {
+  const { survivors: before, counts } = resultOf(context, "mutator");
+  const known = new Set(before.map(mutantKey));
+  return survivors.filter((mutant) => !known.has(mutantKey(mutant))).length > counts.flakyKills + counts.errors;
 }
 
 async function attemptKill(job: FixJob, mutants: readonly Mutant[], previous: string): Promise<Attempt> {
@@ -60,11 +71,15 @@ async function attemptKill(job: FixJob, mutants: readonly Mutant[], previous: st
     const others = paths.filter((path) => !adapter.isTestPath(path));
     return { state: "stopped", reason: `Tirion changed files that are not tests: ${others.join(", ")}` };
   }
+  const changed = await checkout.changedTests(head);
+  if (changed.length > 0) return { state: "stopped", reason: describeTestProblems(changed) };
   const { failed, lost } = await meter.time(() => checkout.test(baseline));
   if (lost.length > 0) return { state: "stopped", reason: `Tirion removed or skipped tests: ${lost.join(", ")}` };
   const failures = failed.filter((test) => classifyNewTestFailure(test, baseline, paths, adapter) === "suspected-bug");
   if (failures.length > 0) return { state: "suspected-bug", head, failures };
-  return { state: "tested", head, survivors: await remainingSurvivors(job) };
+  const survivors = await remainingSurvivors(job);
+  if (killsFewer(job, survivors)) return { state: "stopped", reason: "the new tests kill fewer mutants than before" };
+  return { state: "tested", head, survivors };
 }
 
 /** After an accepted attempt, an error only ends the work: the tests so far are kept. */

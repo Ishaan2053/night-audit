@@ -4,6 +4,7 @@ import type { IssueLocation, SonarIssue, TouchedFile } from "../sonar/issues.ts"
 
 const COMMON_RULES = [
   "Never weaken a test: do not delete, skip or rename tests, and do not remove or loosen assertions.",
+  "In test files that already exist, only add lines. Put new cases at the end of a table: the ids of tests can contain the position. The only line you may change is an import that needs more names.",
   "Do not change configuration, dependencies, lockfiles or CI workflows.",
   "Do not commit, push, switch branches or open pull requests. Leave your changes in the working tree.",
   "Do not ask questions and do not use the network. If you cannot finish, say why and stop.",

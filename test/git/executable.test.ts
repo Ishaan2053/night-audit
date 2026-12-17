@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { findGh, findGit } from "../../src/git/executable.ts";
+import { findGh, findGit, findPackageManager } from "../../src/git/executable.ts";
 
 describe("findGit", () => {
   let dir: string;
@@ -28,5 +28,20 @@ describe("findGit", () => {
   it("names the directories it searched when there is none", () => {
     expect(() => findGit([dir])).toThrow(`git not found in ${dir}`);
     expect(() => findGh([dir])).toThrow(`gh not found in ${dir}`);
+  });
+});
+
+describe("findPackageManager", () => {
+  it("prefers the program and falls back to Corepack", () => {
+    const dir = mkdtempSync(join(tmpdir(), "nightaudit-pm-"));
+    try {
+      expect(() => findPackageManager("yarn", [dir])).toThrow(`yarn not found in ${dir}`);
+      writeFileSync(join(dir, "corepack"), "", { mode: 0o755 });
+      expect(findPackageManager("yarn", [dir])).toEqual([join(dir, "corepack"), "yarn"]);
+      writeFileSync(join(dir, "yarn"), "", { mode: 0o755 });
+      expect(findPackageManager("yarn", [dir])).toEqual([join(dir, "yarn")]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

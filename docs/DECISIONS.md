@@ -1,5 +1,33 @@
 # Decisions
 
+## T09: TypeScript adapter
+
+- `detect(repo)` returns an adapter for that checkout, which has the other methods. They take no
+  repository argument, as in the ticket.
+- StrykerJS is pinned to 10.1.1. The repository's own copy is used when it has the runner plugin
+  and the same major version. Otherwise it is installed under `toolDir`, which the caller chooses
+  and which is kept between runs. `typescript` goes with it: without it Stryker crashes on a
+  repository that has a `tsconfig.json`.
+- The line ranges are entries of `mutate` in the generated config, not `--mutate` arguments. They
+  mean the same, but the argument is split at commas and the budget check reads the config.
+- A range limits mutants to those completely inside it, so a mutant that starts above the changed
+  lines is not made.
+- Stryker's filter for related tests is off (`vitest.related`, `jest.enableFindRelatedTests`).
+  With it, a commit that adds an untested file ends in an error. Without it, the mutants there are reported. They are `survived` rather than
+  `no-coverage` when no test loads any of the mutated files: Stryker then has no coverage data.
+- To apply the budget, Stryker first lists its mutants (`stryker serve stdio`, the `discover`
+  request). Ranges are then cut at whole lines, earlier lines first. What is cut off is returned
+  in `skipped` with the reason `budget`.
+- Mutants carry `killedBy`, which the flaky-test accounting (T13) needs. Mutants turned off by a
+  `Stryker disable` comment are left out. `baselineFlaky` also returns tests that always fail.
+- Tests start through the runner's own script with Node, with its default config. Options in the
+  repository's `test` script are not used, and Yarn Plug'n'Play is not supported.
+- Installs, tests and Stryker run without the GitHub, SonarQube and Slack secrets.
+- `isTestPath` accepts `test`, `tests` and `spec` only at the top level. Deeper, they can be
+  shipped code, and such a change must not count as test-only.
+- Package managers are looked up next to Node and in fixed directories, like git. Corepack is the
+  fallback.
+
 ## T08: Replay mode
 
 - `--from` is exclusive: replay starts with the commit after it, like `lastAuditedSha`. To feed

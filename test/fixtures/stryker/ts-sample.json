@@ -1,0 +1,273 @@
+{
+  "files": {
+    "src/price.ts": {
+      "language": "typescript",
+      "mutants": [
+        {
+          "id": "0",
+          "mutatorName": "BlockStatement",
+          "replacement": "{}",
+          "statusReason": "expected undefined to be 180 // Object.is equality",
+          "status": "Killed",
+          "static": false,
+          "testsCompleted": 1,
+          "duration": 5.002561999999898,
+          "killedBy": [
+            "0"
+          ],
+          "coveredBy": [
+            "0"
+          ],
+          "location": {
+            "end": {
+              "column": 2,
+              "line": 4
+            },
+            "start": {
+              "column": 68,
+              "line": 2
+            }
+          }
+        },
+        {
+          "id": "1",
+          "mutatorName": "ArithmeticOperator",
+          "replacement": "price + price * percent / 100",
+          "statusReason": "expected 220 to be 180 // Object.is equality",
+          "status": "Killed",
+          "static": false,
+          "testsCompleted": 1,
+          "duration": 5.710078999999951,
+          "killedBy": [
+            "0"
+          ],
+          "coveredBy": [
+            "0"
+          ],
+          "location": {
+            "end": {
+              "column": 41,
+              "line": 3
+            },
+            "start": {
+              "column": 10,
+              "line": 3
+            }
+          }
+        },
+        {
+          "id": "2",
+          "mutatorName": "ArithmeticOperator",
+          "replacement": "price * percent * 100",
+          "statusReason": "expected -199800 to be 180 // Object.is equality",
+          "status": "Killed",
+          "static": false,
+          "testsCompleted": 1,
+          "duration": 5.355385000000069,
+          "killedBy": [
+            "0"
+          ],
+          "coveredBy": [
+            "0"
+          ],
+          "location": {
+            "end": {
+              "column": 41,
+              "line": 3
+            },
+            "start": {
+              "column": 18,
+              "line": 3
+            }
+          }
+        },
+        {
+          "id": "4",
+          "mutatorName": "BlockStatement",
+          "replacement": "{}",
+          "statusReason": "expected undefined to be true // Object.is equality",
+          "status": "Killed",
+          "static": false,
+          "testsCompleted": 1,
+          "duration": 4.163929000000053,
+          "killedBy": [
+            "1"
+          ],
+          "coveredBy": [
+            "1"
+          ],
+          "location": {
+            "end": {
+              "column": 2,
+              "line": 9
+            },
+            "start": {
+              "column": 51,
+              "line": 7
+            }
+          }
+        },
+        {
+          "id": "3",
+          "mutatorName": "ArithmeticOperator",
+          "replacement": "price / percent",
+          "statusReason": "expected 199.8 to be 180 // Object.is equality",
+          "status": "Killed",
+          "static": false,
+          "testsCompleted": 1,
+          "duration": 5.307758000000035,
+          "killedBy": [
+            "0"
+          ],
+          "coveredBy": [
+            "0"
+          ],
+          "location": {
+            "end": {
+              "column": 34,
+              "line": 3
+            },
+            "start": {
+              "column": 19,
+              "line": 3
+            }
+          }
+        },
+        {
+          "id": "5",
+          "mutatorName": "ConditionalExpression",
+          "replacement": "true",
+          "statusReason": "expected true to be false // Object.is equality",
+          "status": "Killed",
+          "static": false,
+          "testsCompleted": 1,
+          "duration": 5.053112999999939,
+          "killedBy": [
+            "1"
+          ],
+          "coveredBy": [
+            "1"
+          ],
+          "location": {
+            "end": {
+              "column": 21,
+              "line": 8
+            },
+            "start": {
+              "column": 10,
+              "line": 8
+            }
+          }
+        },
+        {
+          "id": "6",
+          "mutatorName": "ConditionalExpression",
+          "replacement": "false",
+          "statusReason": "expected false to be true // Object.is equality",
+          "status": "Killed",
+          "static": false,
+          "testsCompleted": 1,
+          "duration": 5.207340000000158,
+          "killedBy": [
+            "1"
+          ],
+          "coveredBy": [
+            "1"
+          ],
+          "location": {
+            "end": {
+              "column": 21,
+              "line": 8
+            },
+            "start": {
+              "column": 10,
+              "line": 8
+            }
+          }
+        },
+        {
+          "id": "7",
+          "mutatorName": "EqualityOperator",
+          "replacement": "total > 50",
+          "status": "Survived",
+          "static": false,
+          "testsCompleted": 1,
+          "duration": 1.7770199999999932,
+          "coveredBy": [
+            "1"
+          ],
+          "location": {
+            "end": {
+              "column": 21,
+              "line": 8
+            },
+            "start": {
+              "column": 10,
+              "line": 8
+            }
+          }
+        },
+        {
+          "id": "8",
+          "mutatorName": "EqualityOperator",
+          "replacement": "total < 50",
+          "statusReason": "expected false to be true // Object.is equality",
+          "status": "Killed",
+          "static": false,
+          "testsCompleted": 1,
+          "duration": 4.97551999999996,
+          "killedBy": [
+            "1"
+          ],
+          "coveredBy": [
+            "1"
+          ],
+          "location": {
+            "end": {
+              "column": 21,
+              "line": 8
+            },
+            "start": {
+              "column": 10,
+              "line": 8
+            }
+          }
+        }
+      ],
+      "source": "/** Price after a percentage discount. */\nexport function discounted(price: number, percent: number): number {\n  return price - (price * percent) / 100;\n}\n\n/** Orders of 50 or more ship for free. */\nexport function shipsFree(total: number): boolean {\n  return total >= 50;\n}\n"
+    }
+  },
+  "schemaVersion": "1.0",
+  "thresholds": {
+    "high": 80,
+    "low": 60,
+    "break": null
+  },
+  "testFiles": {
+    "test/price.test.ts": {
+      "tests": [
+        {
+          "id": "0",
+          "name": "applies the discount",
+          "location": {
+            "start": {
+              "column": 1,
+              "line": 4
+            }
+          }
+        },
+        {
+          "id": "1",
+          "name": "ships large orders for free",
+          "location": {
+            "start": {
+              "column": 1,
+              "line": 9
+            }
+          }
+        }
+      ],
+      "source": "import { expect, it } from \"vitest\";\nimport { discounted, shipsFree } from \"../src/price.ts\";\n\nit(\"applies the discount\", () => {\n  expect(discounted(200, 10)).toBe(180);\n});\n\n// Weak on purpose: without a test for exactly 50, the mutant `total > 50` survives.\nit(\"ships large orders for free\", () => {\n  expect(shipsFree(80)).toBe(true);\n  expect(shipsFree(10)).toBe(false);\n});\n"
+    }
+  }
+}

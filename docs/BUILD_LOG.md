@@ -11,3 +11,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T06 | Ledger and idempotent effects | 2026-12-17 08:31:14 | sess_3fa9dbd7cb5200d7 | 1 |
 | T07 | Git and GitHub layer | 2026-12-17 08:40:09 | sess_8c3ac7ea27f19b0f | 1 |
 | T08 | Replay mode | 2026-12-17 08:49:14 | sess_d720fc2bb0136b8a | 1 |
+| T09 | Adapter interface and TypeScript adapter | 2026-12-17 09:07:20 | sess_34402d86deff4cfe | 1 |

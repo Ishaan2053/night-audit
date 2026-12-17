@@ -40,6 +40,13 @@ report:
   markdownDir: reports
   slackWebhookEnv: NIGHTAUDIT_SLACK_WEBHOOK # the variable's name, not the webhook
   html: true
+agents:
+  model: none # none | claude-plan (asks Claude through the claude command, on your plan)
+  claudeModel: sonnet
+  timeoutSec: 120 # one call
+  maxCallsPerCommit: 12 # not used yet
+  review: true # not used yet
+  remember: true # not used yet
 `;
 }
 

@@ -1,5 +1,6 @@
 import type { TraceSink } from "@future-agi/omega-core";
 import type { Baseline, FileRanges, LanguageAdapter, Mutant, SkippedRange } from "../adapters/types.ts";
+import type { AgentRunner, AgentUse } from "../agents/run-agent.ts";
 import type { Clock } from "../clock.ts";
 import type { NightAuditConfig } from "../config/schema.ts";
 import type { Git } from "../git/command.ts";
@@ -26,6 +27,8 @@ export interface PipelineDeps {
   sonar: Pick<SonarClient, "waitForAnalysis" | "newIssues" | "qualityGate">;
   tirion: (request: TirionRequest) => Promise<TirionRun>;
   adapters: Pick<LanguageAdapter, "detect">;
+  /** Asks a model for advice. Without it, only the fixed rules decide. */
+  agents?: AgentRunner;
   /**
    * Whether the run should start nothing new. A commit that was begun is finished, unless the model
    * provider refuses: then it stays in the queue. Without it, never.
@@ -56,6 +59,8 @@ export interface IntakeResult {
 
 export interface AnalystResult {
   issues: SonarIssue[];
+  /** The agents that were asked. Missing when there were none, and in older ledgers. */
+  agents?: AgentUse[];
 }
 
 export interface MutatorResult {
@@ -95,6 +100,8 @@ export type Fix = {
 export interface FixerResult {
   fixes: Fix[];
   used: CommitBudget;
+  /** See `AnalystResult`. */
+  agents?: AgentUse[];
 }
 
 /** What the decision about a pull request was based on. Older ledgers do not have it. */

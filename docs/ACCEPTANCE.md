@@ -120,6 +120,18 @@ Drill: PASS
 
 The drill with `--repo`, on a real repository, has not been run.
 
+## An agent on a Claude plan
+
+Needs `claude`, signed in to a Claude plan. It asks one question through Omega and uses a little of the plan. No
+API key is passed on, and nothing else is contacted.
+
+```sh
+NIGHTAUDIT_LIVE=1 pnpm exec vitest run test/e2e/claude.live.test.ts --disable-console-intercept
+```
+
+Expected: the answer is 42 with `source: "model"`, and the calls and tokens are printed. If it fails, the printed
+`reason` says why. Added in T37 and not run yet.
+
 ## This repository
 
 ```sh

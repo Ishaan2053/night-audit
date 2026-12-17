@@ -38,3 +38,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T34 | StrykerJS on slow suites | 2026-12-17 18:51:22 | sess_36b8937614e47947 | 1 |
 | T35 | Recognise Tirion-built commits | 2026-12-17 19:08:21 | sess_f01a7c0a46cf9f04 | 1 |
 | T36 | Preview the replay supply | 2026-12-17 19:24:55 | sess_bebca4bf005dc2c4 | 1 |
+| T37 | Claude plan as an Omega model | 2026-12-17 19:53:09 | sess_ed981be73390fad0 | 1 |

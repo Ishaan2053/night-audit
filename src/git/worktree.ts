@@ -1,0 +1,51 @@
+import { realpathSync } from "node:fs";
+import { mkdir, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { CommandError, openGit, type Git } from "./command.ts";
+
+/** Relative to the audited repository. */
+export const WORKTREE_DIR = ".nightaudit/worktrees";
+
+export interface WorktreeSpec {
+  /** `nightaudit/<name>`. An existing branch of that name starts over from `base`. */
+  branch: string;
+  /** Commit to start from. */
+  base: string;
+}
+
+/** Deletes a worktree in any state, including one that a kill left half created. */
+async function removeWorktree(git: Git, path: string): Promise<void> {
+  await rm(path, { recursive: true, force: true, maxRetries: 3 });
+  try {
+    // Forced twice: git locks a worktree while it is being created.
+    await git.run(["worktree", "remove", "--force", "--force", path]);
+  } catch (error) {
+    if (!(error instanceof CommandError && error.stderr.includes("is not a working tree"))) throw error;
+  }
+}
+
+/**
+ * Runs `work` in a new worktree on a fix branch and removes the worktree afterwards. The
+ * branch stays. What an interrupted run left behind is discarded first.
+ */
+export async function withWorktree<T>(
+  git: Git,
+  { branch, base }: WorktreeSpec,
+  work: (worktree: Git) => T | Promise<T>,
+): Promise<T> {
+  // Only our own branches: the branch is reset, and its name becomes a directory.
+  const name = /^nightaudit\/([\w-]+)$/.exec(branch)?.[1];
+  if (name === undefined) throw new Error(`Invalid fix branch "${branch}": expected nightaudit/<name>`);
+  const path = join(realpathSync(git.dir), WORKTREE_DIR, name);
+
+  await removeWorktree(git, path);
+  await mkdir(dirname(path), { recursive: true });
+  try {
+    // The repository's own hooks could install packages or wait for input.
+    const noHooks = ["-c", "core.hooksPath=/dev/null"];
+    await git.run([...noHooks, "worktree", "add", "--quiet", "-B", branch, "--end-of-options", path, base]);
+    return await work(openGit(path));
+  } finally {
+    await removeWorktree(git, path);
+  }
+}

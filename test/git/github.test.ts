@@ -1,0 +1,168 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { PullRequests } from "../../src/git/github.ts";
+import { openLedger, type Ledger } from "../../src/ledger/ledger.ts";
+import { FakeGh } from "./fake-gh.ts";
+
+const branch = "nightaudit/abc-fixer";
+const step = "abc:gatekeeper";
+const spec = { branch, base: "main", title: "-- Kill 1 mutant", body: "Body; $(rm -rf /)" };
+
+let dir: string;
+let ledger: Ledger;
+let gh: FakeGh;
+let pulls: PullRequests;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "nightaudit-github-"));
+  gh = new FakeGh();
+  open();
+});
+afterEach(() => {
+  ledger.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+function open(): void {
+  ledger = openLedger(join(dir, "ledger.jsonl"));
+  pulls = new PullRequests(gh.run, "acme/shop", ledger);
+}
+
+function restart(): void {
+  ledger.close();
+  open();
+}
+
+describe("findByBranch", () => {
+  it("prefers the open pull request, then the newest, and ignores forks", async () => {
+    expect(await pulls.findByBranch(branch)).toBeUndefined();
+    gh.add({ isCrossRepository: true });
+    expect(await pulls.findByBranch(branch)).toBeUndefined();
+    const open = gh.add();
+    gh.add({ state: "CLOSED" });
+    const newest = gh.add({ state: "CLOSED" });
+    expect(await pulls.findByBranch(branch)).toEqual({
+      number: open.number,
+      url: open.url,
+      state: "OPEN",
+      branch,
+      headSha: open.headRefOid,
+    });
+    open.state = "CLOSED";
+    expect((await pulls.findByBranch(branch))?.number).toBe(newest.number);
+  });
+});
+
+describe("create", () => {
+  it("opens one pull request per step, also after a restart", async () => {
+    const created = await pulls.create(step, spec);
+    expect(created).toEqual({ number: 1, url: "https://github.com/acme/shop/pull/1" });
+    expect(gh.calls[0]).toEqual(
+      ["pr", "create", "--head", branch, "--base", "main", "--title", spec.title, "--body", spec.body].concat([
+        "--repo",
+        "acme/shop",
+      ]),
+    );
+    restart();
+    expect(await pulls.create(step, spec)).toEqual(created);
+    expect(gh.count("create")).toBe(1);
+  });
+
+  it("finds the pull request when the reply was lost", async () => {
+    gh.loseReplyTo = "create";
+    await expect(pulls.create(step, spec)).rejects.toThrow("connection lost");
+    restart();
+    expect(await pulls.create(step, spec)).toMatchObject({ number: 1 });
+    expect(gh.count("create")).toBe(1);
+  });
+
+  it("tries again when nothing was created", async () => {
+    const failing = new PullRequests(() => Promise.resolve(""), "acme/shop", ledger);
+    await expect(failing.create(step, spec)).rejects.toThrow("did not print a pull request URL");
+    expect(await pulls.create(step, spec)).toMatchObject({ number: 1 });
+  });
+});
+
+describe("readChecks", () => {
+  const run = (status: string, conclusion: string) => ({ name: "check", status, conclusion });
+  const passed = run("COMPLETED", "SUCCESS");
+
+  it.each([
+    ["none", null],
+    ["none", []],
+    ["passed", [passed, run("COMPLETED", "SKIPPED"), { context: "ci", state: "SUCCESS" }]],
+    ["pending", [passed, run("IN_PROGRESS", "")]],
+    ["pending", [passed, { context: "ci", state: "PENDING" }]],
+    ["failed", [run("QUEUED", ""), run("COMPLETED", "CANCELLED")]],
+    ["failed", [passed, { context: "ci", state: "ERROR" }]],
+    ["failed", [passed, {}]],
+  ])("is %s for %j", async (state, statusCheckRollup) => {
+    gh.add({ statusCheckRollup });
+    expect(await pulls.readChecks(1)).toMatchObject({ headSha: "head1", state });
+  });
+
+  it("names each check", async () => {
+    gh.add({ statusCheckRollup: [passed, { context: "ci", state: "FAILURE" }, {}] });
+    expect((await pulls.readChecks(1)).checks).toEqual([
+      { name: "check", state: "passed" },
+      { name: "ci", state: "failed" },
+      { name: "unknown", state: "failed" },
+    ]);
+  });
+});
+
+describe("squashMerge", () => {
+  const merged = { number: 1, mergeCommit: "merge1" };
+
+  it("squash-merges once", async () => {
+    gh.add();
+    expect(await pulls.squashMerge(step, 1, "head1")).toEqual(merged);
+    expect(gh.calls[0]).toContain("--squash");
+    restart();
+    expect(await pulls.squashMerge(step, 1, "head1")).toEqual(merged);
+    expect(gh.count("merge")).toBe(1);
+  });
+
+  it("recognises its merge when the reply was lost", async () => {
+    gh.add();
+    gh.loseReplyTo = "merge";
+    await expect(pulls.squashMerge(step, 1, "head1")).rejects.toThrow("connection lost");
+    restart();
+    expect(await pulls.squashMerge(step, 1, "head1")).toEqual(merged);
+    expect(gh.count("merge")).toBe(1);
+  });
+
+  it("does not merge a head that was not checked", async () => {
+    const pull = gh.add();
+    await expect(pulls.squashMerge(step, 1, "older")).rejects.toThrow("head commit changed");
+    expect(pull.state).toBe("OPEN");
+  });
+
+  it("does not report a queued pull request as merged", async () => {
+    gh.add();
+    gh.queueMerges = true;
+    await expect(pulls.squashMerge(step, 1, "head1")).rejects.toThrow("#1 was not merged right away");
+  });
+});
+
+describe("comment", () => {
+  it("posts each named comment once, even when the reply was lost", async () => {
+    const pull = gh.add();
+    gh.loseReplyTo = "comment";
+    await expect(pulls.comment(step, "parked", 1, "Parked")).rejects.toThrow("connection lost");
+    restart();
+    const { url } = await pulls.comment(step, "parked", 1, "Parked");
+    expect(url).toBe(`${pull.url}#issuecomment-1`);
+    expect(await pulls.comment(step, "gate", 1, "Gate failed")).toEqual({ url: `${pull.url}#issuecomment-2` });
+    expect(pull.comments.map(({ body }) => body.split("\n")[0])).toEqual(["Parked", "Gate failed"]);
+  });
+
+  it("posts again when the first attempt never arrived", async () => {
+    await expect(pulls.comment(step, "parked", 1, "Parked")).rejects.toThrow("no such pull request");
+    const pull = gh.add();
+    await pulls.comment(step, "parked", 1, "Parked");
+    expect(pull.comments).toHaveLength(1);
+  });
+});

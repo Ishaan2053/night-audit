@@ -1,9 +1,11 @@
 # Tickets
 
 `autobuild.sh` reads this file. Each ticket starts with `## T<nn> · <title>` and
-has a `Kind:` line (`agent` or `manual`) and, for agent tickets, a `Verify:` line
-holding one shell command in backticks. Manual tickets stop the script until you
-run `./autobuild.sh --done T<nn>`.
+has a `Kind:` line (`agent` or `manual`). Agent tickets have a `Verify:` line
+holding one shell command in backticks, and may have a `Needs:` line listing
+tickets that must be done first. The only manual tickets are T00 and T02 (both
+completed by `setup.sh` / `prepare.sh`) and T20 at the very end, so T03–T19 run
+unattended.
 
 ## T00 · Machine and accounts
 Kind: manual
@@ -32,14 +34,17 @@ Create the TypeScript project described in `AGENTS.md`.
 ## T02 · SonarQube Cloud and repo secrets
 Kind: manual
 
-- [ ] Import `night-audit` into SonarQube Cloud. Administration > Analysis Method: automatic analysis **off**.
-- [ ] Put the real `sonar.organization` and `sonar.projectKey` into `sonar-project.properties`; commit to `main`.
-- [ ] Create a SonarQube token; add it as GitHub Actions secret `SONAR_TOKEN`.
-- [ ] Push; CI green; quality gate shows Passed on `main`. Save the project URL for the submission.
-- [ ] If Vortex is available: `tirion vortex setup` in this repo, then `tirion vortex status` exits 0.
+Done by `prepare.sh`, which marks this ticket finished. For reference it:
+
+- validates the SonarQube token, finds the organisation and the `night-audit` project key
+- turns automatic analysis off (or tells you to switch it off in Administration > Analysis Method)
+- stores `SONAR_TOKEN` as a GitHub Actions secret
+- writes the real `sonar.organization` and `sonar.projectKey` into `sonar-project.properties`
+- waits for CI on `main` and reads the quality gate
 
 ## T03 · Write the two spikes
 Kind: agent
+Needs: T01
 Verify: `pnpm check`
 
 Add `@future-agi/omega-core` and `@future-agi/omega-sdk`. Read cookbook recipes 39 (checkpointed workflow), 40, 41 and 52 first.
@@ -50,15 +55,22 @@ Add `@future-agi/omega-core` and `@future-agi/omega-sdk`. Read cookbook recipes 
 - `docs/SPIKES.md`: how to run each spike, what a pass looks like, a results table left empty.
 - Unit tests for the pure helpers (JSON parsing, exit-code mapping). Spikes themselves are not run in `pnpm check`.
 
-## T04 · Run the spikes
-Kind: manual
+## T04 · Run the spikes and record results
+Kind: agent
+Needs: T03
+Verify: `pnpm check && grep -Eq '^resume: (PASS|FAIL|BLOCKED)' docs/SPIKES.md && grep -Eq '^bridge: (PASS|FAIL|BLOCKED)' docs/SPIKES.md`
 
-- [ ] `pnpm spike:resume`, press Ctrl+C or `kill -9` during step 2, run again: `spike.log` has exactly three lines, none repeated.
-- [ ] `pnpm spike:bridge` prints READY with exit code 0 using your intended provider.
-- [ ] Record both results in `docs/SPIKES.md`. If either fails, write the chosen fallback from `PLAN.md` section 9 into `docs/DECISIONS.md` and commit.
+Run both spikes yourself and record what happened. No human will help.
+
+- Resume spike: start `pnpm spike:resume` in the background, `kill -9` it during step 2, run it again to the end. Pass = `spike.log` has exactly three lines and none is repeated.
+- Bridge spike: run `pnpm spike:bridge` with a 5 minute limit. Pass = it prints READY and exit code 0.
+- Write the outcome into `docs/SPIKES.md` as two lines that start exactly with `resume: ` and `bridge: `, each followed by `PASS`, `FAIL` or `BLOCKED` and one sentence. `BLOCKED` means the environment stopped the test (no model credentials, the sandbox refused to start a nested Tirion, no network); say exactly what was refused.
+- On `FAIL`: pick the fallback from `PLAN.md` section 9, record it in `docs/DECISIONS.md`, and change the spike so the fallback approach passes. Later tickets follow `docs/DECISIONS.md`.
+- Never wait on a hung command: every command you start here has a timeout.
 
 ## T05 · Config and `nightaudit init`
 Kind: agent
+Needs: T01
 Verify: `pnpm check`
 
 - `src/config/`: schema for `nightaudit.yml` exactly as in `PLAN.md` section 6, with defaults and clear validation errors (field path + reason). Loader reads YAML and resolves secrets from environment variable names only.
@@ -87,6 +99,7 @@ Verify: `pnpm check`
 
 ## T08 · Replay mode
 Kind: agent
+Needs: T06, T07
 Verify: `pnpm check`
 
 `nightaudit replay --upstream <remote/branch> --from <sha> --count N --interval 20m`: cherry-picks the next upstream commit onto `main` and pushes, once per interval, so a fork has real "daily merges". Keeps its position in the ledger, skips commits that do not apply cleanly (recorded), stops after N. `--once` applies a single commit. README "Replay mode disclosure" explains that replayed commits are real upstream history. Unit tests on a temporary repo with a fake clock.
@@ -102,6 +115,7 @@ Verify: `pnpm check`
 
 ## T10 · Python adapter
 Kind: agent
+Needs: T09
 Verify: `pnpm check`
 
 - `src/adapters/python.ts`: detects pytest (`pyproject.toml`, `pytest.ini`, `tox.ini`), creates a venv under `.nightaudit/venv/`, installs the project with its test extras and mutmut.
@@ -118,12 +132,14 @@ Verify: `pnpm check`
 
 ## T12 · Tirion bridge
 Kind: agent
+Needs: T03
 Verify: `pnpm check`
 
 `src/tirion/`: `runTirion({ cwd, promptFile, timeoutSec, resumeSessionId, maxModelRequests })` built on the T03 bridge spike. Always passes `--mode build --format result-json --prompt-permission-mode fail-on-ask`. Maps exit codes: 0 done; 75 retry with backoff (max 3) using `--resume`; 143 one resume then park; 1 inspect `outcome`/`exit_classification` (`permission_fail` and `budget_cap` park with that reason). Passes Vortex env vars through when set and checks `tirion vortex status` once per run. Prompt builders for two jobs: "write tests that kill these surviving mutants" (includes mutant list, the never-weaken rule, test-paths-only rule) and "fix these SonarQube issues on lines you may touch". Unit tests with a fake `tirion` executable.
 
 ## T13 · Guardrails and merge policy
 Kind: agent
+Needs: T09
 Verify: `pnpm check`
 
 `src/pipeline/guardrails.ts`, pure functions with exhaustive unit tests:
@@ -135,18 +151,21 @@ Verify: `pnpm check`
 
 ## T14 · The Omega workflow
 Kind: agent
+Needs: T06, T07, T09, T11, T12, T13
 Verify: `pnpm check`
 
 `src/pipeline/`: the six stages from `PLAN.md` section 4 as a checkpointed Omega workflow (pattern from T03), one step per `commit x stage`, each step wrapped in ledger `begin/complete/park` and each external effect in `once`. Stages call the modules from T07, T09–T13. Fix work happens in a worktree on branch `nightaudit/<shortsha>-<stage>`; the PR targets `main`; Gatekeeper waits for CI and `waitForAnalysis`, then applies `decideMerge`. Retry policy for provider 429. Approval policy auto-refuses. A stage error parks that commit and the run continues with the next. `nightaudit run` wires it up; second start while a run is alive exits cleanly. Unit tests run the whole workflow with fakes for git host, Sonar, Tirion and adapter, including a kill between every pair of stages followed by a restart.
 
 ## T15 · Reports
 Kind: agent
+Needs: T06
 Verify: `pnpm check`
 
 `src/report/`: builds the content in `PLAN.md` section 7 from the ledger alone. Outputs: `reports/YYYY-MM-DD.md` (committed through a ledger effect), Slack webhook message (effect, once per night), `reports/YYYY-MM-DD.html` as one self-contained file (inline CSS, no external requests, 1200x630 card section at the top for a screenshot). Quiet-day wording. Snapshot tests for all three; a secret-leak test asserting no token-like string appears.
 
 ## T16 · Run loop, heartbeat and the drill
 Kind: agent
+Needs: T14
 Verify: `pnpm check`
 
 - `nightaudit run --hours N`: keeps polling for new commits until the time is up; idle polls log "nothing merged".
@@ -157,20 +176,31 @@ Verify: `pnpm check`
 
 ## T17 · Nightly schedule
 Kind: agent
+Needs: T16
 Verify: `pnpm check`
 
 `nightaudit schedule install --at 23:00 --hours 7` following cookbook recipe 41 (cron entry + Omega due-run + worker); `schedule remove`; `schedule status`. Writes nothing outside the user's crontab entry tagged `# nightaudit` and `.nightaudit/`. Documented for WSL2 (cron service must be running). Unit tests on crontab text generation.
 
 ## T18 · Forks and their SonarQube projects
-Kind: manual
+Kind: agent
+Needs: T05, T08
+Verify: `pnpm check && test -x scripts/setup-forks.sh && test -f docs/FORKS.md`
 
-- [ ] Fork `unjs/ufo` and `python-humanize/humanize`; clone both inside WSL2; add `upstream` remotes.
-- [ ] In each: `nightaudit init`, commit the generated files to `main`, enable GitHub Actions on the fork, import into SonarQube Cloud (automatic analysis off), add `SONAR_TOKEN` secret, confirm a green analysis on `main`.
-- [ ] Reset the ufo fork's `main` to the parent of `5cd9e67` so replay can feed that fix first.
-- [ ] Export `GITHUB_TOKEN`, `SONAR_TOKEN`, `NIGHTAUDIT_SLACK_WEBHOOK` in `~/.nightaudit.env` (chmod 600) and source it.
+`GITHUB_TOKEN`, `SONAR_TOKEN` and `SONAR_ORGANIZATION` are in the environment. Use `gh` and the SonarQube Cloud Web API (`https://sonarcloud.io/api`). Never print or store a token.
+
+Write `scripts/setup-forks.sh` (safe to run twice) and run it. For `unjs/ufo` and `python-humanize/humanize` it:
+
+- forks the repo if the fork is missing (`gh repo fork --clone=false`), clones it under `~/code/forks/`, adds the `upstream` remote
+- enables GitHub Actions on the fork through the REST API
+- creates the SonarQube project if missing (`api/projects/create`, key `<organization>_<repo>`) and sets the `SONAR_TOKEN` Actions secret on the fork
+- runs `nightaudit init`, commits the generated files to `main`, pushes, waits for the workflow, reads the quality gate
+- for the ufo fork only, first resets `main` to the parent of upstream commit `5cd9e67` and force-pushes, so replay can feed that fix first. These forks exist only for the demo.
+
+Write `docs/FORKS.md`: one row per fork with URL, SonarQube project key, `main` SHA, CI result and gate status. Anything the APIs refuse (for example switching automatic analysis off) goes under a heading "Needs a human" with the exact click path; then carry on.
 
 ## T19 · End-to-end acceptance and docs
 Kind: agent
+Needs: T14, T15, T16, T18
 Verify: `pnpm check`
 
 - `test/e2e/` (behind `NIGHTAUDIT_LIVE=1`) and `docs/ACCEPTANCE.md` with exact commands for: (a) ufo fork, replay `5cd9e67`, expect about 17 mutants with one survivor near `src/utils.ts:333`, a Tirion-written test PR, gate passed, tests-only merge, report produced; (b) py-sample fixture through the Python adapter; (c) the drill.

@@ -8,7 +8,13 @@
 #   4. commits, pushes, opens a PR, waits for CI + SonarQube checks, squash-merges
 #      (or merges locally when there is no GitHub remote / gh)
 #   5. records the ticket as done, so a re-run continues where it stopped
-# Manual tickets stop the script until you mark them:  ./autobuild.sh --done T02
+# Built to run unattended:
+#   - a ticket that cannot be finished is parked (its branch is kept) and the
+#     build carries on with tickets that do not depend on it; parked tickets get
+#     a second attempt in a later pass
+#   - plan or rate limits are waited out; stalled runs are stopped and resumed
+#   - tickets with a "Needs:" line wait until those tickets are done
+# Manual tickets stop the script until you mark them:  ./autobuild.sh --done T20
 #
 # Usage:
 #   ./autobuild.sh                 run every pending ticket in order
@@ -33,6 +39,14 @@
 #   AUTOBUILD_CHECKS_GRACE     seconds to wait for checks to appear [90]
 #   AUTOBUILD_POLL             seconds between check polls          [20]
 #   AUTOBUILD_BACKOFF          base seconds for retry backoff       [30]
+#   AUTOBUILD_STALL            seconds without Tirion activity before the run is
+#                              stopped and resumed; 0 turns the watchdog off  [900]
+#   AUTOBUILD_MAX_STALLS       stall recoveries per Tirion step      [2]
+#   AUTOBUILD_HEARTBEAT        seconds between progress lines        [60]
+#   AUTOBUILD_PASSES           passes over the ticket list (retries of parked tickets)  [3]
+#   AUTOBUILD_LIMIT_WAIT       seconds to wait when a plan/rate limit is hit  [1200]
+#   AUTOBUILD_LIMIT_RETRIES    limit waits per Tirion step            [24]
+#   AUTOBUILD_ENV_FILE         file with exported secrets, loaded at start  [~/.nightaudit.env]
 
 set -Eeuo pipefail
 
@@ -48,6 +62,17 @@ CHECKS_TIMEOUT="${AUTOBUILD_CHECKS_TIMEOUT:-1800}"
 CHECKS_GRACE="${AUTOBUILD_CHECKS_GRACE:-90}"
 POLL="${AUTOBUILD_POLL:-20}"
 BACKOFF="${AUTOBUILD_BACKOFF:-30}"
+STALL="${AUTOBUILD_STALL:-900}"
+MAX_STALLS="${AUTOBUILD_MAX_STALLS:-2}"
+HEARTBEAT="${AUTOBUILD_HEARTBEAT:-60}"
+WATCH_POLL="${AUTOBUILD_WATCH_POLL:-5}"
+PASSES="${AUTOBUILD_PASSES:-3}"
+LIMIT_WAIT="${AUTOBUILD_LIMIT_WAIT:-1200}"
+LIMIT_RETRIES="${AUTOBUILD_LIMIT_RETRIES:-24}"
+ENV_FILE="${AUTOBUILD_ENV_FILE:-$HOME/.nightaudit.env}"
+if [[ -f "$ENV_FILE" ]]; then set -a; # shellcheck disable=SC1090
+  . "$ENV_FILE"; set +a; fi
+CHILD=""
 read -r -a EXTRA_ARGS <<<"${AUTOBUILD_TIRION_ARGS:-}"
 
 STATE=".autobuild"
@@ -62,6 +87,7 @@ say()  { printf '\033[1m[autobuild]\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m[autobuild] %s\033[0m\n' "$*" >&2; }
 die()  { printf '\033[31m[autobuild] %s\033[0m\n' "$*" >&2; exit 1; }
 trap 'warn "stopped at line $LINENO (exit $?). Re-run to continue."' ERR
+trap 'stop_child; warn "interrupted. Re-run to continue the same ticket."; exit 130' INT TERM
 
 # ---------------------------------------------------------------- tickets ----
 
@@ -74,14 +100,17 @@ ticket_kind()  { ticket_body "$1" | sed -n 's/^Kind:[[:space:]]*//p' | head -1; 
 ticket_verify(){ ticket_body "$1" | sed -n 's/^Verify:[[:space:]]*`\(.*\)`[[:space:]]*$/\1/p' | head -1; }
 ticket_slug()  { printf '%s-%s' "$1" "$(ticket_title "$1")" | tr '[:upper:]' '[:lower:]' \
                  | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g' | cut -c1-48 | sed -E 's/-+$//'; }
+ticket_needs() { ticket_body "$1" | sed -n 's/^Needs:[[:space:]]*//p' | head -1 | tr ',' ' '; }
 is_done()      { [[ -f "$STATE/done/$1" ]]; }
+is_parked()    { [[ -f "$STATE/failed/$1" ]]; }
+unmet_needs()  { local n out=""; for n in $(ticket_needs "$1"); do is_done "$n" || out+="$n "; done; printf '%s' "${out% }"; }
 mark_done()    { mkdir -p "$STATE/done"; date -u +%FT%TZ >"$STATE/done/$1"; }
 
 list_tickets() {
   local id
   for id in $(ticket_ids); do
     printf '%-4s %-7s %-8s %s\n' "$id" "$(ticket_kind "$id")" \
-      "$(is_done "$id" && echo done || echo pending)" "$(ticket_title "$id")"
+      "$(if is_done "$id"; then echo done; elif is_parked "$id"; then echo parked; else echo pending; fi)" "$(ticket_title "$id")"
   done
 }
 
@@ -100,38 +129,101 @@ run_tirion() {
   args+=("${EXTRA_ARGS[@]}")
 
   if (( DRY )); then say "would run: $TIRION_BIN ${args[*]}"; return 0; fi
-  say "$id · Tirion run '$label' (timeout ${TIMEOUT}s) — log: $out"
-  rc=0; "$TIRION_BIN" "${args[@]}" >"$out" 2>"$err" || rc=$?
+  say "$id · Tirion run '$label' (timeout ${TIMEOUT}s) — log: $err"
+  : >"$err"
+  "$TIRION_BIN" "${args[@]}" >"$out" 2>"$err" &
+  CHILD=$!
+  local started=$SECONDS last_size=-1 last_change=$SECONDS beat=$((SECONDS + HEARTBEAT)) size sid="" stopped=""
+  while kill -0 "$CHILD" 2>/dev/null; do
+    sleep "$WATCH_POLL"
+    size="$(stat -c %s "$err" 2>/dev/null || echo 0)"
+    if (( size != last_size )); then last_size=$size; last_change=$SECONDS; fi
+    # Tirion prints the session id on stderr at startup; keep it so a stopped run can be resumed.
+    if [[ -z "$sid" ]]; then
+      sid="$(grep -ao 'sess_[A-Za-z0-9_-]*' "$err" 2>/dev/null | head -1 || true)"
+      if [[ -n "$sid" ]]; then SID="$sid"; printf '%s' "$SID" >"$STATE/session/$id"; fi
+    fi
+    if (( STALL > 0 && SECONDS - last_change >= STALL )); then stopped="stall"
+    elif (( SECONDS - started >= TIMEOUT + 300 )); then stopped="overtime"; fi
+    if [[ -n "$stopped" ]]; then
+      warn "$id · no Tirion activity for $((SECONDS - last_change))s ($stopped); stopping this run"
+      stop_child; break
+    fi
+    if (( SECONDS >= beat )); then
+      beat=$((SECONDS + HEARTBEAT))
+      say "$id · $(( (SECONDS - started) / 60 ))m elapsed · last activity $((SECONDS - last_change))s ago · $(tail -n 1 "$err" 2>/dev/null | cut -c1-90)"
+    fi
+  done
+  rc=0; wait "$CHILD" 2>/dev/null || rc=$?
+  CHILD=""
+  [[ "$stopped" == "stall" ]] && rc=124
+  [[ "$stopped" == "overtime" ]] && rc=143
 
-  local sid=""
   sid="$(jq -r '.session_id // empty' "$out" 2>/dev/null || true)"
   if [[ -n "$sid" ]]; then SID="$sid"; printf '%s' "$SID" >"$STATE/session/$id"; fi
   say "$id · Tirion exit $rc, outcome: $(jq -r '(.outcome.status // .outcome // "unknown") | tostring' "$out" 2>/dev/null || echo unreadable)"
   return "$rc"
 }
 
+stop_child() {  # stop the running Tirion and anything it started
+  [[ -n "$CHILD" ]] || return 0
+  pkill -TERM -P "$CHILD" 2>/dev/null || true
+  kill -TERM "$CHILD" 2>/dev/null || true
+  local n=0
+  while kill -0 "$CHILD" 2>/dev/null && (( n < 15 )); do sleep 1; n=$((n + 1)); done
+  pkill -KILL -P "$CHILD" 2>/dev/null || true
+  kill -KILL "$CHILD" 2>/dev/null || true
+}
+
+# hit_limit <stderr-file> <json-file>  -> true when the run ended on a plan or rate limit
+hit_limit() {
+  local text
+  text="$(tail -n 6 "$1" 2>/dev/null || true; jq -r '[.outcome, .exit_classification, .error] | tostring' "$2" 2>/dev/null || true)"
+  grep -Eqi 'usage limit|rate.?limit|quota|too many requests|limit reached|resets? (at|in)|overloaded|(^|[^0-9])429([^0-9]|$)' <<<"$text"
+}
+
 # tirion_with_retry <id> <label> <prompt-file>
-#   75  (provider connection lost) -> retry with backoff, up to 3 times
-#   143 (timeout)                  -> one more run that continues the session
-#   2/3 (bad arguments / unknown session) -> stop; this is a script or setup problem
+#   plan or rate limit              -> wait LIMIT_WAIT and resume, up to LIMIT_RETRIES times
+#   75  (provider connection lost)  -> retry with backoff, up to 3 times
+#   143 (timeout)                   -> one more run that continues the session
+#   124 (stalled, stopped by the watchdog) -> resume the session with a nudge, up to MAX_STALLS
+#   3   (unknown session)           -> start a fresh session
+#   2 / other                       -> stop this ticket; it is a script or setup problem
 #   0/1 -> return; the Verify command decides whether the ticket is finished
 tirion_with_retry() {
-  local id="$1" label="$2" prompt="$3" rc try=0 resumed=0
+  local id="$1" label="$2" prompt="$3" rc try=0 conn=0 resumed=0 stalls=0 limits=0 fresh=0
   while :; do
     rc=0; run_tirion "$id" "$label.$try" "$prompt" || rc=$?
+    if (( rc == 1 || rc == 75 )) && hit_limit "$LOGS/$id.$label.$try.stderr" "$LOGS/$id.$label.$try.json"; then
+      limits=$((limits + 1)); try=$((try + 1))
+      (( limits > LIMIT_RETRIES )) && die "$id: still limited after $LIMIT_RETRIES waits."
+      warn "$id: plan or rate limit reached; waiting ${LIMIT_WAIT}s ($limits/$LIMIT_RETRIES)"
+      sleep "$LIMIT_WAIT"; continue
+    fi
     case "$rc" in
       0|1) return 0 ;;
-      75)  try=$((try + 1))
-           (( try > 3 )) && die "$id: provider connection kept failing. See $LOGS/$id.$label.*.stderr"
-           warn "$id: provider connection lost; retry $try/3 in $((BACKOFF * try))s"
-           sleep $((BACKOFF * try)) ;;
+      75)  conn=$((conn + 1)); try=$((try + 1))
+           (( conn > 3 )) && die "$id: provider connection kept failing. See $LOGS/$id.$label.*.stderr"
+           warn "$id: provider connection lost; retry $conn/3 in $((BACKOFF * conn))s"
+           sleep $((BACKOFF * conn)) ;;
       143) (( resumed )) && { warn "$id: timed out twice; continuing to verification"; return 0; }
            resumed=1; try=$((try + 1))
            printf 'You ran out of time. Continue the same ticket where you stopped and finish it.\n' >"$STATE/prompts/$id.continue.md"
            prompt="$PWD/$STATE/prompts/$id.continue.md" ;;
-      3)   warn "$id: saved session is unknown to Tirion; starting a fresh session"
-           SID=""; rm -f "$STATE/session/$id"; try=$((try + 1))
-           (( try > 3 )) && die "$id: Tirion keeps rejecting the run (exit 3)." ;;
+      124) stalls=$((stalls + 1)); try=$((try + 1))
+           (( stalls > MAX_STALLS )) && { warn "$id: stalled $stalls times; continuing to verification"; return 0; }
+           warn "$id: resuming the session after a stall ($stalls/$MAX_STALLS)"
+           { printf 'Your previous run produced no activity for %s seconds and was stopped.\n' "$STALL"
+             printf 'A command or background task you were waiting on probably hung. Do not wait on it again.\n'
+             printf 'Check what is already done, run long commands in the foreground with a timeout,\n'
+             printf 'and finish the same ticket.\n\n--- ORIGINAL INSTRUCTIONS ---\n'
+             cat "$STATE/prompts/$id.md" 2>/dev/null || true
+           } >"$STATE/prompts/$id.stall.md"
+           prompt="$PWD/$STATE/prompts/$id.stall.md" ;;
+      3)   fresh=$((fresh + 1)); try=$((try + 1))
+           (( fresh > 2 )) && die "$id: Tirion keeps rejecting the run (exit 3)."
+           warn "$id: saved session is unknown to Tirion; starting a fresh session"
+           SID=""; rm -f "$STATE/session/$id" ;;
       *)   die "$id: Tirion exited $rc. See $LOGS/$id.$label.$try.stderr" ;;
     esac
   done
@@ -151,8 +243,14 @@ Rules for this run:
 - Do not ask questions. If you are blocked, append the blocker to docs/BLOCKERS.md and stop.
 - When the work is done, run this command and fix whatever fails:  $verify
 
---- TICKET ---
 EOF
+    if is_parked "$id"; then cat <<EOF
+
+An earlier attempt at this ticket did not pass. Its work is already on this branch.
+Review what is there, find why it failed (see docs/BLOCKERS.md), and finish the ticket.
+EOF
+    fi
+    printf '\n--- TICKET ---\n'
     ticket_body "$id"
   } >"$file"
   printf '%s' "$PWD/$file"
@@ -288,7 +386,15 @@ run_ticket() {
     git checkout -q "$MAIN"
     if pr_enabled; then git pull -q --ff-only origin "$MAIN"; fi
     if git show-ref --verify --quiet "refs/heads/$branch"; then
-      git checkout -q "$branch"; [[ -f "$STATE/session/$id" ]] && SID="$(cat "$STATE/session/$id")"
+      git checkout -q "$branch"
+      [[ -f "$STATE/session/$id" ]] && SID="$(cat "$STATE/session/$id")"
+      # bring an older ticket branch up to date; if that conflicts, start it again from main
+      if ! git merge -q --no-edit "$MAIN" >/dev/null 2>&1; then
+        warn "$id · branch $branch conflicts with $MAIN; starting the ticket again from $MAIN"
+        git merge --abort >/dev/null 2>&1 || true
+        git checkout -q "$MAIN"; git branch -D "$branch" >/dev/null
+        git checkout -q -b "$branch"; SID=""; rm -f "$STATE/session/$id"
+      fi
     else
       git checkout -q -b "$branch"
     fi
@@ -309,7 +415,7 @@ run_ticket() {
 
   if pr_enabled; then finish_with_pr "$id" "$title" "$branch" "$verify"
   else finish_locally "$id" "$title" "$branch"; fi
-  mark_done "$id"; rm -f "$STATE/session/$id"
+  mark_done "$id"; rm -f "$STATE/session/$id" "$STATE/failed/$id"
   say "$id · done"
 }
 
@@ -331,7 +437,7 @@ while (( $# )); do
   shift
 done
 
-known() { ticket_ids | grep -qx "$1" || die "No ticket $1 in $TICKETS_FILE."; }
+known() { grep -qx "$1" <<<"$(ticket_ids)" || die "No ticket $1 in $TICKETS_FILE."; }
 case "$ACTION" in
   list)  list_tickets; exit 0 ;;
   done)  known "$TARGET"; mark_done "$TARGET"; say "$TARGET marked done."; exit 0 ;;
@@ -354,13 +460,78 @@ if (( ! DRY )); then
   say "PR flow: $(pr_enabled && echo 'on (push, PR, checks, squash-merge)' || echo 'off (local squash-merge)')"
 fi
 
+# park_ticket <id>: keep whatever exists on the ticket branch, go back to main
+park_ticket() {
+  local id="$1" cur
+  stop_child
+  cur="$(git branch --show-current)"
+  if [[ -n "$(git status --porcelain)" ]]; then
+    if [[ "$cur" == "$MAIN" ]]; then git stash push -q -u -m "autobuild $id leftovers" || true
+    else git add -A; git commit -q -m "$id: work in progress (parked by autobuild)" || true; fi
+  fi
+  if [[ "$cur" != "$MAIN" ]]; then
+    if pr_enabled; then git push -q -u origin "$cur" >/dev/null 2>&1 || true; fi
+    git checkout -q "$MAIN"
+  fi
+  mkdir -p "$STATE/failed"; date -u +%FT%TZ >"$STATE/failed/$id"
+  rm -f "$STATE/session/$id"
+  warn "$id parked. Its branch is kept; it will be tried again in a later pass."
+}
+
+summary() {
+  local id d=0 p=0 w=0
+  for id in $(ticket_ids); do
+    if is_done "$id"; then d=$((d + 1)); elif is_parked "$id"; then p=$((p + 1)); else w=$((w + 1)); fi
+  done
+  say "Summary: $d done, $p parked, $w not started."
+  (( p + w == 0 ))
+}
+
 [[ -n "$ONLY" ]] && known "$ONLY"
 [[ -n "$FROM" ]] && known "$FROM"
-started=0
-for id in $(ticket_ids); do
-  if [[ -n "$ONLY" ]]; then [[ "$id" == "$ONLY" ]] || continue; fi
-  if [[ -n "$FROM" && $started -eq 0 ]]; then [[ "$id" == "$FROM" ]] && started=1 || continue; fi
-  if is_done "$id" && [[ -z "$ONLY" ]]; then continue; fi
-  run_ticket "$id"
+mkdir -p "$STATE/failed" 2>/dev/null || true
+
+if [[ -n "$ONLY" || $DRY -eq 1 ]]; then
+  for id in $(ticket_ids); do
+    if [[ -n "$ONLY" && "$id" != "$ONLY" ]]; then continue; fi
+    if [[ -z "$ONLY" ]] && is_done "$id"; then continue; fi
+    run_ticket "$id"
+  done
+  (( DRY )) || say "Finished."
+  exit 0
+fi
+
+pass=1
+while (( pass <= PASSES )); do
+  progressed=0; started=0; halted=""
+  for id in $(ticket_ids); do
+    if [[ -n "$FROM" && $started -eq 0 ]]; then
+      if [[ "$id" == "$FROM" ]]; then started=1; else continue; fi
+    fi
+    if is_done "$id"; then continue; fi
+    if [[ "$(ticket_kind "$id")" == "manual" ]]; then halted="$id"; break; fi
+    needs="$(unmet_needs "$id")"
+    if [[ -n "$needs" ]]; then say "$id waits for: $needs"; continue; fi
+    rc=0
+    set +e
+    ( set -e; run_ticket "$id" )
+    rc=$?
+    set -e
+    if (( rc == 130 )); then exit 130; fi
+    if (( rc == 0 )) && is_done "$id"; then progressed=1; else park_ticket "$id"; fi
+  done
+  parked_now=0
+  for id in $(ticket_ids); do if is_parked "$id" && ! is_done "$id"; then parked_now=$((parked_now + 1)); fi; done
+  if [[ -n "$halted" && $parked_now -eq 0 ]]; then
+    printf '\n'; ticket_body "$halted"; printf '\n'
+    say "$halted is a manual ticket. Do the steps above, then run:  ./autobuild.sh --done $halted"
+    summary || true
+    exit 0
+  fi
+  if summary; then say "No pending tickets left."; exit 0; fi
+  (( progressed )) || { warn "Pass $pass made no progress."; break; }
+  pass=$((pass + 1))
+  if (( pass <= PASSES )); then say "Starting pass $pass for parked or waiting tickets."; fi
 done
-(( DRY )) || say "No pending tickets left."
+warn "Build stopped with unfinished tickets. Logs: $LOGS   Blockers: docs/BLOCKERS.md"
+exit 1

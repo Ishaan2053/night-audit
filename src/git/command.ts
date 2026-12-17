@@ -16,12 +16,17 @@ export interface CommandOptions {
 
 export class CommandError extends Error {
   override readonly name = "CommandError";
+  readonly label: string;
   readonly stderr: string;
   /** Not part of the message. Some tools report their errors here. */
   readonly stdout: string;
+  /** Stopped because it reached its time limit. */
+  readonly timedOut: boolean;
 
-  constructor(label: string, problem: string, stderr: string, stdout = "") {
+  constructor(label: string, problem: string, stderr: string, stdout = "", timedOut = false) {
     super(stderr === "" ? `${label} ${problem}` : `${label} ${problem}: ${stderr}`);
+    this.label = label;
+    this.timedOut = timedOut;
     this.stderr = stderr;
     this.stdout = stdout;
   }
@@ -49,7 +54,7 @@ export function runCommand(file: string, args: readonly string[], options: Comma
         const problem = timedOut
           ? `timed out after ${String(timeoutMs)} ms`
           : `failed (${String(error.code ?? error.signal)})`;
-        reject(new CommandError(label, problem, redactUrls(stderr.trim()), redactUrls(stdout.trim())));
+        reject(new CommandError(label, problem, redactUrls(stderr.trim()), redactUrls(stdout.trim()), timedOut));
       },
     );
     // A program that ends without reading its input is judged by its exit code.

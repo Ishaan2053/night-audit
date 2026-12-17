@@ -22,6 +22,11 @@ describe("runCommand", () => {
     await expect(node("setInterval(() => {}, 1000)", 200)).rejects.toThrow("tool timed out after 200 ms");
   });
 
+  it("tells a timeout from another failure", async () => {
+    await expect(node("setInterval(() => {}, 1000)", 200)).rejects.toMatchObject({ label: "tool", timedOut: true });
+    await expect(node("process.exit(3)")).rejects.toMatchObject({ label: "tool", timedOut: false });
+  });
+
   it("reports a program that does not exist", async () => {
     const run = runCommand("/missing/tool", [], { label: "tool", timeoutMs: 1000 });
     await expect(run).rejects.toThrow("tool failed (ENOENT)");

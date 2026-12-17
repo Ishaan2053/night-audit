@@ -25,3 +25,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T21 | Tracing is off unless asked | 2026-12-17 16:13:04 | sess_0d0b8f3dec1b0318 | 1 |
 | T22 | mutmut test ids stay stable | 2026-12-17 16:20:55 | sess_ee6f521203a528b5 | 1 |
 | T23 | Ledger format for retries and evidence | 2026-12-17 16:30:27 | sess_9532b9b0d5e2b8c3 | 1 |
+| T24 | Classify failures | 2026-12-17 16:40:44 | sess_fbaec7108f540d3f | 1 |

@@ -18,6 +18,7 @@
     "test": "vitest run",
     "spike:resume": "node scripts/spike-resume.ts",
     "spike:bridge": "node scripts/spike-tirion-bridge.ts",
+    "spike:sonar-mcp": "node scripts/spike-sonar-mcp.ts",
     "check": "pnpm lint && pnpm typecheck && vitest run --coverage"
   },
   "devDependencies": {

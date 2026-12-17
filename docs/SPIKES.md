@@ -1,7 +1,7 @@
 # Spikes
 
-Two small scripts that test the riskiest assumptions in `PLAN.md`. They are run by
-hand (ticket T04), never by `pnpm check`.
+Small scripts that test the riskiest assumptions in `PLAN.md`. They are run by
+hand, never by `pnpm check`.
 
 ## Resume: does an Omega workflow continue after `kill -9`?
 
@@ -43,6 +43,26 @@ pnpm spike:bridge            # stops by itself after 150 s at most
 On a failure it prints what it could read and exits non-zero, normally with Tirion's exit
 code. The codes are mapped in `src/tirion/result.ts`.
 
+## SonarQube MCP: does the hosted server answer our client?
+
+`scripts/spike-sonar-mcp.ts` connects to the MCP server of SonarQube Cloud with the client in
+`src/sonar/mcp.ts`, lists its tools and calls up to four that only read. It needs network access
+and `SONAR_TOKEN` in the environment. Sonar asks for a **user token** here. Both keys are in
+`nightaudit.yml`.
+
+```sh
+pnpm spike:sonar-mcp --organization <key> --project <key>
+# also coverage and duplication of one file, with its path in the repository:
+pnpm spike:sonar-mcp --organization <key> --project <key> --file src/utils.ts
+```
+
+**Pass:** it prints the tool names and an issue count, ends with `sonar-mcp: PASS` and exits 0.
+That means the server has `search_sonar_issues_in_projects` and no call failed. Another tool that
+the server lacks is printed as `not offered by the server` and is no failure.
+
+On a failure the last line is `sonar-mcp: FAIL - <reason>` and it exits 1. The token and both keys
+are replaced in the output.
+
 ## Results
 
 | Spike | Date (UTC) | Result | Notes |
@@ -52,6 +72,7 @@ code. The codes are mapped in `src/tirion/result.ts`.
 
 resume: PASS - after `kill -9` during step-2, the second run continued at step-2 without repeating step-1, and `spike.log` has exactly three lines with no duplicates.
 bridge: PASS - Omega ran headless Tirion, which answered READY with exit code 0.
+sonar-mcp: not run yet
 
 What these runs do not show:
 

@@ -15,3 +15,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T10 | Python adapter | 2026-12-17 09:37:27 | sess_6352f58e16270621 | 1 |
 | T11 | SonarQube client | 2026-12-17 09:46:14 | sess_c3e257b8923805ab | 1 |
 | T12 | Tirion bridge | 2026-12-17 10:00:42 | sess_6a920f70229c8a96 | 1 |
+| T13 | Guardrails and merge policy | 2026-12-17 10:06:31 | sess_9fd51879b6b74ee8 | 1 |

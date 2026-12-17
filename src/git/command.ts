@@ -15,10 +15,13 @@ export interface CommandOptions {
 export class CommandError extends Error {
   override readonly name = "CommandError";
   readonly stderr: string;
+  /** Not part of the message. Some tools report their errors here. */
+  readonly stdout: string;
 
-  constructor(label: string, problem: string, stderr: string) {
+  constructor(label: string, problem: string, stderr: string, stdout = "") {
     super(stderr === "" ? `${label} ${problem}` : `${label} ${problem}: ${stderr}`);
     this.stderr = stderr;
+    this.stdout = stdout;
   }
 }
 
@@ -44,7 +47,7 @@ export function runCommand(file: string, args: readonly string[], options: Comma
         const problem = timedOut
           ? `timed out after ${String(timeoutMs)} ms`
           : `failed (${String(error.code ?? error.signal)})`;
-        reject(new CommandError(label, problem, redactUrls(stderr.trim())));
+        reject(new CommandError(label, problem, redactUrls(stderr.trim()), redactUrls(stdout.trim())));
       },
     );
     child.stdin?.end();

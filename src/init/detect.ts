@@ -110,7 +110,8 @@ function detectPackageManager(dir: string, manifest: Record<string, unknown>) {
   };
 }
 
-function detectNode(dir: string): NodeProject | undefined {
+/** The Node project at `dir`, or undefined when there is none with a supported test runner. */
+export function detectNode(dir: string): NodeProject | undefined {
   if (!existsSync(join(dir, "package.json"))) return undefined;
   const manifest = readPackageJson(dir);
   const dependencies = { ...asRecord(manifest["dependencies"]), ...asRecord(manifest["devDependencies"]) };

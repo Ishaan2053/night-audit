@@ -1,7 +1,8 @@
 import { accessSync, constants } from "node:fs";
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 
-/** Where package managers on Linux and macOS install git and gh. */
+/** Where package managers on Linux and macOS install programs. */
 const SYSTEM_DIRS = ["/usr/bin", "/usr/local/bin", "/opt/homebrew/bin", "/run/current-system/sw/bin"];
 
 function isExecutable(path: string): boolean {
@@ -29,4 +30,26 @@ export function findGit(dirs: readonly string[] = SYSTEM_DIRS): string {
 
 export function findGh(dirs: readonly string[] = SYSTEM_DIRS): string {
   return findProgram("gh", dirs);
+}
+
+/** Next to the running Node first, then where pnpm and `npm --prefix ~/.local` install. */
+function nodeToolDirs(): string[] {
+  const userDirs = [".local/bin", ".local/share/pnpm", "Library/pnpm"].map((dir) => join(homedir(), dir));
+  return [dirname(process.execPath), ...SYSTEM_DIRS, ...userDirs];
+}
+
+/**
+ * The command that starts a Node package manager: the program itself, or Corepack, which
+ * downloads it.
+ */
+export function findPackageManager(
+  name: "npm" | "pnpm" | "yarn",
+  dirs: readonly string[] = nodeToolDirs(),
+): [file: string, ...args: string[]] {
+  try {
+    return [findProgram(name, dirs)];
+  } catch (error) {
+    if (!dirs.some((dir) => isExecutable(join(dir, "corepack")))) throw error;
+    return [findProgram("corepack", dirs), name];
+  }
 }

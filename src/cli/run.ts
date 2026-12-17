@@ -17,6 +17,7 @@ import { publishReports } from "../report/publish.ts";
 import { createRedactor } from "../report/redact.ts";
 import { SonarClient } from "../sonar/client.ts";
 import { runTirion } from "../tirion/run.ts";
+import { parseHours } from "./hours.ts";
 import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
 import type { CliOptions } from "./parser.ts";
 
@@ -50,16 +51,6 @@ export interface RunOverrides {
   gh?: Gh;
   clock?: Clock;
   services?: Partial<Pick<PipelineDeps, "sonar" | "tirion" | "adapters">>;
-}
-
-const MAX_HOURS = 168;
-
-/** Reads `--hours`. Throws when it makes no sense. */
-function parseHours(given: string | true | undefined): number | undefined {
-  if (given === undefined) return undefined;
-  const hours = typeof given === "string" && /^\d{1,3}(?:\.\d{1,3})?$/.test(given) ? Number(given) : 0;
-  if (hours > 0 && hours <= MAX_HOURS) return hours;
-  throw new Error(`--hours must be a number above 0, at most ${String(MAX_HOURS)}, such as 7 or 0.5; got "${String(given)}"`);
 }
 
 /** Without a time limit, the run ends when nothing is left to audit. */

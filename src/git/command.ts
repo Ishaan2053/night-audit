@@ -10,6 +10,8 @@ export interface CommandOptions {
   cwd?: string;
   /** Added to the environment of this process; undefined removes a variable. */
   env?: NodeJS.ProcessEnv;
+  /** Standard input. Empty by default. */
+  input?: string;
 }
 
 export class CommandError extends Error {
@@ -30,9 +32,9 @@ function redactUrls(text: string): string {
   return text.replace(/:\/\/[^/@\s]+@/g, "://***@");
 }
 
-/** Runs a program without a shell or input and returns its standard output. */
+/** Runs a program without a shell and returns its standard output. */
 export function runCommand(file: string, args: readonly string[], options: CommandOptions): Promise<string> {
-  const { label, timeoutMs, cwd, env } = options;
+  const { label, timeoutMs, cwd, env, input } = options;
   return new Promise((resolve, reject) => {
     const child = execFile(
       file,
@@ -50,7 +52,9 @@ export function runCommand(file: string, args: readonly string[], options: Comma
         reject(new CommandError(label, problem, redactUrls(stderr.trim()), redactUrls(stdout.trim())));
       },
     );
-    child.stdin?.end();
+    // A program that ends without reading its input is judged by its exit code.
+    child.stdin?.on("error", () => undefined);
+    child.stdin?.end(input);
   });
 }
 

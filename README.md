@@ -104,7 +104,7 @@ alias nightaudit="node $PWD/src/cli/index.ts"
   runs ends right away with exit code 0. With `--hours`, a lost connection does not end a run.
 - It works in `.nightaudit/`, not in your checkout, so add `.nightaudit/` to `.gitignore`. What it cannot
   finish is parked, with the reason in the report.
-- There is no command for a nightly schedule yet. Start the run by hand or from your own cron entry.
+- To start it every night, see [Every night](#every-night).
 
 | Command | What it does |
 |---|---|
@@ -114,6 +114,36 @@ alias nightaudit="node $PWD/src/cli/index.ts"
 | `nightaudit report [--date YYYY-MM-DD]` | writes the report files again; publishes nothing |
 | `nightaudit replay` | feeds upstream commits to a fork, [see below](#replay-mode-disclosure) |
 | `nightaudit drill [--repo <dir>]` | runs the pull-the-plug drill |
+| `nightaudit schedule install --at 23:00 --hours 7` | starts a run every night, [see below](#every-night) |
+| `nightaudit schedule status` | shows the schedule, the last night and whether cron runs |
+| `nightaudit schedule remove` | removes the schedule |
+
+## Every night
+
+```sh
+nightaudit schedule install --at 23:00 --hours 7
+nightaudit schedule status
+nightaudit schedule remove
+```
+
+Run these in the repository to audit. `install` adds one line, tagged `# nightaudit`, to your crontab;
+everything else it writes is in `.nightaudit/`. Each repository has its own line, and installing again
+replaces it. `--at` is local time and `--hours` is at most 24.
+
+- **Secrets:** cron does not know the variables of your terminal. The entry loads `~/.nightaudit.env`, a
+  file you write yourself with lines such as `SONAR_TOKEN=...`. Make it readable only by you:
+  `chmod 600 ~/.nightaudit.env`.
+- cron calls `nightaudit schedule tick` every 15 minutes. A tick starts the night when it is due, once.
+  After a kill or a reboot, a later tick continues the night until its planned end. A run that fails is
+  started again, at most three times per night.
+- If you install during the hours of the night, the run starts at the next tick.
+- A night that passed while the computer was off is not made up for: the next run audits its commits.
+- Output goes to `.nightaudit/schedule.log`.
+- Install again after you move the repository or Night Audit, or change the Node.js installation: the
+  entry has their paths.
+- `remove` does not stop a run that is active.
+
+On WSL2 the cron service must be running, [see below](#windows-wsl2).
 
 ## Configuration
 
@@ -200,6 +230,17 @@ Native Windows is not supported. In PowerShell, run `wsl --install -d Ubuntu-24.
 - Keep repositories in the Linux file system, such as `~/code`, not under `/mnt/c`.
 - For a run over night, switch off sleep in Windows and keep WSL alive, for example with
   `wsl -d Ubuntu-24.04 -- sleep infinity` in a window that stays open.
+- For `nightaudit schedule`, the cron service must be running inside Ubuntu. `nightaudit schedule status`
+  shows whether it is. cron cannot start WSL: at the start time, Windows must be awake and WSL running.
+
+  ```sh
+  sudo apt install cron          # if `crontab` is missing
+  sudo service cron start        # until WSL stops
+  sudo systemctl enable cron     # at every start of WSL, when it uses systemd
+  ```
+
+  Without systemd, add `command = service cron start` under `[boot]` in `/etc/wsl.conf` instead of the
+  last command.
 
 ## Replay mode disclosure
 

@@ -18,7 +18,7 @@ export interface StatusOverrides {
   isAlive?: (pid: number) => boolean;
 }
 
-function isProcessAlive(pid: number): boolean {
+export function isProcessAlive(pid: number): boolean {
   try {
     // Signal 0 only checks.
     process.kill(pid, 0);

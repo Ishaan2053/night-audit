@@ -32,6 +32,10 @@ export function findGh(dirs: readonly string[] = SYSTEM_DIRS): string {
   return findProgram("gh", dirs);
 }
 
+export function findCrontab(dirs: readonly string[] = SYSTEM_DIRS): string {
+  return findProgram("crontab", dirs);
+}
+
 export function findPython(dirs: readonly string[] = SYSTEM_DIRS): string {
   return findProgram("python3", dirs);
 }

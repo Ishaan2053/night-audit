@@ -2,7 +2,7 @@
 
 **Your agents ship all day. This checks their work all night.**
 
-> Status: early scaffold. The commands exist but are not implemented yet.
+> Status: early scaffold. Only `nightaudit init` is implemented so far.
 
 ## What it does
 
@@ -34,6 +34,19 @@ pnpm install
 pnpm check                          # lint, typecheck, tests with coverage
 node src/cli/index.ts --help        # the nightaudit CLI; there is no build step
 ```
+
+To set up a repository, run `init` from its root:
+
+```sh
+node /path/to/night-audit/src/cli/index.ts init
+```
+
+It detects the language and test runner (Vitest, Jest or pytest) and writes
+`nightaudit.yml`, `sonar-project.properties` and a CI workflow that runs the tests
+with coverage and the SonarQube scan. Existing files are never changed.
+
+Secrets are read from the environment only: `GITHUB_TOKEN`, `SONAR_TOKEN` and the
+variable named by `report.slackWebhookEnv`.
 
 ## Windows (WSL2)
 

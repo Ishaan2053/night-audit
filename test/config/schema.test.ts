@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import { ConfigError, parseConfig } from "../../src/config/schema.ts";
+
+const minimal = { repo: "acme/shop", sonar: { organization: "acme", projectKey: "acme_shop" } };
+
+function issuesOf(value: unknown) {
+  try {
+    parseConfig(value);
+  } catch (error) {
+    if (error instanceof ConfigError) return error.issues;
+    throw error;
+  }
+  return [];
+}
+
+describe("parseConfig", () => {
+  const withDefaults = {
+    ...minimal,
+    mainBranch: "main",
+    language: "auto",
+    merge: "tests-only",
+    scope: { include: ["src/**"], mustNeverBreak: [] },
+    budgets: { minutesPerCommit: 25, mutantsPerCommit: 80, maxAttemptsPerMutant: 2, mutationWorkers: 2 },
+    report: { markdownDir: "reports", slackWebhookEnv: "NIGHTAUDIT_SLACK_WEBHOOK", html: true },
+  };
+
+  it("fills in defaults", () => {
+    expect(parseConfig(minimal)).toEqual(withDefaults);
+  });
+
+  it("treats empty keys and sections as missing", () => {
+    expect(parseConfig({ ...minimal, merge: null, scope: null, budgets: { mutationWorkers: null } })).toEqual(
+      withDefaults,
+    );
+  });
+
+  it("keeps every value that is set", () => {
+    const full = {
+      repo: "acme/shop.js",
+      mainBranch: "release/next",
+      language: "python",
+      merge: "none",
+      scope: { include: ["lib/**", "app/**"], mustNeverBreak: ["auth"] },
+      sonar: { organization: "acme", projectKey: "acme:shop" },
+      budgets: { minutesPerCommit: 1, mutantsPerCommit: 2, maxAttemptsPerMutant: 3, mutationWorkers: 4 },
+      report: { markdownDir: "docs/audit", slackWebhookEnv: "MY_HOOK", html: false },
+    };
+    expect(parseConfig(full)).toEqual(full);
+  });
+
+  it.each([
+    ["repo", { repo: undefined }, "is required"],
+    ["repo", { repo: "shop" }, "owner/name"],
+    ["repo", { repo: "https://github.com/acme/shop" }, "owner/name"],
+    ["repo", { repo: "<owner>/<name>" }, "owner/name"],
+    ["mainBranch", { mainBranch: "--force" }, "branch name"],
+    ["mainBranch", { mainBranch: 1 }, "branch name"],
+    ["language", { language: "ruby" }, "auto, typescript, python"],
+    ["merge", { merge: "always" }, "tests-only, none, all"],
+    ["merge", { merge: true }, "tests-only, none, all"],
+    ["scope", { scope: ["src/**"] }, "mapping"],
+    ["scope.include", { scope: { include: [] } }, "one or more glob patterns"],
+    ["scope.include", { scope: { include: "src/**" } }, "one or more glob patterns"],
+    ["scope.mustNeverBreak", { scope: { mustNeverBreak: ["auth", 1] } }, "list of short descriptions"],
+    ["sonar.organization", { sonar: { projectKey: "k" } }, "is required"],
+    ["sonar.organization", { sonar: { organization: "my org", projectKey: "k" } }, "SonarQube key"],
+    ["sonar.projectKey", { sonar: { organization: "acme" } }, "is required"],
+    ["sonar.projectKey", { sonar: { organization: "acme", projectKey: 12 } }, "SonarQube key"],
+    ["budgets.minutesPerCommit", { budgets: { minutesPerCommit: 0 } }, "whole number"],
+    ["budgets.mutantsPerCommit", { budgets: { mutantsPerCommit: 1.5 } }, "whole number"],
+    ["budgets.maxAttemptsPerMutant", { budgets: { maxAttemptsPerMutant: "2" } }, "whole number"],
+    ["budgets.mutationWorkers", { budgets: { mutationWorkers: -1 } }, "whole number"],
+    ["report.markdownDir", { report: { markdownDir: "../reports" } }, "inside the repository"],
+    ["report.markdownDir", { report: { markdownDir: "/tmp" } }, "inside the repository"],
+    ["report.slackWebhookEnv", { report: { slackWebhookEnv: "https://example.test/hook" } }, "environment variable"],
+    ["report.html", { report: { html: "yes" } }, "true or false"],
+    ["token", { token: "x" }, "unknown key"],
+    ["budgets.minutes", { budgets: { minutes: 5 } }, "unknown key"],
+  ])("reports %s for %j", (path, change, reason) => {
+    expect(issuesOf({ ...minimal, ...change })).toEqual([{ path, reason: expect.stringContaining(reason) as string }]);
+  });
+
+  it.each([[[]], ["text"], [3]])("rejects %j as the whole file", (value) => {
+    expect(issuesOf(value)[0]).toEqual({ path: "", reason: "must be a mapping of keys to values" });
+  });
+
+  it("lists every problem in one message", () => {
+    expect(() => parseConfig({ merge: "x" }, "custom.yml")).toThrow(
+      /^Invalid custom\.yml:\n {2}repo: is required.*\n {2}merge: .*\n {2}sonar\.organization: .*\n {2}sonar\.projectKey: /,
+    );
+  });
+
+  it("does not repeat a webhook pasted in place of a variable name", () => {
+    const hook = "https://example.test/hook";
+    expect(JSON.stringify(issuesOf({ ...minimal, report: { slackWebhookEnv: hook } }))).not.toContain(hook);
+  });
+});

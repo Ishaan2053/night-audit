@@ -1,0 +1,11 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "py-sample"
+version = "1.0.0"
+requires-python = ">=3.10"
+
+[project.optional-dependencies]
+tests = ["pytest"]

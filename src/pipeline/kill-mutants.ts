@@ -1,4 +1,5 @@
 import type { Mutant, TestCase } from "../adapters/types.ts";
+import { rankMutants, triageOf, type Triage } from "../agents/triage.ts";
 import { isTestOnlyDiff } from "../git/diff.ts";
 import { killMutantsPrompt } from "../tirion/prompts.ts";
 import { askTirion } from "./ask-tirion.ts";
@@ -47,7 +48,7 @@ function killsFewer({ context }: FixJob, survivors: readonly Mutant[]): boolean 
 }
 
 async function attemptKill(job: FixJob, mutants: readonly Mutant[], previous: string): Promise<Attempt> {
-  const { context, checkout, meter, sessions } = job;
+  const { context, checkout, meter, sessions, triage } = job;
   const { adapter, worktree } = checkout;
   const { baseline } = resultOf(context, "mutator");
   const { mustNeverBreak } = context.deps.config.scope;
@@ -55,7 +56,7 @@ async function attemptKill(job: FixJob, mutants: readonly Mutant[], previous: st
   const run = await askTirion(context.deps, meter, {
     name: `${shortSha(context.sha)}-mutator`,
     cwd: worktree.dir,
-    prompt: killMutantsPrompt({ mutants, adapter, mustNeverBreak, brief }),
+    prompt: killMutantsPrompt({ mutants, adapter, mustNeverBreak, brief, triage }),
     sessions,
   });
   if (run.status === "parked") {
@@ -97,9 +98,14 @@ function describeFailures(failures: readonly TestCase[]): { file: string; name: 
   return failures.map(({ file, name, failure = "" }) => ({ file, name, output: failure.slice(0, MAX_FAILURE_LENGTH) }));
 }
 
+/** A mutant that the triage finds likely equivalent gets one attempt at most. */
+function attemptLimit(triage: Triage | undefined, mutant: Mutant, maxAttemptsPerMutant: number): number {
+  return triageOf(triage, mutant)?.equivalent === "likely" ? Math.min(1, maxAttemptsPerMutant) : maxAttemptsPerMutant;
+}
+
 /** Has Tirion write tests until every mutant is killed or was tried often enough. */
 export async function killMutants(job: FixJob): Promise<FixOutcome> {
-  const { context, checkout, branch, base, meter } = job;
+  const { context, checkout, branch, base, meter, triage } = job;
   const { survivors } = resultOf(context, "mutator");
   const { maxAttemptsPerMutant } = context.deps.config.budgets;
   let attempts: MutantAttempts = {};
@@ -107,7 +113,10 @@ export async function killMutants(job: FixJob): Promise<FixOutcome> {
   let head = base;
   let stopped = "";
   while (stopped === "") {
-    const targets = unkilled.filter((mutant) => nextStepForSurvivor(mutant, attempts, maxAttemptsPerMutant) === "attempt");
+    const open = unkilled.filter(
+      (mutant) => nextStepForSurvivor(mutant, attempts, attemptLimit(triage, mutant, maxAttemptsPerMutant)) === "attempt",
+    );
+    const targets = rankMutants(open, triage);
     if (targets.length === 0) break;
     const exhausted = meter.exhausted(["minutes", "tirionRuns"]);
     if (exhausted.length > 0) {

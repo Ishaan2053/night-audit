@@ -2,6 +2,7 @@ import type { TraceSink } from "@future-agi/omega-core";
 import type { Baseline, FileRanges, LanguageAdapter, Mutant, SkippedRange } from "../adapters/types.ts";
 import type { AnalystBrief } from "../agents/analyst-brief.ts";
 import type { AgentRunner, AgentUse } from "../agents/run-agent.ts";
+import type { Triage } from "../agents/triage.ts";
 import type { Clock } from "../clock.ts";
 import type { NightAuditConfig } from "../config/schema.ts";
 import type { Git } from "../git/command.ts";
@@ -108,6 +109,8 @@ export interface FixerResult {
   used: CommitBudget;
   /** See `AnalystResult`. */
   agents?: AgentUse[];
+  /** Advice on the surviving mutants. Missing when no agent was asked, and in older ledgers. */
+  triage?: Triage;
 }
 
 /** What the decision about a pull request was based on. Older ledgers do not have it. */

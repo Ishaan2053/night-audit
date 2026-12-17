@@ -211,7 +211,7 @@ Every policy needs green CI **and** a passed SonarQube quality gate. These rules
 - Tirion does not get the GitHub, SonarQube or Slack secrets. Known secrets are removed from reports.
 - Nobody is asked anything during a run. What is refused or uncertain is parked with a reason.
 
-With every policy, also `none`, Night Audit pushes its report straight to `main`.
+With every policy, also `none`, Night Audit pushes its report and its run log straight to `main`.
 
 ## What you get in the morning
 
@@ -220,23 +220,25 @@ With every policy, also `none`, Night Audit pushes its report straight to `main`
   first 1200x630 pixels are a card for a screenshot. GitHub shows HTML as source, not as a page, so open the
   file in your checkout.
 - One Slack message per night, if a webhook is set.
-- `reports/runlog-YYYY-MM-DD.md` in your checkout: start and end, every step with its times, restarts,
-  and every **gap** of more than three minutes without a heartbeat, whether the process was dead or the
-  computer slept. The heartbeats are in `.nightaudit/run-YYYY-MM-DD.log`, one JSON line per minute.
+- `reports/runlog-YYYY-MM-DD.md`, in your checkout and, when the run has ended, in a commit of its own on
+  `main`: start and end, every step with its times, restarts, and every **gap** of more than three minutes
+  without a heartbeat, whether the process was dead or the computer slept. The log of a killed run is
+  committed by the next run. A run without `--hours` that finds nothing to audit does not commit its log. The
+  heartbeats are in `.nightaudit/run-YYYY-MM-DD.log`, one JSON line per minute.
 
-**Do this once in the audited clone**, or `git pull` stops at the HTML page, which is then both in your checkout
-and on `main`:
+**Do this once in the audited clone**, or `git pull` stops at the HTML page and the run log, which are then both
+in your checkout and on `main`:
 
 ```sh
 echo 'reports/' >> .git/info/exclude      # your report.markdownDir
 ```
 
-git then replaces the local page without asking. This does not help for a page that you have pulled already and
+git then replaces the local files without asking. This does not help for a file that you have pulled already and
 that a later run, or `nightaudit report`, wrote again: `git restore reports/` before the next pull drops the
 local version.
 
 A night lasts from noon to noon in local time and has the date on which it starts. When something could
-not be published, `run` says so and ends with exit code 1.
+not be published, `run` says so and ends with exit code 1. For the run log, it is only a warning.
 
 ## The pull-the-plug drill
 

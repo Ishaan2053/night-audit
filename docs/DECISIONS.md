@@ -1,5 +1,18 @@
 # Decisions
 
+## T30: The run log on main
+
+- **This replaces the rule of T16** that the run log is only written to the checkout and committed by hand.
+- **The price is one more commit, CI run and analysis per night.** The last line of the log is written after the
+  report is committed, so the two cannot share a commit. There is no `[skip ci]`: the Analyst waits for an
+  analysis of the newest commit on `main`, which would then never come.
+- A run "audited a commit" when it recorded any step in the ledger. A run that only finished the Reporter step
+  of a killed one therefore commits its log too.
+- A failed commit of the log is one warning for all nights. Like the report, a rejected push counts as a
+  connection problem, so it is tried for about five minutes first. The next run that commits a log tries again.
+- After a kill, the log has no end. The next run commits it as it is, also when it starts in another night.
+- A run of more than two nights commits the logs of the first and the last one only, as the ticket says.
+
 ## T29: Several report files in one commit
 
 - **This replaces the rule of T15** that the HTML page is only written to the checkout. It is now in the same

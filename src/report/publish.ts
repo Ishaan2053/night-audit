@@ -25,6 +25,9 @@ export interface PublishDeps {
   send?: typeof fetch | undefined;
 }
 
+/** What a commit to `main` needs. */
+export type CommitDeps = Omit<PublishDeps, "secrets" | "send">;
+
 /** The effects of a night have keys `night-<date>:reporter:<effect>`. */
 function reporterKey(night: string): `${string}:${string}` {
   return `night-${night}:reporter`;
@@ -53,30 +56,46 @@ function linkTo({ repo, mainBranch }: NightAuditConfig, path: string): string {
   return `https://github.com/${repo}/blob/${encodeURI(`${mainBranch}/${path}`)}`;
 }
 
+const COMMIT_NAMES = { report: "report", runlog: "run log" } as const;
+
+export interface NightCommit {
+  night: string;
+  effect: keyof typeof COMMIT_NAMES;
+  /** Relative to the repository. */
+  path: string;
+  text: string;
+  /** More files for the same commit. They do not decide whether it was made. */
+  others?: readonly ReportFile[];
+}
+
 /**
- * Commits the Markdown, with the other files in the same commit.
+ * Commits a text of the night to `main`, unless the same text was committed before.
  *
- * Effect `<night>:reporter:report-<hash of the Markdown>`: a night that gets more commits later is
- * committed again, the same text is not. Returns the link to the report.
+ * Effect `<night>:reporter:<effect>-<hash of the text>`. Returns the link to the file.
  */
-async function commitMarkdown(deps: PublishDeps, report: NightReport, others: readonly ReportFile[]): Promise<string> {
+export async function commitOnce(deps: CommitDeps, { night, effect, path, text, others = [] }: NightCommit): Promise<string> {
   const { config, git, ledger, log } = deps;
-  const text = renderMarkdown(report);
-  const path = reportPath(config.report.markdownDir, report.night, "md");
   const link = linkTo(config, path);
   const hash = createHash("sha256").update(text).digest("hex").slice(0, 12);
-  const key = `${reporterKey(report.night)}:report-${hash}` as const;
+  const key = `${reporterKey(night)}:${effect}-${hash}` as const;
   if (ledger.effectStatus(key).state === "done") return link;
+  const name = COMMIT_NAMES[effect];
   const files = [{ path, content: text }, ...others];
-  const committer = reportCommitter(git, config.mainBranch, files, `docs: Night Audit report ${report.night}`);
+  const committer = reportCommitter(git, config.mainBranch, files, `docs: Night Audit ${name} ${night}`);
   await retryRemote(deps, () =>
     ledger.once<CommittedReport>(key, committer.commit, async () => {
       const result = await committer.find();
       return result === undefined ? { happened: false } : { happened: true, result };
     }),
   );
-  log(`report committed: ${link}`);
+  log(`${name} committed: ${link}`);
   return link;
+}
+
+/** A night that gets more commits later has another text, so it is committed again. Returns the link to the report. */
+function commitMarkdown(deps: PublishDeps, report: NightReport, others: readonly ReportFile[]): Promise<string> {
+  const path = reportPath(deps.config.report.markdownDir, report.night, "md");
+  return commitOnce(deps, { night: report.night, effect: "report", path, text: renderMarkdown(report), others });
 }
 
 /** How often Slack certainly did not get the message of the night. Each such try has its own effect key. */

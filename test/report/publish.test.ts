@@ -36,9 +36,10 @@ function onMain(path: string): string {
   return fork.clone.run("--git-dir", fork.origin, "show", `main:${path}`);
 }
 
-/** The files that the newest commit on `main` changed. */
+/** The files that the newest report commit on `main` changed. The commit of the run log comes after it. */
 function lastCommitted(): string[] {
-  return fork.clone.run("--git-dir", fork.origin, "show", "--name-only", "--format=", "main").split("\n");
+  const newest = ["--max-count=1", "--grep=^docs: Night Audit report"];
+  return fork.clone.run("--git-dir", fork.origin, "log", ...newest, "--name-only", "--format=", "main").split("\n");
 }
 
 function reportCommits(): number {

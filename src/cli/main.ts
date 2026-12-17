@@ -3,6 +3,7 @@ import type { Env } from "../config/load.ts";
 import { runInit } from "./init.ts";
 import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
 import { helpText, parseCli } from "./parser.ts";
+import { runReplay } from "./replay.ts";
 
 export interface CliContext {
   cwd: string;
@@ -10,7 +11,7 @@ export interface CliContext {
 }
 
 /** Runs the CLI and returns the process exit code. */
-export function main(argv: readonly string[], output: CliOutput, context?: CliContext): number {
+export async function main(argv: readonly string[], output: CliOutput, context?: CliContext): Promise<number> {
   const { cwd, env } = context ?? { cwd: process.cwd(), env: process.env };
   const parsed = parseCli(argv);
   switch (parsed.kind) {
@@ -26,6 +27,7 @@ export function main(argv: readonly string[], output: CliOutput, context?: CliCo
       return EXIT_USAGE;
     case "command":
       if (parsed.name === "init") return runInit(cwd, env, output);
+      if (parsed.name === "replay") return await runReplay(cwd, env, parsed.options, output);
       // Stub: fails so that nothing mistakes an unbuilt command for a finished audit.
       output.err(`nightaudit ${parsed.name}: not implemented yet`);
       return EXIT_FAILED;

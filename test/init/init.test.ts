@@ -173,29 +173,30 @@ describe("parseGitHubRemote", () => {
 });
 
 describe("nightaudit init", () => {
-  function runInit() {
+  async function runInit() {
     const out: string[] = [];
     const err: string[] = [];
     const output = { out: (line: string) => out.push(line), err: (line: string) => err.push(line) };
-    return { code: main(["init"], output, { cwd: dir, env: {} }), out: out.join("\n"), err: err.join("\n") };
+    const code = await main(["init"], output, { cwd: dir, env: {} });
+    return { code, out: out.join("\n"), err: err.join("\n") };
   }
 
-  it("prints what it wrote, then what it skipped", () => {
+  it("prints what it wrote, then what it skipped", async () => {
     useFixture("ts-sample");
     execFileSync("git", ["init", "--quiet", dir], { timeout: 10_000 });
     execFileSync("git", ["remote", "add", "origin", "https://github.com/acme/shop.git"], { cwd: dir, timeout: 10_000 });
     expect(gitReader(dir)(["remote"])).toBe("origin");
-    const first = runInit();
+    const first = await runInit();
     expect(first).toMatchObject({ code: 0, err: "" });
     expect(first.out).toContain("Detected typescript with vitest");
     for (const path of FILES) expect(first.out).toContain(`wrote    ${path}`);
-    const second = runInit();
+    const second = await runInit();
     expect(second.code).toBe(0);
     for (const path of FILES) expect(second.out).toContain(`skipped  ${path} (already exists)`);
   });
 
-  it("fails without writing anything when the project is not supported", () => {
-    expect(runInit()).toMatchObject({ code: 1, out: "", err: expect.stringContaining("No supported project") as string });
+  it("fails without writing anything when the project is not supported", async () => {
+    expect(await runInit()).toMatchObject({ code: 1, out: "", err: expect.stringContaining("No supported project") as string });
     for (const path of FILES) expect(existsSync(join(dir, path))).toBe(false);
   });
 });

@@ -42,6 +42,10 @@ function nodeToolDirs(): string[] {
   return [dirname(process.execPath), ...SYSTEM_DIRS, ...userDirs];
 }
 
+export function findTirion(dirs: readonly string[] = nodeToolDirs()): string {
+  return findProgram("tirion", dirs);
+}
+
 /**
  * The command that starts a Node package manager: the program itself, or Corepack, which
  * downloads it.

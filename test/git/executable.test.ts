@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { findGh, findGit, findPackageManager } from "../../src/git/executable.ts";
+import { findGh, findGit, findPackageManager, findTirion } from "../../src/git/executable.ts";
 
 describe("findGit", () => {
   let dir: string;
@@ -28,6 +28,7 @@ describe("findGit", () => {
   it("names the directories it searched when there is none", () => {
     expect(() => findGit([dir])).toThrow(`git not found in ${dir}`);
     expect(() => findGh([dir])).toThrow(`gh not found in ${dir}`);
+    expect(() => findTirion([dir])).toThrow(`tirion not found in ${dir}`);
   });
 });
 

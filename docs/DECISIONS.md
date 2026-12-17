@@ -1,5 +1,23 @@
 # Decisions
 
+## T13: Guardrails and merge policy
+
+- `decideMerge` parks on red CI, a failed quality gate or an empty diff under every policy. A good
+  pull request that the policy does not allow to merge is `leave-pr`. T14 must pass the result of
+  `touchedPaths`, so that a rename out of the sources counts as a source change.
+- `classifyNewTestFailure` compares with the baseline from before the diff instead of a list of new
+  tests. When only tests changed, an old test that starts to fail was extended, so that is a
+  `suspected-bug` too. A test file that does not load also is: the output in the report tells.
+- Usage and attempt counts are plain data, so T14 can store them in the ledger and continue after a
+  kill. Nothing here stops a running job: T14 must turn what remains into time limits.
+- `nightaudit.yml` has no setting for Tirion runs per commit, so the limit is the constant
+  `TIRION_RUNS_PER_COMMIT` (10). One `runTirion` call can start Tirion five times, so the last call
+  can go over it. Model requests (`PLAN.md` section 5) are not in the ticket and are not tracked.
+- A mutant that only unstable tests killed counts as neither killed nor survived (`flakyKills`).
+  mutmut does not name the killing test, so in Python such kills stay in `killed`. They are also
+  listed in `unattributed` when there are unstable tests, so the report can say so.
+- Reports do not give the column of a mutant, so equal mutations on one line share their attempts.
+
 ## T12: Tirion bridge
 
 - `runTirion` never throws for a failed job. It returns `done` or `parked` with a `reason`.

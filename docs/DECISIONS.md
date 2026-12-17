@@ -1,5 +1,20 @@
 # Decisions
 
+## T19: End-to-end acceptance
+
+- The ufo test uses the real services and checks what the ledger and `main` have afterwards. Started
+  again, it checks the earlier result, because the fix can be replayed only once. In a later night, that
+  adds a report without commits.
+- `5cd9e67` has 5 mutants, not the 17 of `PLAN.md` and the ticket. The changed lines 331-334 have 5, and
+  line 328 has 12. That line did not change; it is context in the diff. The survivor is the planned one.
+- The py-sample test has real Python tools and a real Tirion. GitHub and SonarQube are the fakes of the
+  drill, since the fixture is not a repository on GitHub.
+- The live tests must not run in Tirion's shell sandbox. It refuses to rename files between directories
+  (`EXDEV`), so `pip install -e` and `pnpm install` fail.
+- A failed installation parks the commit, and parking is final, also when the cause was the machine and
+  not the commit. There is no command to try a parked commit again. `docs/ACCEPTANCE.md` has the manual
+  way that was used.
+
 ## T18: Forks and their SonarQube projects
 
 - The project key is `<organization>_<repo>` as the ticket says. `init` derives it from the GitHub owner,

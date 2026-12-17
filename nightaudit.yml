@@ -1,0 +1,20 @@
+# Night Audit configuration. Secrets are read from environment variables, never from this file.
+repo: Ishaan2053/night-audit
+mainBranch: main
+language: typescript # auto | typescript (also JavaScript) | python
+merge: tests-only # tests-only | none | all
+scope:
+  include: ["src/**"]
+  mustNeverBreak: [] # hints for the fixer, such as "auth" or "money math"
+sonar:
+  organization: ishaan2053
+  projectKey: Ishaan2053_night-audit
+budgets:
+  minutesPerCommit: 25
+  mutantsPerCommit: 80
+  maxAttemptsPerMutant: 2
+  mutationWorkers: 2
+report:
+  markdownDir: reports
+  slackWebhookEnv: NIGHTAUDIT_SLACK_WEBHOOK # the variable's name, not the webhook
+  html: true

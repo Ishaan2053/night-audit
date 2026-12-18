@@ -4,26 +4,25 @@ import { killMutantsPrompt } from "../tirion/prompts.ts";
 import { askTirion } from "./ask-tirion.ts";
 import { classifyTirion, describeError, StepFailure, StepLeftOpen } from "./failure.ts";
 import { checkNewTests, type TestsCheck } from "./fix-checks.ts";
-import type { FixJob } from "./fixer.ts";
+import type { AcceptedRun, FixJob } from "./fixer.ts";
 import { mutantKey, nextStepForSurvivor, recordAttempt, type MutantAttempts } from "./guardrails.ts";
 import { resultOf, shortSha, type FixOutcome } from "./types.ts";
 
 const MAX_FAILURE_LENGTH = 2000;
 
-/** What one attempt led to. */
-type Attempt = TestsCheck | { state: "unchanged" };
+/** What one attempt led to. A tested attempt has the run that did the work. */
+type Attempt =
+  | Exclude<TestsCheck, { state: "tested" }>
+  | (Extract<TestsCheck, { state: "tested" }> & { run: AcceptedRun })
+  | { state: "unchanged" };
 
 async function attemptKill(job: FixJob, mutants: readonly Mutant[], previous: string): Promise<Attempt> {
   const { context, checkout, meter, sessions, triage } = job;
   const { adapter, worktree } = checkout;
   const { mustNeverBreak } = context.deps.config.scope;
   const { brief } = resultOf(context, "analyst");
-  const run = await askTirion(context.deps, meter, {
-    name: `${shortSha(context.sha)}-mutator`,
-    cwd: worktree.dir,
-    prompt: killMutantsPrompt({ mutants, adapter, mustNeverBreak, brief, triage }),
-    sessions,
-  });
+  const prompt = killMutantsPrompt({ mutants, adapter, mustNeverBreak, brief, triage });
+  const run = await askTirion(context.deps, meter, { name: `${shortSha(context.sha)}-mutator`, cwd: worktree.dir, prompt, sessions });
   if (run.status === "parked") {
     const reason = `Tirion stopped (${run.reason}): ${run.detail}`;
     const failure = classifyTirion(run);
@@ -33,7 +32,8 @@ async function attemptKill(job: FixJob, mutants: readonly Mutant[], previous: st
 
   const head = await checkout.commit(`test: cover code from ${shortSha(context.sha)}\n\nWritten by Tirion for Night Audit.`);
   if (head === previous) return { state: "unchanged" };
-  return checkNewTests(job, head);
+  const check = await checkNewTests(job, head);
+  return check.state === "tested" ? { ...check, run: { prompt, finalText: run.finalText } } : check;
 }
 
 /** After an accepted attempt, an error only ends the work: the tests so far are kept. */
@@ -83,6 +83,7 @@ export async function killMutants(job: FixJob): Promise<FixOutcome> {
     if (result.state === "stopped") stopped = result.reason;
     else if (result.state === "tested" && result.survivors.length < unkilled.length) {
       ({ head, survivors: unkilled } = result);
+      Object.assign(job.accepted, result.run);
     } else await checkout.reset(head);
   }
   if (head === base) {

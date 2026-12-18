@@ -1,9 +1,27 @@
 # Decisions
 
+## T49: Reviewer objections on the pull request and in the report
+
+- `PipelineDeps.reviewer` is set by `src/cli/run.ts` only when there are agents and `agents.review` is true;
+  `RunOverrides.services.reviewer` replaces it. The drill, World and older tests have none.
+- `src/pipeline/review-fix.ts` runs inside the Fixer's worktree, after the fix's own checks, for `ready` fixes
+  only. Its input is the prompt and final text of the Tirion run whose work was accepted last (kept in
+  `FixJob.accepted`), `git diff base head`, and facts from Night Audit: paths, tests passed, none lost, mutants
+  killed and survived, issues. A repair is not reviewed.
+- The time counts in the commit's `Meter`, and the reviewer's 3 minute limit is cut to the minutes left. With no
+  minutes left, or on any error, the review is `unavailable` with `rounds: 0` and the fix goes on.
+- No ledger key: the review is stored as `review` on the `ready` fix, and its `use` is added to
+  `FixerResult.agents`. After a kill the Fixer runs again and asks again; a fix reused after a retry is not
+  reviewed again and its use is not counted twice.
+- `decideMerge` does not get the review (comment there). The pull request says
+  `Reviewed by a second agent: <state>: <reason>` or `Not reviewed by a second agent: <reason>`. The body is
+  written before any repair, so only the report adds `(of the version before the repair)`; it shows
+  `second agent: <state>: <reason>`, or `not reviewed: <reason>` for `unavailable`.
+
 ## T48: Reviewer module
 
-- `src/review/reviewer.ts` only advises: it never blocks a merge or relaxes a rule, and nothing in
-  `src/pipeline/` uses it yet.
+- `src/review/reviewer.ts` only advises: it never blocks a merge or relaxes a rule. (T49 calls it from the
+  Fixer.)
 - Omega's model skeptic (`createModelAdversarialVerifier`) gives the verdict; the diff goes in as
   `turnEvidence.workspaceDiff`, cut to 30,000 characters with a note in its last line.
 - The result is read in this order: `verificationUnavailable` set is `unavailable` (with the reason

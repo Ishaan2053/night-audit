@@ -10,6 +10,7 @@ import type { PullRequests } from "../git/github.ts";
 import type { CommitStage, FailureCause, StepKey } from "../ledger/entries.ts";
 import type { Ledger } from "../ledger/ledger.ts";
 import type { LedgerView } from "../ledger/view.ts";
+import type { Reviewer, Review } from "../review/reviewer.ts";
 import type { QualityGate, SonarClient } from "../sonar/client.ts";
 import type { SonarIssue } from "../sonar/issues.ts";
 import type { SonarMcp } from "../sonar/mcp.ts";
@@ -32,6 +33,8 @@ export interface PipelineDeps {
   adapters: Pick<LanguageAdapter, "detect">;
   /** Asks a model for advice. Without it, only the fixed rules decide. */
   agents?: AgentRunner;
+  /** A second agent that reads each `ready` fix. It only advises. Without it, no fix is reviewed. */
+  reviewer?: Reviewer;
   /** Opens a client of the SonarQube MCP server, for the tools of the Analyst's agent. */
   sonarMcp?: () => SonarMcp;
   /**
@@ -91,7 +94,15 @@ export interface FixCommit {
 
 export type FixOutcome =
   | { state: "none"; reason: string }
-  | ({ state: "ready"; killed: Mutant[]; unkilled: Mutant[]; issues: SonarIssue[]; note: string } & FixCommit)
+  | ({
+      state: "ready";
+      killed: Mutant[];
+      unkilled: Mutant[];
+      issues: SonarIssue[];
+      note: string;
+      /** What the second agent said. Missing without a reviewer, and in older ledgers. */
+      review?: Review;
+    } & FixCommit)
   /** A correct-looking test fails on the current code. It goes into a pull request that is never merged. */
   | ({ state: "suspected-bug"; failures: { file: string; name: string; output: string }[] } & FixCommit)
   /** `cause` is missing in older ledgers and when it is not known. */

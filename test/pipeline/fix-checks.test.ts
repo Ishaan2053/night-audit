@@ -57,7 +57,7 @@ function jobFor(found: Found): FixJob {
   } as unknown as FixCheckout;
   const clock = new FakeClock();
   const meter = new Meter({ minutes: 60, mutants: 100, tirionRuns: 10 }, { minutes: 0, mutants: 0, tirionRuns: 0 }, clock);
-  return { context, checkout, branch: "nightaudit/abc1234-mutator", base: "base", meter, sessions: [] };
+  return { context, checkout, branch: "nightaudit/abc1234-mutator", base: "base", meter, sessions: [], accepted: { prompt: "", finalText: "" } };
 }
 
 const TESTS: ReadyFix = {

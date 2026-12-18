@@ -5,6 +5,7 @@ import type { LedgerEntry } from "../ledger/entries.ts";
 import { LedgerView } from "../ledger/view.ts";
 import { mutantKey, NOTHING_USED, spend, type CommitBudget } from "../pipeline/guardrails.ts";
 import type { RepairResult } from "../pipeline/repair.ts";
+import type { Review } from "../review/reviewer.ts";
 import { shortSha, type CommitStage, type Fix, type FixSource, type StageResults } from "../pipeline/types.ts";
 import { finishedCommits, nightOf } from "./night.ts";
 import { createRedactor, redactEntry } from "./redact.ts";
@@ -25,6 +26,8 @@ export interface ReportedPull extends PullRequestRef {
   reason: string;
   /** What the one repair by Tirion led to. Missing when there was none. */
   repair?: string;
+  /** What the second agent said, such as `objected: ...` or `not reviewed: ...`. Missing without a review. */
+  review?: string;
 }
 
 export interface SuspectedBug {
@@ -114,7 +117,16 @@ function pullOf(view: LedgerView, sha: string, fix: Fix, { gatekeeper }: Partial
   const outcome = gatekeeper?.pulls.find((pull) => pull.source === fix.source);
   const fallback = merged ? "merged before the commit was parked" : "the commit is parked";
   const repair = outcome?.repair ?? describeRepair(repairOf(view, sha, fix.source));
-  return [{ ...common, state: merged ? "merged" : "waiting", reason: outcome?.reason ?? fallback, ...(repair !== undefined && { repair }) }];
+  const review = describeReview(fix.state === "ready" ? fix.review : undefined, repair);
+  const state = merged ? "merged" : "waiting";
+  return [{ ...common, state, reason: outcome?.reason ?? fallback, ...(repair !== undefined && { repair }), ...(review !== undefined && { review }) }];
+}
+
+/** The review is of the version that the Fixer made, so not of a repair. */
+function describeReview(review: Review | undefined, repair: string | undefined): string | undefined {
+  if (review === undefined) return undefined;
+  const text = review.state === "unavailable" ? `not reviewed: ${review.reason}` : `${review.state}: ${review.reason}`;
+  return repair === undefined ? text : `${text} (of the version before the repair)`;
 }
 
 function repairOf(view: LedgerView, sha: string, source: FixSource): RepairResult | undefined {

@@ -95,10 +95,11 @@ export function facts(report: NightReport) {
   } satisfies Record<string, Fact>;
 }
 
-function pullItem({ number, url, sha, source, reason, repair }: ReportedPull): Item {
+function pullItem({ number, url, sha, source, reason, repair, review }: ReportedPull): Item {
   const kind = source === "mutator" ? "tests" : "SonarQube fix";
   const repaired: Inline[] = repair === undefined ? [] : ["; repair: ", { code: repair }];
-  return { line: [{ text: `#${String(number)}`, url }, ` ${kind} for `, { code: sha }, ": ", { code: reason }, ...repaired] };
+  const reviewed: Inline[] = review === undefined ? [] : ["; second agent: ", { code: review }];
+  return { line: [{ text: `#${String(number)}`, url }, ` ${kind} for `, { code: sha }, ": ", { code: reason }, ...repaired, ...reviewed] };
 }
 
 function bugItem({ sha, file, name, output, pull }: NightReport["bugs"][number]): Item {

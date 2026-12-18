@@ -20,6 +20,9 @@ function listPaths(paths: readonly string[]): string {
 /**
  * What to do with a pull request. `diffPaths` must come from `touchedPaths`, so that a source
  * file renamed to a test file counts as a change to the source.
+ *
+ * The review of the second agent is not an input on purpose: it only advises, and never blocks or
+ * allows a merge.
  */
 export function decideMerge(
   policy: MergePolicy,

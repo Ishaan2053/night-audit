@@ -21,6 +21,7 @@ import { nightOf } from "../report/night.ts";
 import { publishRunLogs } from "../report/publish-run-log.ts";
 import { publishReports, unreportedNights } from "../report/publish.ts";
 import { createRedactor } from "../report/redact.ts";
+import { createReviewer } from "../review/reviewer.ts";
 import { SonarClient } from "../sonar/client.ts";
 import { sonarMcpClient, type SonarMcp } from "../sonar/mcp.ts";
 import { runTirion } from "../tirion/run.ts";
@@ -58,7 +59,7 @@ export interface RunOverrides {
   send?: typeof fetch;
   gh?: Gh;
   clock?: Clock;
-  services?: Partial<Pick<PipelineDeps, "sonar" | "tirion" | "adapters" | "agents" | "sonarMcp">>;
+  services?: Partial<Pick<PipelineDeps, "sonar" | "tirion" | "adapters" | "agents" | "reviewer" | "sonarMcp">>;
 }
 
 interface RunSettings {
@@ -136,6 +137,7 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
   const redact = createRedactor(Object.values(secrets) as (string | undefined)[]);
   const { sink: trace, close: closeTrace } = openTrace(cwd, nightOf(now()), env, log);
   const agents = services.agents ?? createAgents({ config: config.agents, clock, env, redact, trace });
+  const reviewer = services.reviewer ?? (agents !== undefined && config.agents.review ? createReviewer(agents) : undefined);
   const sonarMcp = services.sonarMcp ?? mcpOpener(config, secrets.sonarToken);
   const ledger = openLedger(join(cwd, LEDGER_FILE), { now });
   const git = openGit(cwd);
@@ -151,6 +153,7 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
       tirion: services.tirion ?? ((request) => runTirion(request, { clock, env: { ...env } })),
       adapters: services.adapters ?? configuredAdapters(config, cwd),
       ...(agents && { agents }),
+      ...(reviewer && { reviewer }),
       ...(sonarMcp && { sonarMcp }),
       trace,
       redact,

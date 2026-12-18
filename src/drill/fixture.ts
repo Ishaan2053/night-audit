@@ -184,6 +184,8 @@ function fixtureAdapter(dir: string): RepoAdapter {
     mutate: (files) => Promise.resolve({ status: "tested", mutants: mutants(files), skipped: [] }),
     isTestPath: (path) => path.startsWith("test/"),
     testFileFor: () => NEW_TEST,
+    prepareFuzz: () => Promise.resolve("fast-check"),
+    fuzzFileFor: (path) => `test/${path}.fuzz.test.ts`,
     testCommand: (file) => `pnpm install && pnpm exec vitest run ${file}`,
   };
 }

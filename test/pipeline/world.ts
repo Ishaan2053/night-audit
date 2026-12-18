@@ -104,6 +104,14 @@ export class FakeAdapter implements RepoAdapter {
     return TEST_FILE;
   }
 
+  prepareFuzz(): Promise<"fast-check"> {
+    return Promise.resolve("fast-check");
+  }
+
+  fuzzFileFor(sourcePath: string): string {
+    return `test/${sourcePath}.fuzz.test.ts`;
+  }
+
   testCommand(file: string): string | undefined {
     return `pnpm install && pnpm exec vitest run ${file}`;
   }

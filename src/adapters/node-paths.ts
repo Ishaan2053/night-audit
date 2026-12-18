@@ -22,6 +22,19 @@ export function isMutable(path: string): boolean {
 }
 
 /**
+ * The file for the property tests of a source file: `<name>.fuzz.test<ext>` in the test directory
+ * when there is one, next to the source otherwise.
+ */
+export function nodeFuzzFile(testDirs: readonly string[], sourcePath: string): string {
+  const { dir, name, ext } = posix.parse(sourcePath);
+  const inSources = dir.replace(/^(?:src|lib)(?:\/|$)/, "");
+  const testDir = testDirs[0];
+  const target = testDir === undefined ? dir : posix.join(testDir, inSources);
+  const extension = SOURCE_FILE.test(ext) ? ext : ".ts";
+  return posix.join(target, `${name}.fuzz.test${extension}`);
+}
+
+/**
  * The existing test file for a source file, or else the path for a new one: in the test
  * directory when there is one, next to the source otherwise.
  */

@@ -11,6 +11,7 @@ import {
 } from "../../src/adapters/stryker.ts";
 import type { RepoAdapter } from "../../src/adapters/types.ts";
 import { createTypeScriptAdapter } from "../../src/adapters/typescript.ts";
+import { FAST_CHECK_VERSION } from "../../src/adapters/fuzz.ts";
 import { NodeRepo } from "./node-repo.ts";
 
 let repo: NodeRepo;
@@ -483,5 +484,37 @@ describe("test paths", () => {
     repo.addRunner("vitest");
     for (const path of existing) repo.write(path, "");
     expect(open().testFileFor(source)).toBe(expected);
+  });
+
+  it.each([
+    ["the test directory", ["test/x.test.ts"], "src/net/http.ts", "test/net/http.fuzz.test.ts"],
+    ["the source directory without one", [], "src/net/http.mjs", "src/net/http.fuzz.test.mjs"],
+    ["TypeScript for another extension", [], "src/view.vue", "src/view.fuzz.test.ts"],
+  ])("fuzzFileFor uses %s", (_label, existing, source, expected) => {
+    repo.addRunner("vitest");
+    for (const path of existing) repo.write(path, "");
+    const adapter = open();
+    expect(adapter.fuzzFileFor(source)).toBe(expected);
+    expect(adapter.isTestPath(expected)).toBe(true);
+  });
+});
+
+describe("prepareFuzz", () => {
+  it("finds fast-check next to the tool directory without installing it", async () => {
+    repo.addRunner("vitest");
+    repo.write("node_modules/fast-check/package.json", JSON.stringify({ version: FAST_CHECK_VERSION }));
+    // Offline with an empty cache, any install would fail.
+    vi.stubEnv("npm_config_offline", "true");
+    vi.stubEnv("npm_config_cache", join(repo.dir, "empty-cache"));
+    await expect(open().prepareFuzz()).resolves.toBe("fast-check");
+    expect(existsSync(join(repo.dir, "empty-cache"))).toBe(false);
+  });
+
+  it("leaves nothing behind when fast-check cannot be installed", async () => {
+    repo.addRunner("vitest");
+    vi.stubEnv("npm_config_offline", "true");
+    vi.stubEnv("npm_config_cache", join(repo.dir, "empty-cache"));
+    await expect(open().prepareFuzz()).rejects.toThrow("npm install failed");
+    expect(readdirSync(repo.dir).filter((name) => name.startsWith("installing-"))).toEqual([]);
   });
 });

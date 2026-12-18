@@ -53,6 +53,7 @@ describe("initRepo", () => {
       merge: "tests-only",
       scope: { include: ["src/**"] },
       sonar: { organization: "acme", projectKey: "Acme_shop" },
+      fuzz: { enabled: false, maxFunctions: 3, runsPerProperty: 1000, minutesPerCommit: 5 },
     });
     const sonar = read("sonar-project.properties");
     expect(sonar).toContain("sonar.sources=src\n");

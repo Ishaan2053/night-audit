@@ -1,4 +1,5 @@
 import type { LineRange, TestPaths } from "../git/diff.ts";
+import type { FuzzLibrary } from "./fuzz.ts";
 
 export type MutantStatus = "killed" | "survived" | "timeout" | "no-coverage" | "error";
 
@@ -83,6 +84,10 @@ export interface RepoAdapter extends TestPaths {
   mutate(files: readonly FileRanges[], budget: MutationBudget): Promise<MutationResult>;
   /** The file that has, or should get, the tests for a source file. */
   testFileFor(sourcePath: string): string;
+  /** Installs the library for property tests where the tests find it, and returns its name. */
+  prepareFuzz(): Promise<FuzzLibrary>;
+  /** The file for the property tests of a source file. It is a test path. */
+  fuzzFileFor(sourcePath: string): string;
   /**
    * One shell line that installs the dependencies and runs one test file, for a person to copy.
    * Undefined when the path cannot be written safely on one line.

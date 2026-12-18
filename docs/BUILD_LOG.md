@@ -73,3 +73,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T71 | Replay can skip unscoped commits | 2026-12-18 11:34:02 | sess_2548cd2a202b8178 | 1 |
 | T72 | Mocha up to version 11 | 2026-12-18 11:54:06 | sess_567805333f583693 | 1 |
 | T73 | node:test runner | 2026-12-18 12:30:04 | sess_c20a62feaef943c7 | 1 |
+| T74 | Fuzzing in config and adapters | 2026-12-18 12:51:05 | sess_5fd0fb3fe2c2d127 | 1 |

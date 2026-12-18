@@ -1,5 +1,18 @@
 # Decisions
 
+## T74: Fuzzing in config and adapters
+
+- `fuzz` settings, `prepareFuzz`, `fuzzFileFor` and `fuzzPrompt` exist, but no stage uses them yet.
+- fast-check 4.11.1 (not 5, which does not load in Jest) goes into `<repository>/.nightaudit/node_modules`, the parent
+  of `toolDir`. Tests in `.nightaudit/worktrees/<name>` find it by Node's normal lookup, so the repository does not
+  change. npm installs into a staging directory there; its packages are moved in with fast-check last, so an
+  interrupted install is never taken for a complete one. The version on disk decides whether to install.
+- Hypothesis is installed with `pip install "hypothesis>=6"` into the checkout's environment, which `install()` must
+  have created. No exact version: new ones need Python 3.11. Each adapter installs it once; a failure is tried again.
+- Property test files: `<test dir>/<path>/<name>.fuzz.test<ext>` (next to the source without a test directory,
+  `.ts` for an extension that is not JavaScript or TypeScript) and `<test dir or tests>/test_<name>_fuzz.py`.
+  Both are test paths, so the guardrails treat them as tests.
+
 ## T73: node:test runner
 
 - `node --test` is detected from the test script only, after Vitest, Jest and Mocha, and not when the script

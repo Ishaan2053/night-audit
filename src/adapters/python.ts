@@ -2,8 +2,9 @@ import { realpathSync } from "node:fs";
 import { findPython } from "../git/executable.ts";
 import { detectPython, type PythonProject } from "../init/detect.ts";
 import { MUTMUT_VERSION, runMutmut } from "./mutmut.ts";
-import { installVenv, venvEnv } from "./python-env.ts";
-import { isPythonMutable, isPythonTestPath, pythonTestFile } from "./python-paths.ts";
+import { HYPOTHESIS_REQUIREMENT } from "./fuzz.ts";
+import { installVenv, pipInstall, venvEnv } from "./python-env.ts";
+import { isPythonMutable, isPythonTestPath, pythonFuzzFile, pythonTestFile } from "./python-paths.ts";
 import { runPytest } from "./python-tests.ts";
 import { runBaseline, withoutSecrets, withTempDir } from "./shared.ts";
 import { pythonTestCommand } from "./test-command.ts";
@@ -31,6 +32,8 @@ class PythonRepoAdapter implements RepoAdapter {
   readonly #project: PythonProject;
   readonly #options: PythonAdapterOptions;
   readonly #env: NodeJS.ProcessEnv;
+  /** pip runs once per checkout; a failed install is tried again. */
+  #fuzzInstall: Promise<void> | undefined;
 
   constructor(repo: string, project: PythonProject, options: PythonAdapterOptions) {
     this.#repo = realpathSync(repo);
@@ -68,6 +71,20 @@ class PythonRepoAdapter implements RepoAdapter {
 
   testFileFor(sourcePath: string): string {
     return pythonTestFile(this.#repo, this.#project.testDirs, sourcePath);
+  }
+
+  /** Into the environment of `install`, which must have run. */
+  async prepareFuzz(): Promise<"hypothesis"> {
+    this.#fuzzInstall ??= pipInstall(this.#repo, [HYPOTHESIS_REQUIREMENT], this.#env).catch((error: unknown) => {
+      this.#fuzzInstall = undefined;
+      throw error;
+    });
+    await this.#fuzzInstall;
+    return "hypothesis";
+  }
+
+  fuzzFileFor(sourcePath: string): string {
+    return pythonFuzzFile(this.#project.testDirs, sourcePath);
   }
 
   testCommand(file: string): string | undefined {

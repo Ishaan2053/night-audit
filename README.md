@@ -5,7 +5,15 @@
 Built for the WeMakeDevs Night Shift hackathon.
 [SonarQube projects](https://sonarcloud.io/organizations/ishaan2053/projects) ·
 [Acceptance results](docs/ACCEPTANCE.md) · [Demo forks](docs/FORKS.md) ·
-[Decisions](docs/DECISIONS.md) · [Build log](docs/BUILD_LOG.md)
+[Decisions](docs/DECISIONS.md) · [Build log](docs/BUILD_LOG.md) · [Evidence](docs/EVIDENCE.md)
+
+- **Fastest way to try it:** `npx github:Ishaan2053/night-audit demo` audits a small sample repository with no
+  account and no config; Tirion, GitHub and SonarQube are canned there ([Try it](#try-it)).
+  `npx github:Ishaan2053/night-audit drill` runs the pull-the-plug drill offline.
+- **A real report:** [the ufo fork, night of 2026-12-17](https://github.com/Ishaan2053/ufo/blob/main/reports/2026-12-17.md),
+  from a two-hour rehearsal: 31 commits audited, 18 mutants, 1 survivor, 16 model calls
+  ([recorded in ACCEPTANCE.md](docs/ACCEPTANCE.md#two-hours-on-ufo)). The commits there are replayed upstream
+  history, see [Replay mode disclosure](#replay-mode-disclosure).
 
 ## What it does
 
@@ -50,14 +58,21 @@ With `agents.model: none` no agent is asked at all.
 | Gatekeeper | Opens the pull request, waits for CI and the quality gate, applies the merge policy | GitHub, SonarQube |
 | Reporter | Sums up each batch; at the end of the run the morning report is published | git, Slack |
 
-What each tool does here:
+What each tool does here, and the file that shows it:
 
-- **Omega** runs the workflow, with checkpoints, so a killed run continues where it stopped. It also
-  starts Tirion as a command-line subagent, with a time limit and few environment variables.
-- **Tirion** does the repairs at night, headless and with `fail-on-ask`, so it never waits for a person.
-  It also built this repository.
-- **SonarQube Cloud** finds the issues and has the last word: without a passed quality gate nothing
-  merges. It also analyses this repository.
+- **Omega** runs the workflow, with checkpoints, so a killed run continues where it stopped
+  (`src/pipeline/workflow.ts`). It starts Tirion as a command-line subagent, with a time limit and few
+  environment variables (`src/tirion/process.ts`), and runs the agents that can ask Claude on a Claude plan
+  (`src/agents/run-agent.ts`, `src/agents/claude-model.ts`).
+- **Tirion** does the repairs at night, headless and with `fail-on-ask`, so it never waits for a person
+  (`src/tirion/run.ts`, prompts in `src/tirion/prompts.ts`). It also built this repository
+  ([docs/BUILD_LOG.md](docs/BUILD_LOG.md)).
+- **SonarQube Cloud** finds the issues (`src/sonar/client.ts`, and for the Analyst's brief the MCP tools in
+  `src/sonar/mcp.ts`) and has the last word: without a passed quality gate nothing merges
+  (`src/pipeline/gatekeeper.ts`). It also analyses this repository (`.github/workflows/ci.yml`,
+  `sonar-project.properties`).
+- **Future AGI** receives Omega's traces of the workflow and the agents when both `FI_` keys are set
+  (`src/trace.ts`); see [Traces](#traces).
 
 Night Audit's own ledger (`.nightaudit/ledger.jsonl`) decides what is finished. Each external effect,
 such as opening a pull request, has a key in it and is not repeated after a kill.
@@ -206,6 +221,7 @@ alias nightaudit="node $PWD/src/cli/index.ts"
 | `nightaudit schedule install --at 23:00 --hours 7` | starts a run every night, [see below](#every-night) |
 | `nightaudit schedule status` | shows the schedule, the last night and whether cron runs |
 | `nightaudit schedule remove` | removes the schedule |
+| `nightaudit schedule tick` | what cron calls every 15 minutes; starts or continues the night when it is due |
 
 ## Doctor
 
@@ -294,7 +310,7 @@ On WSL2 the cron service must be running, [see below](#windows-wsl2).
 | `report.slackWebhookEnv` | `NIGHTAUDIT_SLACK_WEBHOOK` | **name** of the variable with the webhook, not the webhook |
 | `report.html` | `true` | also write and commit the HTML page |
 | `report.image` | `true` | Draw `reports/YYYY-MM-DD.png`, a 1200x630 picture of the night, show it in the report, commit it with the report and, for a public repository, show it in Slack |
-| `agents.model` | `none` | `none` or `claude-plan`: ask Claude through the `claude` command, which must be installed and signed in to a Claude plan. No stage asks it yet |
+| `agents.model` | `none` | `none` or `claude-plan`: ask Claude through the `claude` command, which must be installed and signed in to a Claude plan. Then the Analyst's brief, the triage and the reviewer can ask it |
 | `agents.claudeModel` | `sonnet` | the Claude model: an alias or a full name |
 | `agents.timeoutSec` | `120` | seconds for one call of `claude` |
 | `agents.maxCallsPerCommit` | `12` | model calls per commit, all agents and tries together. When they are used up, the fixed rules decide. The count is in memory, so it starts again after a restart |
@@ -563,9 +579,10 @@ nightaudit replay --once                    # one more commit, then stop
   from GitHub's own data by `pnpm evidence`, shows each ticket's pull request with its CI and SonarQube checks, and
   the commits the quality gate stopped and Tirion repaired.
 - **Omega** is the agent runtime inside the product. It is not used to write code for this repository.
-- **Claude**: the product can call it through the `claude` command, on your Claude plan, when `agents.model` is
-  `claude-plan`. This is off by default, and no stage uses it yet. It gets no tools, no API key and an empty
-  directory instead of the repository.
+- **Claude**: the product itself can call it at run time through Omega, with the `claude` command on your
+  Claude plan, when `agents.model` is `claude-plan` (`src/agents/claude-model.ts`). Then the Analyst's brief, the
+  triage and the reviewer ask it for advice. This is off by default. `claude` gets no tools of its own, no API key
+  and an empty directory instead of the repository; the Analyst's SonarQube tools are run by Omega in code.
 - `OPERATOR.md` is a runbook for an AI assistant, such as Claude Code, that watches `autobuild.sh` and
   restarts it. It forbids the assistant to write code, tests or docs.
 - **Claude Code** planned the second phase (`TICKETS.md` from T21, `docs/ROADMAP.md`) and operates the build
@@ -607,6 +624,15 @@ nightaudit replay --once                    # one more commit, then stop
   has changed, it is parked again.
 - Commits that were parked by a version without causes are not found by `--machine`; give their SHA.
 - On a protected `main` the report cannot be committed; Slack and the exit code then say so.
+- `agents.maxCallsPerCommit` is counted in memory: after a kill or restart the count starts again, so one
+  commit can use more calls over several processes. `agents.remember` is read but not used.
+- A Tirion session can be resumed only in the folder where it started. After a lost worktree the Fixer starts
+  a fresh session (seen in the first rehearsal, [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)).
+- `requiredChecks` names are compared exactly, case included, with the job's name, not the workflow's.
+- The GitHub Action runs only the demo. The nightly audit needs a machine of your own: a Claude plan cannot
+  sign in on a hosted runner, and a job ends after 6 hours.
+- Not shown on a real repository yet: a run that fixed a SonarQube issue, or that found a suspected bug
+  (open points in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)). The longest recorded run lasted two hours.
 - No font, no card: the picture needs a system font such as DejaVu Sans (`fonts-dejavu-core` on Debian and
   Ubuntu). Without one, `nightaudit report` prints `no font found, so no card was made`, writes the other files
   and exits with 0. The same holds when the picture cannot be drawn for another reason, and for a run, which

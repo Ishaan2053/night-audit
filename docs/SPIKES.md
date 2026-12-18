@@ -68,11 +68,12 @@ are replaced in the output.
 | Spike | Date (UTC) | Result | Notes |
 |---|---|---|---|
 | resume | 2026-12-17 | PASS | `kill -9` about 5 s into step-2; the second run printed `resuming at step-2` and exited 0 |
+| sonar-mcp | 2026-12-18 | PASS | 14 tools on the SonarQube Cloud server, among them `search_sonar_issues_in_projects`; results come as text, with no structured content |
 | bridge | 2026-12-17 | PASS | `exit code: 0 (ok)`, `final_text: READY`, `outcome: completed`; well inside the 5 minute limit |
 
 resume: PASS - after `kill -9` during step-2, the second run continued at step-2 without repeating step-1, and `spike.log` has exactly three lines with no duplicates.
 bridge: PASS - Omega ran headless Tirion, which answered READY with exit code 0.
-sonar-mcp: not run yet
+sonar-mcp: PASS - the hosted server listed 14 tools for project `ishaan2053_ufo` and answered the issue search without an error.
 
 What these runs do not show:
 

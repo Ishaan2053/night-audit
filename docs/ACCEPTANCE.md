@@ -130,7 +130,7 @@ NIGHTAUDIT_LIVE=1 pnpm exec vitest run test/e2e/claude.live.test.ts --disable-co
 ```
 
 Expected: the answer is 42 with `source: "model"`, and the calls and tokens are printed. If it fails, the printed
-`reason` says why. Added in T37 and not run yet.
+`reason` says why. Added in T37; passed on 2026-12-18, see the first rehearsal below.
 
 ## This repository
 
@@ -147,6 +147,67 @@ node src/cli/index.ts run
 - The report was committed to `main` as `8978a12`:
   [reports/2026-12-16.md](https://github.com/Ishaan2053/night-audit/blob/main/reports/2026-12-16.md). It has
   the date of the night before because it was before noon.
+
+## First rehearsal (T55)
+
+Run on 2026-12-18 by the operator, from a second clone at `be87f1d` (T21-T54 merged, none parked), while
+`autobuild.sh` was stopped.
+
+| Check | Result |
+|---|---|
+| Future AGI keys | **Skipped**: the keys do not exist yet. No trace and no screenshot |
+| SonarQube MCP spike | **PASS**: 14 tools, see [SPIKES.md](SPIKES.md) |
+| One agent call (`test/e2e/claude.live.test.ts`) | **PASS**: `source: "model"`, 1 call, 1226 tokens |
+| Resumed Tirion session in another folder | **FAIL**, see below |
+| `test/adapters/python.live.test.ts` | **PASS**: 2 tests in 43 s |
+| `test/adapters/typescript.live.test.ts` | **PASS**: 1 test in 70 s |
+| Fork reset, dry run and real | **PASS**: exit code 0, see [FORKS.md](FORKS.md) |
+| CI and quality gate of both new `main`s | **PASS**: `Night Audit CI` green, analysis of that SHA, gate OK |
+| `doctor --probe` in the ufo fork | **PASS**: no FAIL, no WARN; the Claude plan was probed |
+| `replay --plan` in the ufo fork | 53 commits left, 15 with code in scope, none skipped |
+
+**Resumed Tirion session: FAIL.** `--resume <id>` with `--folder-gone here --force-cross-workspace` ends
+with exit code 3 and "no sessions named ...", both from an unrelated folder and from a second worktree
+of the same repository. In the same folder the session resumes and answers "cedar". Sessions belong to
+one workspace, so after a lost worktree the Fixer starts a fresh session (the fallback of T45). No
+fix ticket: the fallback covers it.
+
+### Two hours on ufo
+
+```sh
+cd ~/code/forks/ufo
+nightaudit run --hours 2
+nightaudit replay --upstream upstream/main --from f2857c73037af061718a777f521533432ac52504 --count 30 --interval 4m
+```
+
+The interval was 4 minutes, not 8, and the count 30, not 10, to reach upstream fixes within two hours.
+The run was killed with `kill -9` twice and started again with the same command: once at 02:46 UTC
+just after a Fixer step had finished, and once at 04:45 UTC while Tirion worked in the Fixer step of
+`376198a`.
+
+- **Kill and restart:** both restarts printed `the run before was killed, so its planned end is kept:
+  04:45`. The second one printed `continuing the interrupted run`, ran the Fixer of `376198a` again and
+  finished it. The run ended by itself at 04:49 UTC with exit code 0.
+- **Effects:** report, Slack message and run log are in the ledger once each, started and done. No pull
+  request was opened, so this run does not show that a pull request is never made twice (the drill
+  above does).
+- **Report:** [reports/2026-12-17.md](https://github.com/Ishaan2053/ufo/blob/main/reports/2026-12-17.md),
+  run log [reports/runlog-2026-12-17.md](https://github.com/Ishaan2053/ufo/blob/main/reports/runlog-2026-12-17.md).
+  It opens with the headline "Nothing needs you, but 1 change would go unnoticed by the tests." The
+  night is the 17th because a night runs from noon to noon.
+- **Slack:** posted.
+- **Numbers:** 31 commits audited (30 replayed plus the setup commit; 16 by bots, 15 by people), 18
+  mutants, 17 killed, 1 survived (`src/parse.ts:205` in `376198a`; Tirion tried and it is likely
+  equivalent), no new test, 0 SonarQube issues, 0 suspected bugs, 0 pull requests, 0 parked.
+- **Agents:** 8 agent runs, 16 model calls, 59k tokens; none fell back to fixed rules.
+- **Time:** 0.4 minutes per commit on average, since most were dependency and docs changes; the longest
+  was `376198a` with 7.2 minutes, the kill included. The queue was empty after every commit, so even 4
+  minutes between commits kept up.
+- **Plan limits:** none hit.
+- **Parked:** nothing.
+
+This rehearsal had few fixes to find: upstream ufo in this range is mostly dependency updates. The longer
+rehearsal of T20 goes further into the history.
 
 ## Open points
 

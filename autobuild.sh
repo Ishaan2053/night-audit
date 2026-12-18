@@ -343,7 +343,8 @@ finish_with_pr() {  # finish_with_pr <id> <title> <branch> <verify>
   done
   gh pr merge "$branch" --squash --delete-branch >/dev/null
   git checkout -q "$MAIN"
-  git pull -q --ff-only origin "$MAIN"
+  # the pull failed once with "Cannot fast-forward to multiple branches" after a good merge (T53)
+  git pull -q --ff-only origin "$MAIN" || { sleep 5; git fetch -q origin "$MAIN" && git merge -q --ff-only "origin/$MAIN"; }
   git branch -D "$branch" >/dev/null 2>&1 || true
 }
 

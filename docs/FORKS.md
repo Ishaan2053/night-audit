@@ -33,8 +33,8 @@ Humanize was at the tip of upstream when it was set up, so it has nothing to rep
 ## Reset
 
 `scripts/reset-forks.sh` moves `main` back, so that there is enough to replay. **It force-pushes: only the
-operator runs it**, with no `run` or `replay` active until it has ended. It has not been run on the real
-forks yet. It needs the clones and the same three variables as `setup-forks.sh`.
+operator runs it**, with no `run` or `replay` active until it has ended. It was run on both forks on
+2026-12-18, see below. It needs the clones and the same three variables as `setup-forks.sh`.
 
 ```sh
 scripts/reset-forks.sh --dry-run            # prints every command that would change something
@@ -63,6 +63,16 @@ What happens to each fork:
 It stops before any change when GitHub names another parent, when the clone has uncommitted changes or
 commits on `main` that the fork lacks, when a run or replay holds its ledger, or when `nightaudit-base`
 starts from another commit. If it stops later, fix the cause and run it again.
+
+### Reset on 2026-12-18
+
+| Fork | New `main` | On | Old `main` kept as | CI |
+|---|---|---|---|---|
+| ufo | `6510f11714b09a4d164f9715bdfe50855a551ebd` | `f2857c7` | `archive-2026-12-18-28f3499` | [success](https://github.com/Ishaan2053/ufo/actions/runs/50211322944) |
+| humanize | `4a693646134871451f3ba0047f5e90b93c068c57` | `471cd9b` | `archive-2026-12-18-7c1d7ad` | [success](https://github.com/Ishaan2053/humanize/actions/runs/50211550015) |
+
+The quality gate was OK on both. The first rehearsal then replayed 30 commits onto ufo (see
+[ACCEPTANCE.md](ACCEPTANCE.md)), so ufo is reset again with `--only ufo` before the official run.
 
 ## Needs a human
 

@@ -1,5 +1,20 @@
 # Decisions
 
+## T59: Trends across nights
+
+- `buildTrends` in `src/report/trends.ts` takes the entries up to the night, the nights that `finishedCommits`
+  gives for them plus the night itself (so the comparison sentence is always about the reported night, also when
+  only queued commits are left), keeps the last 14 and calls `buildReport` for each. Later entries are filtered
+  out first, so the Markdown, and with it the report's effect key, never changes later.
+- A commit "had a gap" when its Mutator found a survivor (`ReportedCommit.survivors`, survivors before any new
+  test). The agent and human counts are summed over the nights in the table; unknown authors are left out.
+- The comparison sentence uses the rate after new tests of the two newest nights; `n/a` when one had no mutants.
+- **Trend** comes after the other sections: it is context, not something to act on. `trendSection` builds it in
+  `trends.ts`; the HTML chart is in `src/report/chart.ts`: one `<svg role="img">` with a `<title>`, polylines and
+  dots with colours as attributes, and a new run of the line after each night without mutants. A run of one night
+  is a dot.
+- No config key: the history is the local ledger, and is lost with `.nightaudit/`.
+
 ## T58: Triage, brief and agents table in the report
 
 - `agentRows` in `src/report/agents.ts` is pure: it takes `{ sha, analyst?, fixer? }` per commit and counts the

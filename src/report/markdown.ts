@@ -1,6 +1,18 @@
 import type { NightReport } from "./build.ts";
-import { facts, isQuiet, needsSection, QUIET, sections, type Inline, type Item, type Section, type Table } from "./content.ts";
+import {
+  facts,
+  isQuiet,
+  needsSection,
+  QUIET,
+  sections,
+  type Inline,
+  type Item,
+  type RenderOptions,
+  type Section,
+  type Table,
+} from "./content.ts";
 import { headline } from "./headline.ts";
+import { trendSection } from "./trends.ts";
 
 const MAX_CODE_LENGTH = 500;
 
@@ -50,12 +62,14 @@ function section({ title, intro, items, table }: Section): string {
 }
 
 /** The report as a Markdown file. It has no time of writing, so the same night gives the same text. */
-export function renderMarkdown(report: NightReport): string {
+export function renderMarkdown(report: NightReport, options: RenderOptions = {}): string {
   const title = `# Night Audit, night of ${report.night}`;
   if (isQuiet(report)) return `${title}\n\n${QUIET}\n`;
   const rows = Object.values(facts(report)).map(({ label, value }) => `| ${label} | ${value} |`);
   const table = ["| | |", "|---|---|", ...rows].join("\n");
   const needs = needsSection(report);
   const first = needs === undefined ? [] : [section(needs)];
-  return `${[title, headline(report), ...first, table, ...sections(report).map(section)].join("\n\n")}\n`;
+  const trend = trendSection(options.trends ?? []);
+  const rest = [...sections(report), ...(trend === undefined ? [] : [trend])];
+  return `${[title, headline(report), ...first, table, ...rest.map(section)].join("\n\n")}\n`;
 }

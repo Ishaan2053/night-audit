@@ -9,6 +9,7 @@ import { reportPath, writeReportFile } from "../report/files.ts";
 import { renderHtml } from "../report/html.ts";
 import { renderMarkdown } from "../report/markdown.ts";
 import { finishedCommits, isNight, nightOf } from "../report/night.ts";
+import { buildTrends } from "../report/trends.ts";
 import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
 import type { CliOptions } from "./parser.ts";
 
@@ -38,14 +39,16 @@ export function runReport(cwd: string, env: Env, options: CliOptions, output: Cl
     const { config, secrets } = loadConfig(join(cwd, CONFIG_FILE), env);
     const entries = readLedger(join(cwd, LEDGER_FILE)).entries();
     const night = chooseNight(entries, date, clock.now());
-    const report = buildReport(entries, night, Object.values(secrets) as (string | undefined)[]);
+    const known = Object.values(secrets) as (string | undefined)[];
+    const report = buildReport(entries, night, known);
+    const options = { trends: buildTrends(entries, night, known) };
     const write = (extension: "md" | "html", text: string): void => {
       const path = reportPath(config.report.markdownDir, night, extension);
       writeReportFile(cwd, path, text);
       output.out(`wrote ${path}`);
     };
-    write("md", renderMarkdown(report));
-    if (config.report.html) write("html", renderHtml(report));
+    write("md", renderMarkdown(report, options));
+    if (config.report.html) write("html", renderHtml(report, options));
     return EXIT_OK;
   } catch (error) {
     output.err(`nightaudit report: ${error instanceof Error ? error.message : String(error)}`);

@@ -20,6 +20,8 @@ export interface ReportedCommit {
   subject: string;
   /** `unknown` when the commit could not be read. */
   author: "agent" | "human" | "unknown";
+  /** The mutants of the commit that no test killed, before any new test. */
+  survivors: number;
 }
 
 export interface ReportedPull extends PullRequestRef {
@@ -191,9 +193,10 @@ function auditOf(view: LedgerView, sha: string): Audit {
   return { sha, results, pulls: fixes.flatMap((fix) => pullOf(view, sha, fix, results)), used: usedOf(view, sha, results) };
 }
 
-function describeCommit({ sha, results: { intake } }: Audit): ReportedCommit {
-  if (intake === undefined) return { sha: shortSha(sha), subject: "", author: "unknown" };
-  return { sha: shortSha(sha), subject: intake.subject, author: intake.agentAuthored ? "agent" : "human" };
+function describeCommit({ sha, results: { intake, mutator } }: Audit): ReportedCommit {
+  const survivors = mutator?.survivors.length ?? 0;
+  if (intake === undefined) return { sha: shortSha(sha), subject: "", author: "unknown", survivors };
+  return { sha: shortSha(sha), subject: intake.subject, author: intake.agentAuthored ? "agent" : "human", survivors };
 }
 
 /** A fix counts only when it has a pull request: otherwise nobody can get at it. */

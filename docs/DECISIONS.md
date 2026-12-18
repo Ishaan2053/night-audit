@@ -1,5 +1,25 @@
 # Decisions
 
+## T78: Final docs
+
+- The documents follow `src/` as merged up to T77. Results and numbers come only from `ACCEPTANCE.md`,
+  `SPIKES.md`, `FORKS.md`, `BUILD_LOG.md` and `EVIDENCE.md`.
+- The README no longer says that no stage asks Claude: the Analyst's brief, the triage and the reviewer do with
+  `agents.model: claude-plan`. The schema's comments "Not used yet" on `maxCallsPerCommit` and `review` are
+  out of date, but `src/` was not to change; only `agents.remember` is unused.
+- The "real report" on the first screen is the ufo rehearsal report on `main`, recorded in `ACCEPTANCE.md`. The
+  next reset of ufo can remove it; the link must then point to the official run's report.
+- `DEMO.md` shows the ufo acceptance run as a recording: `5cd9e67` was used up and the fork was reset since.
+  The claim "about 15 s" for the hostile drill was dropped, as no run of it is recorded.
+- New limits: the in-memory call count, Tirion sessions bound to their folder, exact `requiredChecks` names,
+  the Action running only the demo, and what no real run has shown yet.
+- `AGENTS.md` now lists `src/init/`, `src/replay/` and `src/schedule/`.
+- `test/docs/readme.test.ts` reads the files offline. A relative link is checked without its `#` part; anchors
+  are not checked.
+- Second attempt, after `main` (T70) was merged into the branch: `agents.remember` is used now, so the
+  limit "read but not used" became the limits of the memory recorded under T70, and the report contents name
+  `tried on an earlier night`. No blocker was recorded for the first attempt; `pnpm check` passes.
+
 ## T70: Remember tried mutants
 
 - `src/agents/mutant-memory.ts` keeps one `FileMemoryStore` record of Omega per mutant that Tirion could

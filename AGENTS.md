@@ -56,8 +56,11 @@ nightly Night Audit fix, follows its own prompt and changes only the files named
 ```
 src/cli/            command entry points
 src/config/         nightaudit.yml schema and loader
+src/init/           nightaudit init: detection and templates
 src/ledger/         step and effect ledger
 src/git/            git, worktrees, GitHub
+src/replay/         replay mode and its plan
+src/schedule/       nightly schedule through cron
 src/adapters/       language adapters (typescript, python)
 src/sonar/          SonarQube client
 src/tirion/         headless Tirion bridge
@@ -69,7 +72,7 @@ src/heartbeat/      heartbeat log, run log
 src/drill/          pull-the-plug drill and its fixture
 src/demo/           nightaudit demo: the sample repository
 src/doctor/         doctor: checks of the machine and the repository
-scripts/            spikes, drills
+scripts/            spikes, drills, fork setup and reset, evidence page, test reporters
 test/fixtures/      tiny sample repos
 docs/               DECISIONS.md, BLOCKERS.md, SPIKES.md, BUILD_LOG.md
 ```

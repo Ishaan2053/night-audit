@@ -95,9 +95,10 @@ export function facts(report: NightReport) {
   } satisfies Record<string, Fact>;
 }
 
-function pullItem({ number, url, sha, source, reason }: ReportedPull): Item {
+function pullItem({ number, url, sha, source, reason, repair }: ReportedPull): Item {
   const kind = source === "mutator" ? "tests" : "SonarQube fix";
-  return { line: [{ text: `#${String(number)}`, url }, ` ${kind} for `, { code: sha }, ": ", { code: reason }] };
+  const repaired: Inline[] = repair === undefined ? [] : ["; repair: ", { code: repair }];
+  return { line: [{ text: `#${String(number)}`, url }, ` ${kind} for `, { code: sha }, ": ", { code: reason }, ...repaired] };
 }
 
 function bugItem({ sha, file, name, output, pull }: NightReport["bugs"][number]): Item {

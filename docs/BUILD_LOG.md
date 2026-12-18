@@ -48,3 +48,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T44 | Model-call budget and Omega line in the report | 2026-12-17 23:37:21 | sess_b24bf07d0c882c86 | 1 |
 | T45 | Shared fix checks and resumable sessions | 2026-12-17 23:50:52 | sess_bb6ed73c58581ad9 | 1 |
 | T46 | What failed on a pull request | 2026-12-18 00:07:28 | sess_4b6ad2eec44cc063 | 1 |
+| T47 | Repair once and check again | 2026-12-18 00:30:27 | sess_8b04a42dd8b553b5 | 1 |

@@ -5,9 +5,12 @@ import type { JsonValue } from "../ledger/entries.ts";
 import { CI_TIMEOUT_MS } from "./analyst.ts";
 import { detectAdapter } from "./checkout.ts";
 import { classifyFailure, describeError, StepFailure, type Failure } from "./failure.ts";
-import { decideMerge, type MergeDecision } from "./guardrails.ts";
+import type { ReadyFix } from "./fix-checks.ts";
+import { collectFailure, type GateFailure } from "./gate-failure.ts";
+import { decideMerge, type CommitBudget, type MergeDecision } from "./guardrails.ts";
 import { pullText, type PushedFix } from "./pull-text.ts";
 import { retryRemote } from "./remote-retry.ts";
+import { hasRepairBudget, isRed, recordedRepair, repairFix, type RepairResult } from "./repair.ts";
 import {
   resultOf,
   shortSha,
@@ -28,12 +31,16 @@ interface Problem {
   failure: Failure;
 }
 
-/** Effect `<sha>:<source>:push`. */
-async function pushFix({ deps, sha }: StageContext, { source, branch, head }: PushedFix): Promise<void> {
+/** Effect `<sha>:<source>:push`, or `<sha>:<source>:push-repair` for the head of a repair. Never forced. */
+async function pushFix(
+  { deps, sha }: StageContext,
+  { source, branch, head }: Pick<PushedFix, "source" | "branch" | "head">,
+  effect: "push" | "push-repair" = "push",
+): Promise<void> {
   const { git, ledger } = deps;
   await retryRemote(deps, () =>
     ledger.once(
-      `${sha}:${source}:push`,
+      `${sha}:${source}:${effect}`,
       async () => {
         await pushCommit(git, head, REMOTE, branch);
         return { head };
@@ -68,22 +75,79 @@ async function isCiGreen(deps: PipelineDeps, number: number, head: string, evide
 }
 
 /** Fills `evidence` on the way, so that it is kept when a later step throws. */
-async function decide(context: StageContext, fix: PushedFix, number: number, evidence: PullEvidence): Promise<MergeDecision> {
+async function decide(context: StageContext, head: string, number: number, evidence: PullEvidence): Promise<MergeDecision> {
   const { deps } = context;
   const { base } = resultOf(context, "intake");
   // From git, not from what the Fixer recorded: this is the check that keeps sources from merging.
-  const paths = touchedPaths(await diffFiles(deps.git, base, fix.head));
-  let ciGreen = await isCiGreen(deps, number, fix.head, evidence);
+  const paths = touchedPaths(await diffFiles(deps.git, base, head));
+  let ciGreen = await isCiGreen(deps, number, head, evidence);
   let gatePassed = false;
   if (ciGreen) {
     const target = { pullRequest: number };
-    await deps.sonar.waitForAnalysis(target, fix.head, CI_TIMEOUT_MS);
+    await deps.sonar.waitForAnalysis(target, head, CI_TIMEOUT_MS);
     evidence.gate = await deps.sonar.qualityGate(target);
     gatePassed = evidence.gate.status === "passed";
     // Checks that started late were not there the first time.
-    ciGreen = await isCiGreen(deps, number, fix.head, evidence);
+    ciGreen = await isCiGreen(deps, number, head, evidence);
   }
   return decideMerge(deps.config.merge, paths, detectAdapter(deps, deps.git.dir), ciGreen, gatePassed);
+}
+
+/** Merges `head` when the decision says so. */
+async function apply(
+  context: StageContext,
+  common: Pick<PullOutcome, "source" | "number" | "url" | "repair">,
+  decision: MergeDecision,
+  head: string,
+  evidence: PullEvidence,
+): Promise<PullOutcome> {
+  const { deps, sha } = context;
+  if (decision.action !== "merge") return { ...common, ...decision, ...evidence };
+  const step = `${sha}:${common.source}` as const;
+  const { mergeCommit } = await retryRemote(deps, () => deps.pulls.squashMerge(step, common.number, head));
+  return { ...common, ...decision, mergeCommit, ...evidence };
+}
+
+/** What went wrong before the repair, and what went wrong with it. */
+function parkAfterRepair(common: Pick<PullOutcome, "source" | "number" | "url">, first: string, problem: string, evidence: PullEvidence): PullOutcome {
+  const repair = `one repair was tried: ${problem}`;
+  return { ...common, action: "park", reason: `${first} (${repair})`, repair, ...evidence };
+}
+
+/** Pushes the repaired head and decides on it. Never repairs again. */
+async function afterRepair(
+  context: StageContext,
+  fix: ReadyFix,
+  pull: PullRequestRef,
+  repair: RepairResult,
+  evidence: PullEvidence,
+): Promise<PullOutcome> {
+  const common = { source: fix.source, number: pull.number, url: pull.url };
+  if (repair.state === "refused") return parkAfterRepair(common, repair.first, repair.reason, evidence);
+  await pushFix(context, { source: fix.source, branch: fix.branch, head: repair.head }, "push-repair");
+  context.deps.log(`${pull.url}: repair pushed`);
+  // From now on, only the new head counts.
+  delete evidence.checks;
+  delete evidence.gate;
+  const decision = await decide(context, repair.head, pull.number, evidence);
+  if (decision.action === "park") return parkAfterRepair(common, repair.first, decision.reason, evidence);
+  return apply(context, { ...common, repair: `repaired once after: ${repair.first}` }, decision, repair.head, evidence);
+}
+
+/** What failed on the first head, when a repair may be tried. */
+async function failureToRepair(
+  context: StageContext,
+  fix: ReadyFix,
+  number: number,
+  evidence: PullEvidence,
+  used: CommitBudget,
+): Promise<GateFailure | undefined> {
+  const { deps } = context;
+  if (!deps.config.repair || !isRed(evidence) || !hasRepairBudget(deps, used)) return undefined;
+  // Again, for the links to the jobs.
+  const { headSha, checks } = await retryRemote(deps, () => deps.pulls.readChecks(number));
+  if (headSha !== fix.head) return undefined;
+  return collectFailure(deps, number, fix.head, checks);
 }
 
 async function handlePull(
@@ -91,18 +155,26 @@ async function handlePull(
   fix: PushedFix,
   pull: PullRequestRef,
   evidence: PullEvidence,
+  used: CommitBudget,
 ): Promise<PullOutcome> {
-  const { deps, sha } = context;
   const common = { source: fix.source, number: pull.number, url: pull.url };
   if (fix.state === "suspected-bug") {
     const tests = fix.failures.map(({ file, name }) => `${file}: ${name}`).join(", ");
     return { ...common, action: "park", reason: `suspected bug, new tests fail on the current code: ${tests}` };
   }
-  const decision = await decide(context, fix, pull.number, evidence);
-  if (decision.action !== "merge") return { ...common, ...decision, ...evidence };
-  const step = `${sha}:${fix.source}` as const;
-  const { mergeCommit } = await retryRemote(deps, () => deps.pulls.squashMerge(step, pull.number, fix.head));
-  return { ...common, ...decision, mergeCommit, ...evidence };
+  // First: after a repair, GitHub shows its head, and waiting for the checks of the old one would last 30 minutes.
+  const recorded = recordedRepair(context, fix.source);
+  if (recorded !== undefined) return afterRepair(context, fix, pull, recorded, evidence);
+  const decision = await decide(context, fix.head, pull.number, evidence);
+  if (decision.action === "park") {
+    const failure = await failureToRepair(context, fix, pull.number, evidence, used);
+    if (failure !== undefined) {
+      const repair = await repairFix({ context, fix, first: decision.reason, failure, used });
+      context.deps.log(`${pull.url}: repair ${repair.state}`);
+      return afterRepair(context, fix, pull, repair, evidence);
+    }
+  }
+  return apply(context, common, decision, fix.head, evidence);
 }
 
 async function openPull(context: StageContext, fix: PushedFix): Promise<PullRequestRef> {
@@ -114,7 +186,7 @@ async function openPull(context: StageContext, fix: PushedFix): Promise<PullRequ
 }
 
 /** Returns the problem when the fix cannot go on. A problem with one fix does not stop the other. */
-async function handleFix(context: StageContext, fix: Fix, pulls: PullOutcome[]): Promise<Problem | undefined> {
+async function handleFix(context: StageContext, fix: Fix, pulls: PullOutcome[], used: CommitBudget): Promise<Problem | undefined> {
   if (fix.state === "none") return undefined;
   // This stage cannot make the fix again, so another try does not help.
   if (fix.state === "parked") return { text: fix.reason, failure: { cause: fix.cause ?? "commit", retry: false } };
@@ -122,7 +194,7 @@ async function handleFix(context: StageContext, fix: Fix, pulls: PullOutcome[]):
   let pull: PullRequestRef | undefined;
   try {
     pull = await openPull(context, fix);
-    const outcome = await handlePull(context, fix, pull, evidence);
+    const outcome = await handlePull(context, fix, pull, evidence, used);
     pulls.push(outcome);
     context.deps.log(`${outcome.url}: ${outcome.action} (${outcome.reason})`);
     if (outcome.action !== "park") return undefined;
@@ -150,13 +222,20 @@ function combine(problems: readonly Problem[], result: GatekeeperResult): StepFa
   return new StepFailure(problems.map(({ text }) => text).join("; "), failure, { result: result as unknown as JsonValue });
 }
 
-/** Opens a pull request per fix, waits for CI and the quality gate, and applies the merge policy. */
+/**
+ * Opens a pull request per fix, waits for CI and the quality gate, and applies the merge policy. A red
+ * pull request of a `ready` fix gets one repair by Tirion.
+ */
 export async function gatekeeperStage(context: StageContext): Promise<GatekeeperResult> {
   const pulls: PullOutcome[] = [];
   const problems: Problem[] = [];
-  for (const fix of resultOf(context, "fixer").fixes) {
-    const problem = await handleFix(context, fix, pulls);
+  const { fixes, used: fixerUsed } = resultOf(context, "fixer");
+  // A repair counts on from the Fixer, a second one from the first.
+  let used = fixerUsed;
+  for (const fix of fixes) {
+    const problem = await handleFix(context, fix, pulls, used);
     if (problem !== undefined) problems.push(problem);
+    used = recordedRepair(context, fix.source)?.used ?? used;
   }
   if (problems.length > 0) throw combine(problems, { pulls });
   return { pulls };

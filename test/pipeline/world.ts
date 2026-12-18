@@ -107,12 +107,39 @@ export class BrokenInstall extends FakeAdapter {
   }
 }
 
+export const FAILED_CONDITION: GateCondition = { metric: "new_coverage", passed: false, actual: "10", threshold: "80" };
+
+/**
+ * CI, or the quality gate, fails on a head until its new tests contain `repaired`. A repair adds that
+ * line. Decided from the text of the files, so that a new process sees the same.
+ */
+export function redUntilRepaired(world: World, red: "ci" | "gate"): void {
+  const isRepaired = (head: string): boolean => world.fileAt(head, TEST_FILE).includes("repaired");
+  if (red === "ci") {
+    world.checksOn = (head) => [{ name: "test", status: "COMPLETED", conclusion: isRepaired(head) ? "SUCCESS" : "FAILURE" }];
+  } else {
+    world.gateOn = (head) => (isRepaired(head) ? "passed" : "failed");
+    world.conditionsOn = (head) => (isRepaired(head) ? [] : [FAILED_CONDITION]);
+  }
+  const work = world.tirion;
+  world.tirion = (request, prompt, call) => {
+    if (!isRepairPrompt(prompt)) return work(request, prompt, call);
+    write(request.cwd, TEST_FILE, `${read(request.cwd, TEST_FILE)}repaired\n`);
+    return DONE;
+  };
+}
+
 /** What has to survive when a test kills the process: GitHub does not forget, and calls are counted. */
 interface FakeState {
   pulls: FakeGh["pulls"];
   creates: number;
   merges: number;
   tirionCalls: string[];
+}
+
+/** A repair prompt, as `repairPrompt` writes it. */
+export function isRepairPrompt(prompt: string): boolean {
+  return prompt.includes("repair the changes so that the checks pass");
 }
 
 /** Fakes of everything outside the pipeline except git, for one clone. Runs the real command. */
@@ -197,6 +224,15 @@ export class World {
     return this.slack();
   }) as unknown as typeof fetch;
 
+  /** The text of a file in a commit of origin, or nothing. */
+  fileAt(commit: string, path: string): string {
+    try {
+      return execFileSync(findGit(), ["show", `${commit}:${path}`], { cwd: this.#origin, encoding: "utf8", timeout: 10_000, stdio: "pipe" });
+    } catch {
+      return "";
+    }
+  }
+
   #git(...args: string[]): string {
     return execFileSync(findGit(), args, { cwd: this.#origin, encoding: "utf8", timeout: 10_000 }).trim();
   }
@@ -252,9 +288,10 @@ export class World {
   readonly #runTirion = async (request: TirionRequest): Promise<TirionRun> => {
     const prompt = readFileSync(request.promptFile, "utf8");
     this.requests.push(request);
-    this.#state.tirionCalls.push(prompt.includes("kill the surviving mutants") ? "mutants" : "issues");
+    const kind = isRepairPrompt(prompt) ? "repair" : prompt.includes("kill the surviving mutants") ? "mutants" : "issues";
+    this.#state.tirionCalls.push(kind);
     this.#save();
-    this.onEvent("tirion");
+    this.onEvent(kind === "repair" ? "tirion repair" : "tirion");
     return this.tirion(request, prompt, this.#state.tirionCalls.length);
   };
 

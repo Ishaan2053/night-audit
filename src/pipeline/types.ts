@@ -130,6 +130,8 @@ export interface PullOutcome extends PullEvidence {
   action: MergeDecision["action"];
   reason: string;
   mergeCommit?: string;
+  /** What the one repair by Tirion led to. Missing when there was none. */
+  repair?: string;
 }
 
 export interface GatekeeperResult {

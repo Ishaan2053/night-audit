@@ -177,6 +177,7 @@ On WSL2 the cron service must be running, [see below](#windows-wsl2).
 | `mainBranch` | `main` | the branch that is audited |
 | `language` | `auto` | `auto`, `typescript` (also JavaScript) or `python` |
 | `merge` | `tests-only` | `tests-only`, `none` or `all`, see below |
+| `repair` | `true` | let Tirion repair a red pull request once, see below |
 | `scope.include` | `["src/**"]` | globs of the files to audit |
 | `scope.mustNeverBreak` | `[]` | hints for the Fixer, such as `"auth"` or `"money math"` |
 | `sonar.organization` | required | SonarQube Cloud organization key |
@@ -231,6 +232,12 @@ Every policy needs green CI **and** a passed SonarQube quality gate. These rules
 - A step that fails because of the machine, such as a failed installation, a full disk or a service that does
   not answer, is tried again after 1, 5 and 15 minutes. These waits hold up the queue too, also after the
   time of `--hours` is up. A kill does not reset the count. After the fourth failure the commit is parked.
+- **One repair.** When a check failed or the quality gate failed on a fix's pull request, Tirion gets one
+  chance to repair it, in the session that made the fix, with the failed checks, the end of their logs and the
+  failed gate conditions. The repair is checked like the fix, pushed to the same branch (never forced), and CI
+  and the gate decide again on the new head. Not for pending or missing checks, a gate without a status, a
+  timeout or a used-up budget, and never twice. Still red, or refused, and the pull request is parked with the
+  first failure and what the repair led to. `repair: false` turns this off.
 - What waiting cannot fix is parked at once: a problem of the commit, such as red CI, but also a rejected
   token or CI that did not finish within 30 minutes. The ledger records whether the cause was the machine or
   the commit.

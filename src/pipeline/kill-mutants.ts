@@ -1,4 +1,4 @@
-import type { Mutant, TestCase } from "../adapters/types.ts";
+import type { Mutant, RepoAdapter, TestCase } from "../adapters/types.ts";
 import { rankMutants, triageOf, type Triage } from "../agents/triage.ts";
 import { killMutantsPrompt } from "../tirion/prompts.ts";
 import { askTirion } from "./ask-tirion.ts";
@@ -6,7 +6,7 @@ import { classifyTirion, describeError, StepFailure, StepLeftOpen } from "./fail
 import { checkNewTests, type TestsCheck } from "./fix-checks.ts";
 import type { AcceptedRun, FixJob } from "./fixer.ts";
 import { mutantKey, nextStepForSurvivor, recordAttempt, type MutantAttempts } from "./guardrails.ts";
-import { resultOf, shortSha, type FixOutcome } from "./types.ts";
+import { resultOf, shortSha, type FailedTest, type FixOutcome } from "./types.ts";
 
 const MAX_FAILURE_LENGTH = 2000;
 
@@ -46,8 +46,11 @@ async function attemptOrStop(job: FixJob, mutants: readonly Mutant[], previous: 
   }
 }
 
-function describeFailures(failures: readonly TestCase[]): { file: string; name: string; output: string }[] {
-  return failures.map(({ file, name, failure = "" }) => ({ file, name, output: failure.slice(0, MAX_FAILURE_LENGTH) }));
+function describeFailures(adapter: RepoAdapter, failures: readonly TestCase[]): FailedTest[] {
+  return failures.map(({ file, name, failure = "" }) => {
+    const command = adapter.testCommand(file);
+    return { file, name, output: failure.slice(0, MAX_FAILURE_LENGTH), ...(command !== undefined && { command }) };
+  });
 }
 
 /** A mutant that the triage finds likely equivalent gets one attempt at most. */
@@ -78,7 +81,7 @@ export async function killMutants(job: FixJob): Promise<FixOutcome> {
     const result = await attemptOrStop(job, targets, head);
     attempts = recordAttempt(attempts, targets);
     if (result.state === "suspected-bug") {
-      return { state: "suspected-bug", branch, head: result.head, failures: describeFailures(result.failures) };
+      return { state: "suspected-bug", branch, head: result.head, failures: describeFailures(checkout.adapter, result.failures) };
     }
     if (result.state === "stopped") stopped = result.reason;
     else if (result.state === "tested" && result.survivors.length < unkilled.length) {

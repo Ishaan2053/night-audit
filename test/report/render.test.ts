@@ -4,7 +4,7 @@ import { buildReport } from "../../src/report/build.ts";
 import { renderHtml } from "../../src/report/html.ts";
 import { renderMarkdown } from "../../src/report/markdown.ts";
 import { renderSlack } from "../../src/report/slack.ts";
-import { busyNight, busyNightWithAgents, NIGHT, nightWithCounts, PLAIN_SECRET, TOKENS } from "./night-ledger.ts";
+import { BUG_COMMAND, busyNight, busyNightWithAgents, NIGHT, nightWithCounts, PLAIN_SECRET, TOKENS } from "./night-ledger.ts";
 
 const LINK = "https://github.com/acme/shop/blob/main/reports/2026-12-18.md";
 
@@ -86,7 +86,8 @@ describe("the outputs", () => {
     expect(html).not.toContain("<script");
     expect(html).not.toContain("<b>up</b>");
     expect(md).toContain("`Round prices <b>up</b> & @everyone 'now' <script>alert(1)</script>`");
-    expect(md.match(/```/g)).toHaveLength(2);
+    // The failure output and the reproduce line.
+    expect(md.match(/```/g)).toHaveLength(4);
   });
 
   it("load nothing from the network in HTML", () => {
@@ -100,6 +101,36 @@ describe("the outputs", () => {
     const lines = renderSlack(buildReport(busyNight(), NIGHT), undefined).split("\n");
     expect(lines).toHaveLength(6);
     expect(lines.at(-1)).toContain("could not be committed");
+  });
+
+  it("show the reproduce line below a suspected bug", () => {
+    const { md, html } = render(busyNight());
+    const line = `gh pr checkout https://github.com/acme/shop/pull/3 && ${BUG_COMMAND}`;
+    const lines = md.split("\n");
+    const bug = lines.findIndex((text) => text.startsWith("- Suspected bug: "));
+    expect(lines.slice(bug + 1, bug + 5)).toEqual(["", "  ```sh", `  ${line}`, "  ```"]);
+    expect(html).toContain(`<pre>${line.replaceAll("&", "&amp;")}</pre>`);
+  });
+
+  it("show only the checkout without a command, from an old ledger", () => {
+    const { md } = render(busyNight("", null));
+    expect(md).toContain("  gh pr checkout https://github.com/acme/shop/pull/3\n");
+    expect(md).not.toContain("vitest");
+  });
+
+  it("show no reproduce line without a pull request", () => {
+    const entries = busyNight().filter((item) => !("key" in item && item.key === `${"2".repeat(40)}:mutator:pr`));
+    const { md, html } = render(entries);
+    expect(md).toContain("Suspected bug: ");
+    expect(md).not.toContain("gh pr checkout");
+    expect(html).not.toContain("gh pr checkout");
+  });
+
+  it("show a very long reproduce line whole, in a fence longer than its backticks", () => {
+    const command = `pnpm exec vitest run 'test/${"x".repeat(600)}\`\`\`\`.test.ts'`;
+    const { md, html } = render(busyNight("", command));
+    expect(md).toContain(`  \`\`\`\`\`sh\n  gh pr checkout https://github.com/acme/shop/pull/3 && ${command}\n  \`\`\`\`\`\n`);
+    expect(html).toContain(command.replaceAll("'", "&#39;"));
   });
 
   it("shorten very long reasons in Markdown", () => {

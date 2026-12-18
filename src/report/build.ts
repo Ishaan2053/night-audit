@@ -36,6 +36,8 @@ export interface SuspectedBug {
   file: string;
   name: string;
   output: string;
+  /** Installs and runs the test's file. Missing in older ledgers. */
+  command?: string;
   pull?: PullRequestRef;
 }
 

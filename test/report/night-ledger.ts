@@ -86,7 +86,11 @@ export function busyNightWithAgents(): LedgerEntry[] {
 }
 
 /** A night with everything in it. `text` is added wherever text comes from outside. */
-export function busyNight(text = ""): LedgerEntry[] {
+/** The reproduce command of the busy night's suspected bug. */
+export const BUG_COMMAND = "pnpm install && pnpm exec vitest run test/price.test.ts";
+
+/** `command` null is a ledger from before reproduce commands. */
+export function busyNight(text = "", command: string | null = BUG_COMMAND): LedgerEntry[] {
   const ready = { state: "ready", branch: "b", head: "c".repeat(40), note: "", killed: [], unkilled: [], issues: [] };
   return [
     ...[GOOD, BUG, FAILED, OPEN].map((sha) => entry({ type: "queued", sha })),
@@ -124,7 +128,14 @@ export function busyNight(text = ""): LedgerEntry[] {
           state: "suspected-bug",
           branch: "b",
           head: "e".repeat(40),
-          failures: [{ file: "test/price.test.ts", name: "never goes below 0", output: `expected 0\n\n\`\`\`\ngot <-5> ${text}` }],
+          failures: [
+            {
+              file: "test/price.test.ts",
+              name: "never goes below 0",
+              output: `expected 0\n\n\`\`\`\ngot <-5> ${text}`,
+              ...(command !== null && { command }),
+            },
+          ],
         },
         { source: "analyst", ...NO_FIX },
       ],

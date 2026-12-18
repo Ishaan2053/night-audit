@@ -42,9 +42,10 @@ function inline(part: Inline): string {
   return `<code>${escape(part.code)}</code>`;
 }
 
-function item({ line, output = "" }: Item): string {
+function item({ line, output = "", command }: Item): string {
+  const reproduce = command === undefined ? "" : `<pre>${escape(command)}</pre>`;
   const block = output.trim() === "" ? "" : `<pre>${escape(output)}</pre>`;
-  return `<li>${line.map(inline).join("")}${block}</li>`;
+  return `<li>${line.map(inline).join("")}${reproduce}${block}</li>`;
 }
 
 function section({ title, intro, items }: Section): string {

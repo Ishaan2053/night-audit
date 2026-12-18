@@ -3,7 +3,7 @@ import { buildReport } from "../../src/report/build.ts";
 import { finishedCommits, isNight, nightOf } from "../../src/report/night.ts";
 import { nightsToReport, unreportedNights } from "../../src/report/publish.ts";
 import { createRedactor, redactEntry } from "../../src/report/redact.ts";
-import { busyNight, busyNightWithAgents, done, entry, mutant, NIGHT, nightWithCounts, parkedStep, pull, TOKENS } from "./night-ledger.ts";
+import { BUG_COMMAND, busyNight, busyNightWithAgents, done, entry, mutant, NIGHT, nightWithCounts, parkedStep, pull, TOKENS } from "./night-ledger.ts";
 
 describe("buildReport", () => {
   it("adds up a night", () => {
@@ -24,6 +24,13 @@ describe("buildReport", () => {
       used: { mutants: 22, tirionRuns: 3 },
     });
     expect(report.survivors.map(({ commit, line }) => [commit, line])).toEqual([["1111111", 9], ["2222222", 30]]);
+  });
+
+  it("has the reproduce command of a suspected bug, and loads an old entry without one", () => {
+    expect(buildReport(busyNight(), NIGHT).bugs).toEqual([expect.objectContaining({ command: BUG_COMMAND })]);
+    const [bug] = buildReport(busyNight("", null), NIGHT).bugs;
+    expect(bug).toMatchObject({ file: "test/price.test.ts", pull: pull(3) });
+    expect(bug).not.toHaveProperty("command");
   });
 
   it("has the repairs of pull requests, and the budget after the last one", () => {

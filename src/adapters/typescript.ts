@@ -5,6 +5,7 @@ import { installArgs, runPackageManager } from "./node-install.ts";
 import { isMutable, isNodeTestPath, nodeTestFile } from "./node-paths.ts";
 import { runNodeTests } from "./node-tests.ts";
 import { runBaseline, withoutSecrets, withTempDir } from "./shared.ts";
+import { nodeTestCommand } from "./test-command.ts";
 import { ensureStryker, runStryker } from "./stryker.ts";
 import type {
   Baseline,
@@ -80,6 +81,10 @@ class NodeRepoAdapter implements RepoAdapter {
 
   testFileFor(sourcePath: string): string {
     return nodeTestFile(this.#repo, this.#project.testDirs, sourcePath);
+  }
+
+  testCommand(file: string): string | undefined {
+    return nodeTestCommand(this.#project, file);
   }
 }
 

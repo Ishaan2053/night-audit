@@ -92,6 +92,15 @@ export interface FixCommit {
   head: string;
 }
 
+/** A new test that failed on the current code. */
+export interface FailedTest {
+  file: string;
+  name: string;
+  output: string;
+  /** Installs and runs the test's file. Missing in older ledgers and when the path is not safe on one line. */
+  command?: string;
+}
+
 export type FixOutcome =
   | { state: "none"; reason: string }
   | ({
@@ -104,7 +113,7 @@ export type FixOutcome =
       review?: Review;
     } & FixCommit)
   /** A correct-looking test fails on the current code. It goes into a pull request that is never merged. */
-  | ({ state: "suspected-bug"; failures: { file: string; name: string; output: string }[] } & FixCommit)
+  | ({ state: "suspected-bug"; failures: FailedTest[] } & FixCommit)
   /** `cause` is missing in older ledgers and when it is not known. */
   | { state: "parked"; reason: string; cause?: FailureCause };
 

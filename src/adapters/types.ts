@@ -83,6 +83,11 @@ export interface RepoAdapter extends TestPaths {
   mutate(files: readonly FileRanges[], budget: MutationBudget): Promise<MutationResult>;
   /** The file that has, or should get, the tests for a source file. */
   testFileFor(sourcePath: string): string;
+  /**
+   * One shell line that installs the dependencies and runs one test file, for a person to copy.
+   * Undefined when the path cannot be written safely on one line.
+   */
+  testCommand(file: string): string | undefined;
 }
 
 export interface LanguageAdapter {

@@ -130,6 +130,7 @@ function fixtureAdapter(dir: string): RepoAdapter {
     mutate: (files) => Promise.resolve({ status: "tested", mutants: mutants(files), skipped: [] }),
     isTestPath: (path) => path.startsWith("test/"),
     testFileFor: () => NEW_TEST,
+    testCommand: (file) => `pnpm install && pnpm exec vitest run ${file}`,
   };
 }
 

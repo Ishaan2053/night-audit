@@ -125,7 +125,8 @@ function pullOf(view: LedgerView, sha: string, fix: Fix, { gatekeeper }: Partial
 /** The review is of the version that the Fixer made, so not of a repair. */
 function describeReview(review: Review | undefined, repair: string | undefined): string | undefined {
   if (review === undefined) return undefined;
-  const text = review.state === "unavailable" ? `not reviewed: ${review.reason}` : `${review.state}: ${review.reason}`;
+  const said = review.state === "unavailable" ? `not reviewed: ${review.reason}` : `${review.state}: ${review.reason}`;
+  const text = review.rounds >= 2 ? `${said} (after one send-back)` : said;
   return repair === undefined ? text : `${text} (of the version before the repair)`;
 }
 

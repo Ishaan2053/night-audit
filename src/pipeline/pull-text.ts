@@ -45,9 +45,10 @@ function details(fix: PushedFix): { title: string; parts: string[] } {
 /** What the second agent said. It only advises, so the merge does not depend on it. */
 function reviewLine(fix: PushedFix): string[] {
   if (fix.state !== "ready" || fix.review === undefined) return [];
-  const { state, reason } = fix.review;
+  const { state, reason, rounds } = fix.review;
   const said = state === "unavailable" ? `Not reviewed by a second agent: ${code(reason)}` : `Reviewed by a second agent: ${state}: ${code(reason)}`;
-  return [`${said}\n\nThe review only advises; the merge policy decides as without it.`];
+  const again = rounds >= 2 ? " Tirion changed this version after an earlier objection." : "";
+  return [`${said}\n\nThe review only advises; the merge policy decides as without it.${again}`];
 }
 
 export function pullText(fix: PushedFix, sha: string, { subject }: IntakeResult): { title: string; body: string } {

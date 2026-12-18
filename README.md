@@ -229,6 +229,10 @@ Every policy needs green CI **and** a passed SonarQube quality gate. These rules
 - The second agent's review is a second look, not proof: it may share Tirion's blind spots. It is shown on
   the pull request and in the report, but no policy reads it, so an objection does not block a merge and an
   approval does not allow one. A fix that the checks above park is never reviewed.
+- An objection sends the fix back to Tirion **once**, in the same session, before the pull request is opened.
+  Tirion may change nothing and say why. A new version must pass every check above again and is reviewed once
+  more; that review is final. If Tirion changes nothing, stops, fails a check, or there is no budget left, the
+  first version goes into the pull request with its objection. Either way the normal merge policy decides.
 - When the model provider refuses because of a rate or plan limit, Tirion is tried again after 1, 5 and 15
   minutes, then every 20 minutes for up to `budgets.planWaitHours`. **This wait holds up the whole queue**:
   commits are audited one after the other. If the limit lasts longer, the commit is parked, but fixes that

@@ -1,5 +1,12 @@
 # Decisions
 
+## T68: GitHub Action for the demo
+
+- The action runs `nightaudit demo` only. A nightly run on a hosted runner is left out: a Claude plan cannot
+  sign in there, and a job ends after 6 hours.
+- `scripts/action/install.sh` starts pnpm with `npx` at the version in the action's own `package.json`;
+  `pnpm/action-setup` would read the caller's.
+
 ## T67: Start with npx from GitHub
 
 - npm runs only `prepare` for a git dependency, so `prepare` builds `dist/` with `tsconfig.build.json`

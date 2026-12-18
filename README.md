@@ -77,6 +77,16 @@ time it also downloads StrykerJS, Vitest and TypeScript once, about 130 MB, into
 At the end it prints the counts and the path of the HTML report, and keeps the directory. `--open` opens
 the report with `xdg-open` or `open`. Without network, `nightaudit drill` needs no download.
 
+## GitHub Action
+
+```yaml
+- uses: Ishaan2053/night-audit@main
+```
+
+This runs the demo only, on a GitHub runner and with no secret. The report appears in the job summary and as
+the artifact `nightaudit-demo`. The workflow `Action demo` in this repository starts it by hand. It does not
+run the nightly audit.
+
 ## Install
 
 You need Linux or macOS (Windows: see [below](#windows-wsl2)) and:

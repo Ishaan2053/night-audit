@@ -1,0 +1,26 @@
+name: Night Audit demo
+description: Runs `nightaudit demo` on a sample repository and shows the report. Needs no secret.
+author: Ishaan2053
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22
+    - name: Install Night Audit
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/scripts/action/install.sh"'
+    - name: Run the demo
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/scripts/action/demo.sh"'
+    - name: Add the report to the summary
+      if: always()
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/scripts/action/summary.sh"'
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: nightaudit-demo
+        path: ${{ runner.temp }}/nightaudit-demo/clone/reports
+        if-no-files-found: warn

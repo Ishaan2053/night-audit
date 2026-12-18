@@ -1,6 +1,5 @@
 import { diffFiles, touchedPaths } from "../git/diff.ts";
 import type { PullRequestChecks, PullRequestRef } from "../git/github.ts";
-import { pushCommit, runRemote } from "../git/remote.ts";
 import type { JsonValue } from "../ledger/entries.ts";
 import { CI_TIMEOUT_MS } from "./analyst.ts";
 import { detectAdapter } from "./checkout.ts";
@@ -9,6 +8,7 @@ import type { ReadyFix } from "./fix-checks.ts";
 import { collectFailure, type GateFailure } from "./gate-failure.ts";
 import { decideMerge, type CommitBudget, type MergeDecision } from "./guardrails.ts";
 import { pullText, type PushedFix } from "./pull-text.ts";
+import { commentRetried, isRepairOf, isRetriedFix, pushFix } from "./push-fix.ts";
 import { retryRemote } from "./remote-retry.ts";
 import { hasRepairBudget, isRed, recordedRepair, repairFix, type RepairResult } from "./repair.ts";
 import { missingChecks, relevantChecks } from "./required-checks.ts";
@@ -24,34 +24,11 @@ import {
 } from "./types.ts";
 
 const POLL_MS = 20_000;
-const REMOTE = "origin";
 
 /** Why a fix cannot go on. */
 interface Problem {
   text: string;
   failure: Failure;
-}
-
-/** Effect `<sha>:<source>:push`, or `<sha>:<source>:push-repair` for the head of a repair. Never forced. */
-async function pushFix(
-  { deps, sha }: StageContext,
-  { source, branch, head }: Pick<PushedFix, "source" | "branch" | "head">,
-  effect: "push" | "push-repair" = "push",
-): Promise<void> {
-  const { git, ledger } = deps;
-  await retryRemote(deps, () =>
-    ledger.once(
-      `${sha}:${source}:${effect}`,
-      async () => {
-        await pushCommit(git, head, REMOTE, branch);
-        return { head };
-      },
-      async () => {
-        const listed = await runRemote(git, ["ls-remote", REMOTE, `refs/heads/${branch}`]);
-        return listed.startsWith(head) ? { happened: true, result: { head } } : { happened: false };
-      },
-    ),
-  );
 }
 
 /** The checks of pull request `number` that count, by `requiredChecks`. */
@@ -191,9 +168,10 @@ async function handlePull(
   }
   // First: after a repair, GitHub shows its head, and waiting for the checks of the old one would last 30 minutes.
   const recorded = recordedRepair(context, fix.source);
-  if (recorded !== undefined) return afterRepair(context, fix, pull, recorded, evidence);
+  if (recorded !== undefined && isRepairOf(context, fix)) return afterRepair(context, fix, pull, recorded, evidence);
   const decision = await decide(context, fix.head, pull.number, evidence);
-  if (decision.action === "park") {
+  // A repair of the fix before a retry used the one repair of the commit.
+  if (decision.action === "park" && recorded === undefined) {
     const failure = await failureToRepair(context, fix, pull.number, evidence, used);
     if (failure !== undefined) {
       const repair = await repairFix({ context, fix, first: decision.reason, failure, used });
@@ -209,7 +187,10 @@ async function openPull(context: StageContext, fix: PushedFix): Promise<PullRequ
   await pushFix(context, fix);
   const text = pullText(fix, sha, resultOf(context, "intake"));
   const pull = { branch: fix.branch, base: deps.config.mainBranch, ...text };
-  return retryRemote(deps, () => deps.pulls.create(`${sha}:${fix.source}`, pull));
+  // One per branch: after a retry, the push gave the pull request its new head.
+  const ref = await retryRemote(deps, () => deps.pulls.create(`${sha}:${fix.source}`, pull));
+  if (isRetriedFix(context, fix)) await commentRetried(context, fix, ref);
+  return ref;
 }
 
 /** Returns the problem when the fix cannot go on. A problem with one fix does not stop the other. */

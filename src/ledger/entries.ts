@@ -38,7 +38,8 @@ export type LedgerEntry = LedgerEvent & { at: string };
 const PART = String.raw`[^:\s]+`;
 const SHA = new RegExp(`^${PART}$`);
 const STEP_KEY = new RegExp(`^${PART}:${PART}$`);
-const EFFECT_KEY = new RegExp(`^${PART}:${PART}:${PART}$`);
+// More parts name one effect more closely: `<sha>:<source>:push:<short head>`.
+const EFFECT_KEY = new RegExp(`^${PART}:${PART}:${PART}(?::${PART})*$`);
 
 export function isSha(value: unknown): boolean {
   return typeof value === "string" && SHA.test(value);

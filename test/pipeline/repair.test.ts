@@ -38,6 +38,13 @@ function gatekeeper(world: World): GatekeeperResult {
   return status.result as unknown as GatekeeperResult;
 }
 
+/** The state of the push of a repaired head, which has the head in its key. */
+function repairPush(world: World): string {
+  const prefix = `${sha}:mutator:push-repair:`;
+  const entry = world.ledger.entries().findLast((candidate) => candidate.type === "effect" && candidate.key.startsWith(prefix));
+  return entry?.type === "effect" ? entry.state : "none";
+}
+
 function parkedReason(world: World): string {
   const [entry] = world.ledger.parked();
   expect(entry).toMatchObject({ stage: "gatekeeper" });
@@ -66,7 +73,7 @@ describe("a red pull request", { timeout: 60_000 }, () => {
     const first = red === "gate" ? "the SonarQube quality gate did not pass" : "CI is not green";
     expect(pull).toMatchObject({ action: "merge", repair: `repaired once after: ${first}`, gate: { status: "passed" } });
     expect(pull?.checks).toEqual([{ name: "test", state: "passed" }]);
-    expect(world.ledger.effectStatus(`${sha}:mutator:push-repair`).state).toBe("done");
+    expect(repairPush(world)).toBe("done");
     expect(world.lines.some((line) => line.endsWith("https://github.com/acme/shop/pull/1: repair fixed"))).toBe(true);
 
     const entries = world.ledger.entries();
@@ -113,7 +120,7 @@ describe("a red pull request", { timeout: 60_000 }, () => {
     expect(world.state).toMatchObject({ creates: 1, merges: 0, tirionCalls: ["mutants", "repair"] });
     expect(parkedReason(world)).toContain("CI is not green (one repair was tried: CI is not green)");
     // The repair was pushed; there is no second one.
-    expect(world.ledger.effectStatus(`${sha}:mutator:push-repair`).state).toBe("done");
+    expect(repairPush(world)).toBe("done");
     expect(world.fileAt(world.gh.pulls[0]?.headRefOid ?? "", TEST_FILE)).toBe("kills\nrepaired\n");
   });
 
@@ -124,7 +131,7 @@ describe("a red pull request", { timeout: 60_000 }, () => {
     expect(await world.run()).toEqual({ code: 0, err: [] });
     expect(world.state).toMatchObject({ merges: 0, tirionCalls: ["mutants", "repair"] });
     expect(parkedReason(world)).toContain("CI is not green (one repair was tried: Tirion changed files that are not tests: src/price.ts)");
-    expect(world.ledger.effectStatus(`${sha}:mutator:push-repair`).state).toBe("none");
+    expect(repairPush(world)).toBe("none");
   });
 
   it("is parked when the repair loses a kill", async () => {

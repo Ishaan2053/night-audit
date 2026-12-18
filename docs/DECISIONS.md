@@ -1,5 +1,23 @@
 # Decisions
 
+## T83: A retried fix is pushed
+
+- The push effects carry the short SHA of the pushed head: `<sha>:<source>:push:<short head>` and
+  `push-repair:<short head>`. Effect keys may therefore have more than three parts; the ledger accepts
+  `sha:stage:effect[:more]`. A done effect of the old form `<sha>:<source>:push` still counts, but only for the
+  head it recorded.
+- The push reads the branch on the remote first (`ls-remote`). Another head there is replaced with
+  `--force-with-lease=refs/heads/<branch>:<that head>`; `pushCommit` refuses a lease on a branch outside
+  `nightaudit/`. This also applies to a repair, whose head is on top of the fix: the lease is harmless there.
+- The pull-request effect stays one per branch. When another head of the fix was pushed before, the
+  Gatekeeper posts `Night Audit retried this fix: new head <short>.` through the comment effect
+  `<sha>:<source>:comment-retry-<short head>`. `PipelineDeps.pulls` now includes `comment`.
+- The repair effect `<sha>:<source>:repair` is one per commit and fix. A repair recorded before the new head
+  was first pushed belongs to the replaced head: the Gatekeeper does not use it, and does not repair the new
+  head either, since that commit already had its one repair.
+- The current Fixer only makes a fix again when its last result parked it; the end-to-end test writes such
+  a result by hand after the fix was pushed.
+
 ## T82: An interrupted Slack post does not fail the night
 
 - The lookup of an open `slack-<try>` effect no longer throws. It settles the effect as

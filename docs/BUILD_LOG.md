@@ -83,3 +83,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T80 | A lost connection waits instead of parking | 2026-12-18 22:13:11 | sess_4e6bfd338151e703 | 2 |
 | T81 | Skipped checks are no pass | 2026-12-18 22:45:06 | sess_5eba5573d9ffca0f | 1 |
 | T82 | An interrupted Slack post does not fail the night | 2026-12-18 23:14:04 | sess_7ea15ba89f724c69 | 1 |
+| T83 | A retried fix is pushed | 2026-12-18 23:37:08 | sess_055c996173307989 | 1 |

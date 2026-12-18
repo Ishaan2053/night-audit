@@ -27,6 +27,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      # The build that `npx github:Ishaan2053/night-audit` runs; the checkout itself runs from src/.
+      - run: pnpm build
+      - run: node dist/cli/index.js --version
+      - run: node dist/cli/index.js drill
       - name: SonarQube Cloud scan
         if: env.HAS_SONAR_TOKEN == 'true'
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0

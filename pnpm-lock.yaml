@@ -188,9 +188,6 @@ importers:
       '@future-agi/omega-core':
         specifier: ^1.4.0
         version: 1.4.0
-      '@future-agi/omega-sdk':
-        specifier: ^1.4.0
-        version: 1.4.0
       '@resvg/resvg-js':
         specifier: 2.6.2
         version: 2.6.2
@@ -294,19 +291,6 @@ packages:
 
   '@future-agi/omega-memory@1.4.0':
     resolution: {integrity: sha512-x1qPDUgbS1WlfQS942Hv9Go1c7M9U0nyozynp6u1VTUL1unafmgRSUnmRgJw3szo5woZbI1MssfB7Vtm3oUUAQ==}
-    engines: {node: '>=22.18.0'}
-
-  '@future-agi/omega-sdk@1.4.0':
-    resolution: {integrity: sha512-n/Ax3Bf9PRLxUjL7SP3h3QNFpK3jwNIvbifhN4+Te2T/OdbWDeVSzsykrjoEwl+nFvkLiEtad4zxYoB4p8Hl2g==}
-    engines: {node: '>=22.18.0'}
-    peerDependencies:
-      react: '>=18'
-    peerDependenciesMeta:
-      react:
-        optional: true
-
-  '@future-agi/omega-studio-protocol@1.4.0':
-    resolution: {integrity: sha512-U4mf3KXMSbrUTvxsttnXa74XHzrjGzJFuUE4wf9xFjbyeuTuXDzD9dPEptYvNPe0AguZYz+l3YSOGXwR6LGBMQ==}
     engines: {node: '>=22.18.0'}
 
   '@humanfs/core@0.19.2':
@@ -1242,15 +1226,6 @@ snapshots:
       '@future-agi/omega-memory': 1.4.0
 
   '@future-agi/omega-memory@1.4.0': {}
-
-  '@future-agi/omega-sdk@1.4.0':
-    dependencies:
-      '@future-agi/omega-core': 1.4.0
-      '@future-agi/omega-studio-protocol': 1.4.0
-
-  '@future-agi/omega-studio-protocol@1.4.0':
-    dependencies:
-      '@future-agi/omega-core': 1.4.0
 
   '@humanfs/core@0.19.2':
     dependencies:

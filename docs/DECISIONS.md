@@ -1,5 +1,18 @@
 # Decisions
 
+## T67: Start with npx from GitHub
+
+- npm runs only `prepare` for a git dependency, so `prepare` builds `dist/` with `tsconfig.build.json`
+  (`rewriteRelativeImportExtensions` turns the `.ts` imports into `.js`). `private: true` stays.
+- `dist/` has the depth of `src/`, so `../../package.json` and `../../scripts` resolve in both. `main.ts`
+  reads `package.json` at run time, since a JSON import outside `rootDir` cannot be built.
+- `siblingScript(metaUrl, name)` in `src/paths.ts` names the scripts that are started as child processes
+  (the CLI, the drill's fixture process) with the extension of the calling module.
+- `schedule install` refuses when the CLI path contains `/_npx/`: npm can clean that cache and the crontab
+  entry would point at nothing.
+- `@future-agi/omega-sdk` was removed: nothing imports it.
+- CI builds and runs `--version` and `drill` from `dist/`; Vitest does not build, as `tsc` can outlast its
+  time limit.
 ## T69: Python unittest projects
 
 - mutmut 3.10.0 has no unittest runner, so pytest runs `unittest.TestCase` suites. `testRunner` stays

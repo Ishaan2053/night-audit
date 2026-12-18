@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { systemClock, type Clock } from "../clock.ts";
 import { CONFIG_FILE, loadConfig, type Env } from "../config/load.ts";
 import { localTime } from "../heartbeat/format.ts";
@@ -9,6 +8,7 @@ import { LEDGER_FILE } from "../ledger/ledger.ts";
 import { acquireLock, LedgerLockedError } from "../ledger/lock.ts";
 import { cronServicePid, userCrontab, type Crontab } from "../schedule/cron.ts";
 import { ENV_FILE, findEntry, SCHEDULE_LOG, withEntry, withoutEntry } from "../schedule/crontab.ts";
+import { siblingScript } from "../paths.ts";
 import type { Night } from "../schedule/nights.ts";
 import {
   hoursLeft,
@@ -26,7 +26,9 @@ import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
 import type { CliOptions } from "./parser.ts";
 import { isProcessAlive } from "./status.ts";
 
-const CLI = fileURLToPath(new URL("index.ts", import.meta.url));
+const CLI = siblingScript(import.meta.url, "index");
+/** npx keeps its packages in a cache under this folder, and npm can delete them at any time. */
+const NPX_CACHE = "/_npx/";
 /** Relative to the audited repository. Held by the tick that works, for as long as it works. */
 const TICK_LOCK = ".nightaudit/schedule";
 const MAX_HOURS = 24;
@@ -37,6 +39,8 @@ export interface ScheduleOverrides {
   clock?: Clock;
   platform?: NodeJS.Platform;
   cronPid?: () => number | undefined;
+  /** The CLI that the crontab entry starts. */
+  cli?: string;
   /** Does what `nightaudit run --hours <hours>` does and returns its exit code. */
   startRun?: (hours: string, path: string) => Promise<number>;
 }
@@ -77,12 +81,15 @@ function cronText({ platform, cronPid }: Context): { runs: boolean; text: string
 }
 
 async function install(context: Context, options: CliOptions): Promise<number> {
-  const { cwd, env, output, clock } = context;
+  const { cwd, env, output, clock, cli } = context;
+  if (cli.includes(NPX_CACHE)) {
+    throw new Error("this Night Audit runs from the npx cache, which npm can delete; clone it and install the schedule from the clone");
+  }
   const { at, hours } = installOptions(options);
   loadConfig(join(cwd, CONFIG_FILE), env);
   const crontab = context.crontab();
   // Both before the first write, so that a problem changes nothing.
-  const text = withEntry(await crontab.read(), { repo: cwd, at: parseAt(at), node: process.execPath, cli: CLI });
+  const text = withEntry(await crontab.read(), { repo: cwd, at: parseAt(at), node: process.execPath, cli });
   const settings = { at, hours, path: env["PATH"] ?? "" };
   saveSettings(cwd, settings);
   await crontab.write(text);
@@ -199,6 +206,7 @@ export async function runSchedule(
     output,
     clock: overrides.clock ?? systemClock,
     platform: overrides.platform ?? process.platform,
+    cli: overrides.cli ?? CLI,
     cronPid: overrides.cronPid ?? (() => cronServicePid(isProcessAlive)),
     // Not looked up for a tick, which does not need it.
     crontab: () => crontab ?? userCrontab(),

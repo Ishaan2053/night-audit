@@ -87,6 +87,17 @@ You need Linux or macOS (Windows: see [below](#windows-wsl2)) and:
 - for Python repositories, and for the tests of this one: `python3` 3.10 or newer (on Debian and Ubuntu
   with `python3-venv`)
 
+To try it without a clone, run any command through npx. npm fetches the repository from GitHub and builds
+it once into its cache (nothing is published to the npm registry):
+
+```sh
+npx github:Ishaan2053/night-audit --help
+npx github:Ishaan2053/night-audit drill
+```
+
+`schedule install` refuses to run from the npx cache, which npm can delete; use a clone for that. A clone
+needs no build step: it runs the TypeScript in `src/` directly.
+
 ```sh
 git clone https://github.com/Ishaan2053/night-audit.git
 cd night-audit

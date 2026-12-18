@@ -1,18 +1,18 @@
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { CONFIG_FILE, loadConfig, type Env } from "../config/load.ts";
 import { renderChecks, type Check } from "../drill/checks.ts";
 import { runDrill, type DrillTarget } from "../drill/drill.ts";
 import { createFixture, FIXTURE_REPO, fixtureGh } from "../drill/fixture.ts";
 import { runHostileDrill } from "../drill/hostile.ts";
 import { ghCli } from "../git/github.ts";
+import { siblingScript } from "../paths.ts";
 import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
 import type { CliOptions } from "./parser.ts";
 
-const FIXTURE_PROCESS = fileURLToPath(new URL("../drill/fixture-process.ts", import.meta.url));
-const CLI = fileURLToPath(new URL("index.ts", import.meta.url));
+const FIXTURE_PROCESS = siblingScript(import.meta.url, "../drill/fixture-process");
+const CLI = siblingScript(import.meta.url, "index");
 
 const FIXER_MS = 3000;
 const MINUTE_MS = 60_000;

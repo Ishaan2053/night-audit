@@ -20,6 +20,7 @@ sonar:
   projectKey: drill
 report:
   html: false
+  image: false
 `;
 
 function writeIn(dir: string, path: string, text: string): void {

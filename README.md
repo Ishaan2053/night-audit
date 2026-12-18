@@ -246,7 +246,7 @@ On WSL2 the cron service must be running, [see below](#windows-wsl2).
 | `report.markdownDir` | `reports` | where reports go |
 | `report.slackWebhookEnv` | `NIGHTAUDIT_SLACK_WEBHOOK` | **name** of the variable with the webhook, not the webhook |
 | `report.html` | `true` | also write and commit the HTML page |
-| `report.image` | `true` | `nightaudit report` also draws `reports/YYYY-MM-DD.png`, a 1200x630 picture of the night |
+| `report.image` | `true` | Draw `reports/YYYY-MM-DD.png`, a 1200x630 picture of the night, show it in the report, commit it with the report and, for a public repository, show it in Slack |
 | `agents.model` | `none` | `none` or `claude-plan`: ask Claude through the `claude` command, which must be installed and signed in to a Claude plan. No stage asks it yet |
 | `agents.claudeModel` | `sonnet` | the Claude model: an alias or a full name |
 | `agents.timeoutSec` | `120` | seconds for one call of `claude` |
@@ -341,7 +341,11 @@ With every policy, also `none`, Night Audit pushes its report and its run log st
   file in your checkout. Its card shows the same first sentence.
 - `reports/YYYY-MM-DD.png` from `nightaudit report`, unless `report.image` is `false`: the same card as a 1200x630
   picture, so nobody needs a screenshot. It shows the name and night, the first sentence (at most two lines), the
-  four numbers and the pitch line, and no text from your repository. It is not committed or posted yet.
+  four numbers and the pitch line, and no text from your repository. A run draws it before the report, commits
+  it in the same commit, and the report shows it right below its title. In a public repository the Slack
+  message shows it too, right below the header, from `raw.githubusercontent.com` at the SHA of the report
+  commit. A private repository's picture cannot be fetched by Slack, so there the message has none. When no
+  card can be drawn (no font, or the library fails), the report has no picture line and the rest is published.
 - One Slack message per night, if a webhook is set: a header `Night Audit, night of 2026-12-18`, the first
   sentence in bold, **Needs you** with links (at most 5 lines: suspected bugs, then pull requests, then parked
   commits, then `+N more in the report`), the numbers (commits, mutants, new tests, SonarQube issues), and the time
@@ -503,7 +507,12 @@ nightaudit replay --once                    # one more commit, then stop
 - On a protected `main` the report cannot be committed; Slack and the exit code then say so.
 - No font, no card: the picture needs a system font such as DejaVu Sans (`fonts-dejavu-core` on Debian and
   Ubuntu). Without one, `nightaudit report` prints `no font found, so no card was made`, writes the other files
-  and exits with 0. The same holds when the picture cannot be drawn for another reason.
+  and exits with 0. The same holds when the picture cannot be drawn for another reason, and for a run, which
+  then commits and posts the report without it.
+- The card adds about 60 KB per night to the repository's history, since each report commit has its PNG.
+  `report.image: false` stops that.
+- The card in Slack needs a public repository: Slack fetches it without a login. A report committed again later
+  the same night gets a new PNG commit, but the message, posted once, keeps the first one.
 
 ## Auditing this repository
 

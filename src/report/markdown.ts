@@ -61,9 +61,16 @@ function section({ title, intro, items, table }: Section): string {
   return [...blocks, ...(list === "" ? [] : [list])].join("\n\n");
 }
 
+/** The picture of the night. `file` is relative to the report, so the link works wherever the report is. */
+function cardLine(report: NightReport, file: string): string {
+  const alt = `Night Audit, night of ${report.night}: ${headline(report)}`.replaceAll(/[[\]]/g, "");
+  return `![${alt}](${encodeURI(file)})`;
+}
+
 /** The report as a Markdown file. It has no time of writing, so the same night gives the same text. */
 export function renderMarkdown(report: NightReport, options: RenderOptions = {}): string {
-  const title = `# Night Audit, night of ${report.night}`;
+  const card = options.card === undefined ? [] : [cardLine(report, options.card)];
+  const title = [`# Night Audit, night of ${report.night}`, ...card].join("\n\n");
   if (isQuiet(report)) return `${title}\n\n${QUIET}\n`;
   const rows = Object.values(facts(report)).map(({ label, value }) => `| ${label} | ${value} |`);
   const table = ["| | |", "|---|---|", ...rows].join("\n");

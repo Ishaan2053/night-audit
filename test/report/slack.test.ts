@@ -4,6 +4,7 @@ import { renderSlack, SLACK_LIMITS, type MrkdwnText, type SlackBlock, type Slack
 import { busyNight, NIGHT } from "./night-ledger.ts";
 
 const LINK = "https://github.com/acme/shop/blob/main/reports/2026-12-18.md";
+const IMAGE = "https://raw.githubusercontent.com/acme/shop/0123abc/reports/2026-12-18.png";
 
 function texts(block: SlackBlock): MrkdwnText[] {
   if ("elements" in block) return block.elements;
@@ -27,6 +28,9 @@ function limitProblems({ text, blocks }: SlackMessage): string[] {
       for (const field of block.fields) check(field.text.length <= SLACK_LIMITS.field, "field too long");
     } else if ("elements" in block) {
       check(block.elements.length <= SLACK_LIMITS.contextElements, "too many context elements");
+    } else if (block.type === "image") {
+      check(block.alt_text.length >= 1 && block.alt_text.length <= SLACK_LIMITS.altText, "alt text too long");
+      check(block.image_url.length <= SLACK_LIMITS.imageUrl, "image URL too long");
     } else {
       const { length } = block.text.text;
       check(length >= 1 && length <= SLACK_LIMITS.section, `section of ${String(length)} characters`);
@@ -53,7 +57,7 @@ describe("renderSlack", () => {
       pull: { number: index, url: `https://github.com/acme/shop/pull/${String(index)}` },
     }));
     const report: NightReport = { ...base, night: "x".repeat(200), bugs, parked: [{ sha: "1", stage: long, reason: long }] };
-    const message = renderSlack(report, LINK);
+    const message = renderSlack(report, LINK, { url: IMAGE, alt: "a".repeat(5000) });
     expect(limitProblems(message)).toEqual([]);
     const needs = needsText(message).split("\n");
     expect(needs.length).toBeLessThanOrEqual(7);
@@ -86,5 +90,14 @@ describe("renderSlack", () => {
     const { blocks } = renderSlack(buildReport([], NIGHT), LINK);
     expect(blocks.map(({ type }) => type)).toEqual(["header", "section", "context"]);
     expect(JSON.stringify(blocks.at(-1))).toContain(`<${LINK}|Full report>`);
+  });
+
+  it("shows the card right after the header, with the headline as its alt text", () => {
+    for (const report of [buildReport(busyNight(), NIGHT), buildReport([], NIGHT)]) {
+      const { blocks } = renderSlack(report, LINK, { url: IMAGE, alt: "Nothing needs you." });
+      expect(blocks[1]).toEqual({ type: "image", image_url: IMAGE, alt_text: "Nothing needs you." });
+      expect(blocks.filter(({ type }) => type === "image")).toHaveLength(1);
+    }
+    expect(renderSlack(buildReport([], NIGHT), LINK).blocks.map(({ type }) => type)).not.toContain("image");
   });
 });

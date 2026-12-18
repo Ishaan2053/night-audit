@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { systemClock, type Clock } from "../clock.ts";
 import { CONFIG_FILE, loadConfig, type Env } from "../config/load.ts";
 import type { LedgerEntry } from "../ledger/entries.ts";
@@ -66,12 +66,12 @@ export async function runReport(
       writeReportFile(cwd, path, content);
       output.out(`wrote ${path}`);
     };
-    write("md", renderMarkdown(report, options));
+    // Before the Markdown, which shows it only when there is one.
+    const png = config.report.image ? await drawCard(report, toPng, output) : undefined;
+    const card = png === undefined ? {} : { card: posix.basename(reportPath(config.report.markdownDir, night, "png")) };
+    write("md", renderMarkdown(report, { ...options, ...card }));
     if (config.report.html) write("html", renderHtml(report, options));
-    if (config.report.image) {
-      const png = await drawCard(report, toPng, output);
-      if (png !== undefined) write("png", png);
-    }
+    if (png !== undefined) write("png", png);
     return EXIT_OK;
   } catch (error) {
     output.err(`nightaudit report: ${error instanceof Error ? error.message : String(error)}`);

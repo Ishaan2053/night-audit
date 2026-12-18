@@ -19,6 +19,7 @@ import type { PipelineDeps } from "../pipeline/types.ts";
 import { watch, type WatchResult } from "../pipeline/watch.ts";
 import { nightOf } from "../report/night.ts";
 import { publishRunLogs } from "../report/publish-run-log.ts";
+import type { SvgToPng } from "../report/png.ts";
 import { publishReports, unreportedNights } from "../report/publish.ts";
 import { createRedactor } from "../report/redact.ts";
 import { createReviewer } from "../review/reviewer.ts";
@@ -59,6 +60,8 @@ export interface RunOverrides {
   send?: typeof fetch;
   gh?: Gh;
   clock?: Clock;
+  /** Draws the card of the night. */
+  toPng?: SvgToPng;
   services?: Partial<Pick<PipelineDeps, "sonar" | "tirion" | "adapters" | "agents" | "reviewer" | "sonarMcp">>;
 }
 
@@ -142,13 +145,14 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
   const ledger = openLedger(join(cwd, LEDGER_FILE), { now });
   const git = openGit(cwd);
   const work = async (limit: TimeLimit | undefined): Promise<void> => {
+    const gh = overrides.gh ?? ghCli();
     const deps: PipelineDeps = {
       config,
       ledger,
       clock,
       log,
       git,
-      pulls: new PullRequests(overrides.gh ?? ghCli(), config.repo, ledger),
+      pulls: new PullRequests(gh, config.repo, ledger),
       sonar: services.sonar ?? new SonarClient({ projectKey: config.sonar.projectKey, token: secrets.sonarToken, clock }),
       tirion: services.tirion ?? ((request) => runTirion(request, { clock, env: { ...env } })),
       adapters: services.adapters ?? configuredAdapters(config, cwd),
@@ -164,7 +168,9 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
     const isQuiet = problem === undefined && ledger.queue().length === 0;
     // Not a step of the workflow: one night can have many workflows, but has one report.
     // The finished commits can also be those of a run that was killed before it reported them.
-    if (isQuiet || unreportedNights(ledger.entries()).length > 0) await publishReports({ config, secrets, git, ledger, clock, log, send: overrides.send });
+    if (isQuiet || unreportedNights(ledger.entries()).length > 0) {
+      await publishReports({ config, secrets, git, ledger, clock, log, send: overrides.send, toPng: overrides.toPng, gh });
+    }
     if (problem !== undefined) throw problem;
   };
   try {

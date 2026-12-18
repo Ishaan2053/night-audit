@@ -89,7 +89,7 @@ function middle(report: NightReport): string {
   if (isQuiet(report)) return text([QUIET], { x: PAD_X, y: 360, size: 60, fill: "#e6e9f5", weight: 700 });
   const lines = wrapText(headline(report), HEADLINE_CHARS, HEADLINE_LINES);
   const top = text(lines, { x: PAD_X, y: 212, size: 28, fill: "#e6e9f5", weight: 600 });
-  return [top, ...reportTiles(report).map(tile)].join("\n");
+  return [top, ...reportTiles(report).map((shown, index) => tile(shown, index))].join("\n");
 }
 
 /** The card of the night as an SVG of 1200x630, in the colours of the HTML page. Pure. */

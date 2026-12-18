@@ -1,4 +1,6 @@
 import type { AgentsUsed, NightReport, ReportedCommit, ReportedPull } from "./build.ts";
+import { needsYou, type WaitingPull } from "./needs.ts";
+import { timeUsed } from "./time.ts";
 
 export const QUIET = "Nothing merged. Nothing to audit.";
 
@@ -58,7 +60,8 @@ function testsFact(report: NightReport): string {
 
 function issuesFact({ issues }: NightReport): string {
   const { found, fixMerged, fixWaiting } = issues;
-  return `${String(found)} found, ${String(fixMerged)} fixed, ${String(fixWaiting)} with a fix waiting`;
+  // Not "fixed": SonarQube was not asked again after the merge.
+  return `${String(found)} found, ${String(fixMerged)} with a fix merged, ${String(fixWaiting)} with a fix waiting`;
 }
 
 function budgetFact({ used }: NightReport): string {
@@ -91,6 +94,7 @@ export function facts(report: NightReport) {
     bugs: { label: "Suspected bugs", value: String(report.bugs.length) },
     parked: { label: "Commits parked", value: String(report.parked.length) },
     budget: { label: "Budget used", value: budgetFact(report) },
+    time: { label: "Time used", value: timeUsed(report) },
     ...(omega !== undefined && { omega: { label: "Omega", value: omega } }),
   } satisfies Record<string, Fact>;
 }
@@ -124,27 +128,52 @@ function accuracyItems({ mutants, skippedLines, untested }: NightReport): Item[]
   ];
 }
 
-/** The details, with what needs a person first. Empty sections are left out. */
+function waitingItem({ pull, parked }: WaitingPull): Item {
+  const { line } = pullItem(pull);
+  return { line: ["Pull request waiting: ", ...line, ...(parked === undefined ? [] : ["; parked: ", { code: parked }])] };
+}
+
+const NEEDS_INTRO = {
+  bugs: "A suspected bug is a new test that fails on the current code. It was not edited to pass: please check who is right.",
+  parked: "A parked commit is one that Night Audit gave up on and did not finish.",
+};
+
+/** What a person must do, each problem once. Undefined when nothing needs a person. */
+export function needsSection(report: NightReport): Section | undefined {
+  const { bugs, pulls, parked } = needsYou(report);
+  const items: Item[] = [
+    ...bugs.map((bug) => {
+      const { line, output } = bugItem(bug);
+      return { line: ["Suspected bug: ", ...line], ...(output !== undefined && { output }) };
+    }),
+    ...pulls.map(waitingItem),
+    ...parked.map(({ sha, stage, reason }) => ({ line: ["Parked: ", { code: sha }, ` ${stage}: `, { code: reason }] })),
+  ];
+  if (items.length === 0) return undefined;
+  const intro = [...(bugs.length > 0 ? [NEEDS_INTRO.bugs] : []), ...(parked.length > 0 ? [NEEDS_INTRO.parked] : [])];
+  return { title: "Needs you", ...(intro.length > 0 && { intro: intro.join(" ") }), items };
+}
+
+function survivorItems({ survivors, bugs }: NightReport): Item[] {
+  const withBug = new Set(bugs.map(({ sha }) => sha));
+  return survivors.map(({ commit, file, line, mutator, replacement }) => {
+    const undecided = withBug.has(commit) ? [" (undecided: the new test failed on the current code)"] : [];
+    return {
+      line: [{ code: `${file}:${String(line)}` }, " ", { code: mutator }, " replaced with ", { code: replacement }, " in ", { code: commit }, ...undecided],
+    };
+  });
+}
+
+/** The details after the facts. What needs a person is in `needsSection`. Empty sections are left out. */
 export function sections(report: NightReport): Section[] {
   const all: Section[] = [
-    {
-      title: "Suspected bugs",
-      intro: "New tests fail on the current code. They were not edited to pass: please check who is right.",
-      items: report.bugs.map(bugItem),
-    },
-    { title: "Pull requests waiting", items: pullsIn(report, "waiting").map(pullItem) },
-    {
-      title: "Parked",
-      intro: "Night Audit gave up on these commits and did not finish them.",
-      items: report.parked.map(({ sha, stage, reason }) => ({ line: [{ code: sha }, ` ${stage}: `, { code: reason }] })),
-    },
     { title: "Merged", items: pullsIn(report, "merged").map(pullItem) },
     {
       title: "Surviving mutants",
-      intro: "No test notices these changes. Those that Tirion tried to kill are likely equivalent to the original code.",
-      items: report.survivors.map(({ commit, file, line, mutator, replacement }) => ({
-        line: [{ code: `${file}:${String(line)}` }, " ", { code: mutator }, " replaced with ", { code: replacement }, " in ", { code: commit }],
-      })),
+      intro:
+        "No test notices these changes. Those that Tirion tried to kill are likely equivalent to the original code, " +
+        "except those marked undecided.",
+      items: survivorItems(report),
     },
     {
       title: "Unstable tests",

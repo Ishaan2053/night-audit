@@ -24,6 +24,20 @@ describe("the outputs", () => {
     await expect(html).toMatchFileSnapshot(`snapshots/${name}.html`);
   });
 
+  it("open with the headline and what needs a person, each problem once", () => {
+    const { md, html } = render(busyNight());
+    const lines = md.split("\n");
+    const text = "1 suspected bug and 2 more items need you. 3 commits audited, 1 fix merged. 1 commit is not finished yet.";
+    expect(lines[2]).toBe(text);
+    const [needs, table] = [lines.indexOf("## Needs you"), lines.indexOf("| | |")];
+    expect(needs).toBeGreaterThan(2);
+    expect(needs).toBeLessThan(table);
+    expect(lines.slice(needs, table).join("\n").match(/2222222/g)).toHaveLength(1);
+    for (const gone of ["## Suspected bugs", "## Pull requests waiting", "## Parked"]) expect(md).not.toContain(gone);
+    expect(html.indexOf(`<p class="headline">${text}</p>`)).toBeLessThan(html.indexOf("<h2>Needs you</h2>"));
+    expect(html.indexOf("<h2>Needs you</h2>")).toBeLessThan(html.indexOf("<table>"));
+  });
+
   it("show what the agents used", async () => {
     const { md, slack, html } = render(busyNightWithAgents());
     const line = "4 agent runs, 7 model calls, 41k tokens, 2 used fixed rules";

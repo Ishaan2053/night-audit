@@ -9,6 +9,7 @@ import type { Review } from "../review/reviewer.ts";
 import { shortSha, type CommitStage, type Fix, type FixSource, type StageResults } from "../pipeline/types.ts";
 import { finishedCommits, nightOf } from "./night.ts";
 import { createRedactor, redactEntry } from "./redact.ts";
+import { stepTime } from "./time.ts";
 
 export interface ReportedCommit {
   /** Shortened, as everywhere in the report. */
@@ -67,6 +68,8 @@ export interface NightReport {
   parked: { sha: string; stage: string; reason: string }[];
   flakyTests: TestRef[];
   used: CommitBudget;
+  /** The time between start and end of the steps of these commits, in milliseconds. */
+  stepMs: number;
   /** The agent runs of the Analyst and the Fixer. `rules` counts those that ended with the fixed rules. */
   agents: AgentsUsed;
 }
@@ -263,6 +266,7 @@ export function buildReport(
     flakyTests: uniqueTests(audits.flatMap(({ results }) => results.mutator?.baseline.flaky ?? [])),
     // The Fixer continues the count of the Mutator, and a repair that of the Fixer.
     used: audits.reduce((used, audit) => spend(used, audit.used), NOTHING_USED),
+    stepMs: stepTime(known, shas),
     agents: agentsUsed(audits),
   };
 }

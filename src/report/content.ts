@@ -147,6 +147,7 @@ export function facts(report: NightReport) {
     waiting: { label: "Pull requests waiting", value: String(pullsIn(report, "waiting").length) },
     bugs: { label: "Suspected bugs", value: String(report.bugs.length) },
     parked: { label: "Commits parked", value: String(report.parked.length) },
+    ...(report.autoRetried > 0 && { autoRetried: { label: "Retried after a machine problem", value: String(report.autoRetried) } }),
     budget: { label: "Budget used", value: budgetFact(report) },
     time: { label: "Time used", value: timeUsed(report) },
     ...(omega !== undefined && { omega: { label: "Omega", value: omega } }),

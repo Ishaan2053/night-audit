@@ -1,5 +1,25 @@
 # Decisions
 
+## T80: A lost connection waits instead of parking
+
+- `classifyTirion` returns a temporary failure for `connection-lost`, so the step's waits (1, 5, 15 minutes)
+  apply after those of `askTirion` (1, 5, 15, 30) and Tirion's own three tries. Each new try of the step runs
+  the stage again with the budget left after the Mutator. `interrupted` and a busy provider stay "needs repair".
+- When one fix of the Fixer is finished and the other loses the connection, that fix is parked within the
+  Fixer's result and the Gatekeeper parks at once, as before: it cannot make the fix again. The automatic
+  retry at the next start covers that case.
+- The shared part of `retry --machine` and the automatic retry is `machineParked` (`src/pipeline/parked.ts`):
+  commits with cause `machine`, without a suspected bug. The automatic retry (`src/pipeline/auto-retry.ts`)
+  runs in `run` right after `cleanLeftovers` and adds: parked during this night (`nightOf` of the parked step),
+  the reason is no refusal of the model provider (`isRefusal`), and the effect `<night>:<sha>:auto-retry` is not
+  done. A guardrail (a used-up budget, a refused permission, a pull request that fails its checks) parks with
+  cause `commit`, so it is never chosen.
+- After a kill between the start and the end of the effect, a `retry` entry of the commit after its start says
+  that it happened. A failure of one retry is logged and does not stop the run; the next start tries again.
+- No retry count existed in the report, so `autoRetried` is new: the done `auto-retry` effects of the night. It
+  shows as "Retried after a machine problem" right under "Commits parked", only when it is above 0, so the
+  reports of other nights stay as they were.
+
 ## T79: Clean up after a kill
 
 - `cleanLeftovers` (`src/heartbeat/leftovers.ts`) runs in `run` right after `openLedger`, which takes the lock,

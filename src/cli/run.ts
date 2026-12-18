@@ -16,6 +16,7 @@ import { withHeartbeat } from "../heartbeat/heartbeat.ts";
 import { newLimit, planLimit, type TimeLimit } from "../heartbeat/planned-end.ts";
 import { LedgerLockedError } from "../ledger/lock.ts";
 import { LEDGER_FILE, openLedger } from "../ledger/ledger.ts";
+import { retryParkedByMachine } from "../pipeline/auto-retry.ts";
 import { runPipeline } from "../pipeline/run.ts";
 import type { PipelineDeps } from "../pipeline/types.ts";
 import { watch, type WatchResult } from "../pipeline/watch.ts";
@@ -187,6 +188,8 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
   try {
     // Only now: the ledger lock says that no run is alive, so what is left belongs to a dead one.
     const cleaned = await cleanLeftovers({ ...systemLeftoverDeps(git, clock, log), ...overrides.leftovers });
+    // Once per commit and night, so that a restart cannot loop.
+    await retryParkedByMachine({ ledger, night: nightOf(now()), log });
     const limit = chooseLimit(cwd, settings, now(), log);
     const nights = [...nightBefore(cwd, log), nightOf(now())];
     const known = ledger.entries().length;

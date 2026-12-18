@@ -170,12 +170,21 @@ export function isProviderBusy(run: TirionRun): boolean {
   return run.status === "parked" && run.reason === "failed" && REFUSAL.test(run.detail);
 }
 
+/** The words of `askTirion` when the provider refused for longer than `budgets.planWaitHours`. */
+const PROVIDER_REFUSED = "the model provider has refused";
+
+/** Whether the reason of a parked step says that the model provider refused. */
+export function isRefusal(reason: string): boolean {
+  return reason.includes(PROVIDER_REFUSED) || REFUSAL.test(reason);
+}
+
 /**
- * Undefined when the run is done or failed for a reason of its own. There is no retry, because
- * `runTirion` and `askTirion` have already waited.
+ * Undefined when the run is done or failed for a reason of its own. A lost connection is temporary:
+ * a network outage of some minutes is over after the waits of the step. An interruption or a busy
+ * provider is not tried again, because `runTirion` and `askTirion` have already waited.
  */
 export function classifyTirion(run: TirionRun): Failure | undefined {
   if (run.status === "done") return undefined;
-  const isMachine = run.reason === "interrupted" || run.reason === "connection-lost" || isProviderBusy(run);
-  return isMachine ? NEEDS_REPAIR : undefined;
+  if (run.reason === "connection-lost") return TEMPORARY;
+  return run.reason === "interrupted" || isProviderBusy(run) ? NEEDS_REPAIR : undefined;
 }

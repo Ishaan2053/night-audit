@@ -3,6 +3,7 @@ import type { Mutant, TestRef } from "../adapters/types.ts";
 import type { PullRequestRef } from "../git/github.ts";
 import type { LedgerEntry } from "../ledger/entries.ts";
 import { LedgerView } from "../ledger/view.ts";
+import { isAutoRetryOf } from "../pipeline/auto-retry.ts";
 import { mutantKey, NOTHING_USED, spend, type CommitBudget } from "../pipeline/guardrails.ts";
 import type { TriagedMutant } from "../agents/triage.ts";
 import type { RepairResult } from "../pipeline/repair.ts";
@@ -90,6 +91,8 @@ export interface NightReport {
   /** One per commit with property tests. Empty when `fuzz.enabled` was off. */
   fuzzed: ReportedFuzz[];
   parked: { sha: string; stage: string; reason: string }[];
+  /** Commits that a run put back into the queue by itself this night, after they were parked for a machine reason. */
+  autoRetried: number;
   flakyTests: TestRef[];
   used: CommitBudget;
   /** The time between start and end of the steps of these commits, in milliseconds. */
@@ -356,6 +359,7 @@ export function buildReport(
       .parked()
       .filter(({ sha }) => shas.includes(sha))
       .map(({ sha, stage, reason }) => ({ sha: shortSha(sha), stage, reason })),
+    autoRetried: known.filter((entry) => entry.type === "effect" && entry.state === "done" && isAutoRetryOf(entry.key, night)).length,
     flakyTests: uniqueTests(audits.flatMap(({ results }) => results.mutator?.baseline.flaky ?? [])),
     // The Fixer continues the count of the Mutator, and a repair that of the Fixer.
     used: audits.reduce((used, audit) => spend(used, audit.used), NOTHING_USED),

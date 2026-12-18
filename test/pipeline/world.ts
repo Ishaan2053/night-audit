@@ -11,7 +11,7 @@ import { PullRequests } from "../../src/git/github.ts";
 import { LEDGER_FILE, type Ledger } from "../../src/ledger/ledger.ts";
 import { readLedger, type LedgerView } from "../../src/ledger/view.ts";
 import type { PipelineDeps } from "../../src/pipeline/types.ts";
-import type { Reviewer } from "../../src/review/reviewer.ts";
+import type { Review, ReviewInput, Reviewer, ReviewState } from "../../src/review/reviewer.ts";
 import type { AnalysisTarget, GateCondition, QualityGate } from "../../src/sonar/client.ts";
 import type { SonarIssue } from "../../src/sonar/issues.ts";
 import type { SonarMcp } from "../../src/sonar/mcp.ts";
@@ -143,6 +143,38 @@ export function isRepairPrompt(prompt: string): boolean {
   return prompt.includes("repair the changes so that the checks pass");
 }
 
+function kindOf(prompt: string): string {
+  if (isRepairPrompt(prompt)) return "repair";
+  if (isReviewPrompt(prompt)) return "review";
+  return prompt.includes("kill the surviving mutants") ? "mutants" : "issues";
+}
+
+/** A prompt that answers an objection of the second agent, as `reviewPrompt` writes it. */
+export function isReviewPrompt(prompt: string): boolean {
+  return prompt.includes("A second agent reviewed them and objected");
+}
+
+export function reviewOf(state: ReviewState, reason: string): Review {
+  return { state, reason, rounds: 1, use: { name: "reviewer", source: state === "unavailable" ? "rules" : "model", calls: 1, tokens: 5 } };
+}
+
+/** Gives the prepared reviews in order; the last one again and again. */
+export class ReviewerScript implements Reviewer {
+  readonly inputs: ReviewInput[] = [];
+  readonly #answers: readonly Review[];
+
+  constructor(...answers: Review[]) {
+    this.#answers = answers;
+  }
+
+  review(input: ReviewInput): Promise<Review> {
+    this.inputs.push(input);
+    const answer = this.#answers[Math.min(this.inputs.length, this.#answers.length) - 1];
+    if (answer === undefined) throw new Error("no review prepared");
+    return Promise.resolve(answer);
+  }
+}
+
 /** Fakes of everything outside the pipeline except git, for one clone. Runs the real command. */
 export class World {
   readonly clone: string;
@@ -167,8 +199,9 @@ export class World {
   readonly slackPosts: { url: string; text: string }[] = [];
   /** Called for every line of output and for some moments within a step. */
   onEvent: (event: string) => void = () => undefined;
-  /** Does the work in the worktree. `call` counts from 1. */
+  /** Does the work in the worktree. `call` counts from 1. An answer to an objection changes nothing. */
   tirion: (request: TirionRequest, prompt: string, call: number) => TirionRun | Promise<TirionRun> = (request, prompt) => {
+    if (isReviewPrompt(prompt)) return { ...DONE, finalText: "The objection is wrong." };
     if (prompt.includes("kill the surviving mutants")) write(request.cwd, TEST_FILE, "kills\n");
     else write(request.cwd, SOURCE_FILE, read(request.cwd, SOURCE_FILE).replaceAll(" smell", ""));
     return DONE;
@@ -292,10 +325,10 @@ export class World {
   readonly #runTirion = async (request: TirionRequest): Promise<TirionRun> => {
     const prompt = readFileSync(request.promptFile, "utf8");
     this.requests.push(request);
-    const kind = isRepairPrompt(prompt) ? "repair" : prompt.includes("kill the surviving mutants") ? "mutants" : "issues";
+    const kind = kindOf(prompt);
     this.#state.tirionCalls.push(kind);
     this.#save();
-    this.onEvent(kind === "repair" ? "tirion repair" : "tirion");
+    this.onEvent(kind === "repair" || kind === "review" ? `tirion ${kind}` : "tirion");
     return this.tirion(request, prompt, this.#state.tirionCalls.length);
   };
 

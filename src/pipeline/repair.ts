@@ -52,7 +52,8 @@ export function recordedRepair({ deps, sha }: StageContext, source: FixSource): 
   return status.state === "done" ? (status.result as unknown as RepairResult) : undefined;
 }
 
-function originalJob(context: StageContext, fix: ReadyFix, adapter: RepoAdapter): OriginalJob {
+/** The job of a `ready` fix as it was given, without the advice of agents. */
+export function originalJob(context: StageContext, fix: ReadyFix, adapter: RepoAdapter): OriginalJob {
   if (fix.source === "analyst") return { kind: "issues", issues: fix.issues, files: resultOf(context, "intake").files };
   const { survivors } = resultOf(context, "mutator");
   const testFiles = [...new Set(survivors.map(({ file }) => adapter.testFileFor(file)))];

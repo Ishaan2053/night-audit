@@ -1,5 +1,28 @@
 # Decisions
 
+## T50: Reviewer sends work back once
+
+- Only `objected` starts a second round, in `src/pipeline/review-fix.ts`, still inside the Fixer's worktree.
+  `unsure` and `unavailable` do not: they name no flaw that Tirion could answer.
+- No second round when `meter.exhausted(["minutes", "tirionRuns"])` names anything.
+- Job `<short>-<source>-review`, prompt `reviewPrompt` in `src/tirion/prompts.ts`: the original job as in a
+  repair (`originalJob`, now exported from `src/pipeline/repair.ts`), the objection as one JSON line, the rule
+  "if the objection is wrong, change nothing and say why" and the rules of the original job. It resumes the
+  last session of the fix; `askTirion` starts fresh when Tirion has lost it.
+- The run gets a copy of `sessions`; only a new version that passes `checkReadyFix` adds its session to the
+  fix and becomes `FixJob.accepted`, so a later repair never resumes a session whose work was thrown away.
+- Every way the round can fail keeps the first version and its objection, and resets the worktree to its head:
+  no change, a failed check, Tirion stopped, and any error, machine failures included. The first version passed
+  every check already, so a machine problem here is no reason to park the commit or repeat it.
+- An accepted new version is reviewed once more. That review is final and stored with `rounds: 2`, also when it
+  is `unavailable`; both reviewer uses go into `FixerResult.agents`. `killed` and `unkilled` are recomputed
+  from the survivors that `checkReadyFix` returns (unchanged for an analyst fix).
+- The pull request adds "Tirion changed this version after an earlier objection." and the report adds
+  `(after one send-back)` when `rounds` is 2.
+- Still no ledger key: after a kill in the second round, the Fixer runs again from the start, and nothing was
+  pushed yet. The fake World recognises the job by "A second agent reviewed them and objected" (`review`), and
+  by default changes nothing.
+
 ## T49: Reviewer objections on the pull request and in the report
 
 - `PipelineDeps.reviewer` is set by `src/cli/run.ts` only when there are agents and `agents.review` is true;

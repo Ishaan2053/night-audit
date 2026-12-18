@@ -282,6 +282,7 @@ On WSL2 the cron service must be running, [see below](#windows-wsl2).
 | `repair` | `true` | let Tirion repair a red pull request once, see below |
 | `scope.include` | `["src/**"]` | globs of the files to audit |
 | `scope.mustNeverBreak` | `[]` | hints for the Fixer, such as `"auth"` or `"money math"` |
+| `requiredChecks` | `[]` | names of the checks that must pass before a merge; empty means every check. A name is that of the **job**, not of the workflow, compared exactly: for the workflow that `init` writes it is `test-and-scan`. See below |
 | `sonar.organization` | required | SonarQube Cloud organization key |
 | `sonar.projectKey` | required | SonarQube Cloud project key |
 | `budgets.minutesPerCommit` | `25` | working time per commit; waiting for CI or for a plan limit does not count |
@@ -313,6 +314,13 @@ On WSL2 the cron service must be running, [see below](#windows-wsl2).
 | `all` | fixes to the sources too |
 
 Every policy needs green CI **and** a passed SonarQube quality gate. These rules are code, not prompts:
+
+- **Which checks count.** Without `requiredChecks`, every check on the pull request must pass, so one
+  unrelated red workflow blocks every merge. With `requiredChecks: [test-and-scan]` (the job name, not the
+  workflow name), only checks of those names count; every entry of a name must pass, since a matrix can
+  repeat it. A required check that GitHub does not show is pending, never passed: after the normal 30
+  minutes the commit is parked and the reason names the missing checks. The quality gate is needed with
+  every setting, and only a failed required check can start a repair.
 
 - Under `tests-only`, the paths in the git diff decide. One path outside the tests, and the pull request
   waits for you. New tests and SonarQube fixes get a pull request each, so one does not hold up the other.
@@ -353,7 +361,7 @@ Every policy needs green CI **and** a passed SonarQube quality gate. These rules
   not answer, is tried again after 1, 5 and 15 minutes. These waits hold up the queue too, also after the
   time of `--hours` is up. A kill does not reset the count. After the fourth failure the commit is parked.
 - **One repair.** When a check failed or the quality gate failed on a fix's pull request, Tirion gets one
-  chance to repair it, in the session that made the fix, with the failed checks, the end of their logs and the
+  chance to repair it, in the session that made the fix, with the failed checks that count, the end of their logs and the
   failed gate conditions. The repair is checked like the fix, pushed to the same branch (never forced), and CI
   and the gate decide again on the new head. Not for pending or missing checks, a gate without a status, a
   timeout or a used-up budget, and never twice. Still red, or refused, and the pull request is parked with the

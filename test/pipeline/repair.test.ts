@@ -75,6 +75,36 @@ describe("a red pull request", { timeout: 60_000 }, () => {
     expect(report.used.tirionRuns).toBe(2);
   });
 
+  it("describes only the required checks, and is merged though a foreign check stays red", async () => {
+    fork.clone.write("nightaudit.yml", `${CONFIG}requiredChecks: [test]\n`);
+    const world = newWorld();
+    redUntilRepaired(world, "ci");
+    const own = world.checksOn;
+    world.checksOn = (head) => [...own(head), { name: "foreign-lint", status: "COMPLETED", conclusion: "FAILURE" }];
+    const prompts: string[] = [];
+    const work = world.tirion;
+    world.tirion = (request, prompt, call) => {
+      if (isRepairPrompt(prompt)) prompts.push(prompt);
+      return work(request, prompt, call);
+    };
+    expect(await world.run()).toEqual({ code: 0, err: [] });
+    expect(world.state).toMatchObject({ merges: 1, tirionCalls: ["mutants", "repair"] });
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain("test");
+    expect(prompts[0]).not.toContain("foreign-lint");
+  });
+
+  it("is not repaired when only a foreign check failed", async () => {
+    fork.clone.write("nightaudit.yml", `${CONFIG}requiredChecks: [test]\n`);
+    const world = newWorld();
+    world.checks = [
+      { name: "test", status: "COMPLETED", conclusion: "SUCCESS" },
+      { name: "foreign-lint", status: "COMPLETED", conclusion: "FAILURE" },
+    ];
+    expect(await world.run()).toEqual({ code: 0, err: [] });
+    expect(world.state).toMatchObject({ merges: 1, tirionCalls: ["mutants"] });
+  });
+
   it("is parked when it is still red after the repair", async () => {
     const world = newWorld();
     redUntilRepaired(world, "ci");

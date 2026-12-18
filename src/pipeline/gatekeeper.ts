@@ -1,5 +1,5 @@
 import { diffFiles, touchedPaths } from "../git/diff.ts";
-import type { PullRequestRef } from "../git/github.ts";
+import type { PullRequestChecks, PullRequestRef } from "../git/github.ts";
 import { pushCommit, runRemote } from "../git/remote.ts";
 import type { JsonValue } from "../ledger/entries.ts";
 import { CI_TIMEOUT_MS } from "./analyst.ts";
@@ -11,6 +11,7 @@ import { decideMerge, type CommitBudget, type MergeDecision } from "./guardrails
 import { pullText, type PushedFix } from "./pull-text.ts";
 import { retryRemote } from "./remote-retry.ts";
 import { hasRepairBudget, isRed, recordedRepair, repairFix, type RepairResult } from "./repair.ts";
+import { missingChecks, relevantChecks } from "./required-checks.ts";
 import {
   resultOf,
   shortSha,
@@ -53,23 +54,37 @@ async function pushFix(
   );
 }
 
+/** The checks of pull request `number` that count, by `requiredChecks`. */
+async function readRelevantChecks(deps: PipelineDeps, number: number): Promise<PullRequestChecks> {
+  const checks = await retryRemote(deps, () => deps.pulls.readChecks(number));
+  return relevantChecks(checks, deps.config.requiredChecks);
+}
+
+/** Why waiting for the checks of `head` ended; names the required checks that GitHub did not show last. */
+function ciTimeout(deps: PipelineDeps, head: string, last: PullRequestChecks | undefined): StepFailure {
+  const minutes = String(CI_TIMEOUT_MS / 60_000);
+  const missing = missingChecks(last ?? { headSha: head, state: "none", checks: [] }, deps.config.requiredChecks);
+  const why = missing.length === 0 ? "" : `; GitHub does not show the required checks ${missing.join(", ")}`;
+  return new StepFailure(`CI did not finish on ${shortSha(head)} within ${minutes} minutes${why}`, { cause: "machine", retry: false });
+}
+
 /**
- * Waits until the checks on this commit have finished, and returns whether all passed. Throws when
- * they take too long. `evidence` gets the checks that were read last, also then.
+ * Waits until the checks on this commit that count have finished, and returns whether all passed.
+ * Throws when they take too long. `evidence` gets the checks that were read last, also then.
  */
 async function isCiGreen(deps: PipelineDeps, number: number, head: string, evidence: PullEvidence): Promise<boolean> {
   const deadline = deps.clock.now().getTime() + CI_TIMEOUT_MS;
+  let last: PullRequestChecks | undefined;
   for (;;) {
-    const checks = await retryRemote(deps, () => deps.pulls.readChecks(number));
+    const shown = await retryRemote(deps, () => deps.pulls.readChecks(number));
+    const checks = relevantChecks(shown, deps.config.requiredChecks);
     // Just after a push, GitHub can still show the checks of nothing or of the commit before.
     if (checks.headSha === head) {
+      last = shown;
       evidence.checks = checks.checks.map(({ name, state }) => ({ name, state }));
       if (checks.state === "passed" || checks.state === "failed") return checks.state === "passed";
     }
-    if (deps.clock.now().getTime() >= deadline) {
-      const minutes = String(CI_TIMEOUT_MS / 60_000);
-      throw new StepFailure(`CI did not finish on ${shortSha(head)} within ${minutes} minutes`, { cause: "machine", retry: false });
-    }
+    if (deps.clock.now().getTime() >= deadline) throw ciTimeout(deps, head, last);
     await deps.clock.sleep(POLL_MS);
   }
 }
@@ -144,8 +159,8 @@ async function failureToRepair(
 ): Promise<GateFailure | undefined> {
   const { deps } = context;
   if (!deps.config.repair || !isRed(evidence) || !hasRepairBudget(deps, used)) return undefined;
-  // Again, for the links to the jobs.
-  const { headSha, checks } = await retryRemote(deps, () => deps.pulls.readChecks(number));
+  // Again, for the links to the jobs. Only the checks that count, so a foreign one never starts a repair.
+  const { headSha, checks } = await readRelevantChecks(deps, number);
   if (headSha !== fix.head) return undefined;
   return collectFailure(deps, number, fix.head, checks);
 }

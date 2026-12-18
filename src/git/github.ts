@@ -71,7 +71,8 @@ function checkState(item: RollupItem): CheckState {
   return PENDING.includes(outcome) ? "pending" : "failed";
 }
 
-function overallState(states: readonly CheckState[]): PullRequestChecks["state"] {
+/** `failed` wins over `pending`, which wins over `passed`; `none` without checks. */
+export function overallState(states: readonly CheckState[]): PullRequestChecks["state"] {
   if (states.length === 0) return "none";
   return (
     (["failed", "pending"] as const).find((state) => states.includes(state)) ?? "passed"

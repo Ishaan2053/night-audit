@@ -768,6 +768,59 @@ describe("the Gatekeeper", () => {
     expect(world.clock.sleeps).toHaveLength(3);
   });
 
+  describe("with requiredChecks", () => {
+    const FOREIGN_RED = [
+      { name: "test", status: "COMPLETED", conclusion: "SUCCESS" },
+      { name: "lint", status: "COMPLETED", conclusion: "FAILURE" },
+    ];
+
+    function requireChecks(names: string): void {
+      fork.clone.write("nightaudit.yml", `${CONFIG}requiredChecks: [${names}]\n`);
+    }
+
+    it("merges despite a foreign check that failed", async () => {
+      requireChecks("test");
+      merge("weak\n");
+      world.checks = FOREIGN_RED;
+      await run();
+      expect(reasons()).toEqual([]);
+      expect(world.state.merges).toBe(1);
+      expect(world.gh.pulls).toMatchObject([{ state: "MERGED" }]);
+    });
+
+    it("is needed: without it, a foreign check that failed parks the commit", async () => {
+      merge("weak\n");
+      world.checks = FOREIGN_RED;
+      await run();
+      expect(reasons()).toEqual([expect.stringContaining("CI is not green")]);
+      expect(world.gh.pulls).toMatchObject([{ state: "OPEN" }]);
+    });
+
+    it("parks the commit after one wait when a required check is missing, and names it", async () => {
+      requireChecks("test, build");
+      const sha = merge("weak\n");
+      world.checks = FOREIGN_RED;
+      await run();
+      expect(world.ledger.parked()).toMatchObject([
+        { sha, stage: "gatekeeper", reason: expect.stringMatching(/within 30 minutes; GitHub does not show the required checks build/) as string },
+      ]);
+      expect(world.clock.sleeps.reduce((total, ms) => total + ms, 0)).toBe(30 * MINUTE);
+      expect(world.state.merges).toBe(0);
+      expect(world.gh.pulls).toMatchObject([{ state: "OPEN" }]);
+    });
+
+    it("still needs the quality gate", async () => {
+      requireChecks("test");
+      merge("weak\n");
+      world.checks = FOREIGN_RED;
+      world.gate = "failed";
+      await run();
+      expect(reasons()).toEqual([expect.stringContaining("quality gate did not pass")]);
+      expect(world.state.merges).toBe(0);
+      expect(world.gh.pulls).toMatchObject([{ state: "OPEN" }]);
+    });
+  });
+
   it("follows the merge policy none", async () => {
     fork.clone.write("nightaudit.yml", `${CONFIG}merge: none\n`);
     merge("weak\n");

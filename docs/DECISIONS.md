@@ -1,5 +1,19 @@
 # Decisions
 
+## T76: Required checks in the config
+
+- `requiredChecks` is a root key, a list of check names, default `[]` (every check, as before). Empty names are
+  rejected like in the other lists; duplicates are allowed and harmless.
+- The ticket names `waitForChecks`; that function is `isCiGreen` in `src/pipeline/gatekeeper.ts`. Both reads
+  there, and the read of `failureToRepair`, go through `relevantChecks` (`src/pipeline/required-checks.ts`), so
+  the evidence in the ledger and report holds only the checks that count, and a foreign failed check neither
+  parks the fix nor starts a repair, nor appears in the repair prompt. A failed quality gate still starts one.
+- A required check that GitHub does not show is added as a `pending` entry without a URL. Waiting then ends with
+  the normal CI timeout, a machine failure that parks the commit; its reason ends with
+  `GitHub does not show the required checks <names>`, read from the last checks of the head.
+- `overallState` in `src/git/github.ts` is exported for this. Names are compared exactly, also in case.
+- Doctor's "other workflows" warning still appears with the key set; its advice now names `requiredChecks`.
+
 ## T75: Fuzzing in the pipeline
 
 - `FixSource` has `fuzzer`; no Omega step was added (`FORMAT` stays 1). With `fuzz.enabled`, the Fixer records

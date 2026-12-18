@@ -15,6 +15,10 @@ describe("parseReplayOptions", () => {
       { once: true, upstream: "up/main", from: "abc" },
       { count: 1, intervalMs: 1_200_000, source: { upstream: "up/main", from: "abc" } },
     ],
+    [
+      { count: "2", "skip-unscoped": true },
+      { count: 2, intervalMs: 1_200_000, source: {}, skipUnscoped: true },
+    ],
   ] as [CliOptions, unknown][])("reads %j", (options, expected) => {
     expect(parseReplayOptions(options)).toEqual(expected);
   });
@@ -102,6 +106,17 @@ describe("runReplay", () => {
     expect(fork.subjects()).toEqual(["base", "fork changes a.txt"]);
   });
 
+  it("leaves out commits without code in scope with --skip-unscoped and says so", async () => {
+    writeConfig();
+    const docs = fork.addUpstream("README.md");
+    fork.addUpstream("src/a.ts");
+    const { code, out } = await run({ count: "1", "skip-unscoped": true, upstream: "upstream/main", from: fork.base });
+    expect(code).toBe(0);
+    expect(out).toContain(`left out ${docs.slice(0, 7)} (no code in scope): add README.md`);
+    expect(out).toMatch(/done: 1 replayed, 0 skipped, 1 left out \(no code in scope\)$/);
+    expect(fork.subjects()).toEqual(["base", "add src/a.ts"]);
+  });
+
   it("shows only the totals when nothing is left", async () => {
     writeConfig();
     const { out } = await run({ plan: true, upstream: "upstream/main", from: fork.base });
@@ -110,6 +125,11 @@ describe("runReplay", () => {
 
   it.each([{ once: true }, { count: "3" }, { interval: "20" }] as CliOptions[])("rejects --plan with %j", async (options) => {
     expect(await run({ plan: true, ...options })).toMatchObject({ code: 2, out: "" });
+  });
+
+  it("rejects --plan with --skip-unscoped", async () => {
+    const result = await run({ plan: true, "skip-unscoped": true });
+    expect(result).toMatchObject({ code: 2, out: "", err: expect.stringContaining("the plan already marks") as string });
   });
 
   it("fails with a message when it cannot run", async () => {

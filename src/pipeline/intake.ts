@@ -1,5 +1,5 @@
 import type { FileRanges } from "../adapters/types.ts";
-import { isInScope } from "../config/scope.ts";
+import { scopedFiles } from "../config/scope.ts";
 import { isAgentAuthored } from "../git/authorship.ts";
 import { linesFrom } from "../git/blame.ts";
 import { changedFiles, commitsAfter, readCommit } from "../git/history.ts";
@@ -84,8 +84,7 @@ export async function intakeStage({ deps, sha }: StageContext): Promise<IntakeRe
   }
   const commit = await readCommit(git, sha);
   const files: FileRanges[] = [];
-  for (const { path, status } of await changedFiles(git, sha)) {
-    if (status === "deleted" || !isInScope(config.scope.include, path)) continue;
+  for (const { path } of scopedFiles(config.scope.include, await changedFiles(git, sha))) {
     const ranges = await linesFrom(git, sha, path, base);
     if (ranges !== undefined) files.push({ path, ranges });
   }

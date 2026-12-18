@@ -1,7 +1,8 @@
 import type { Clock } from "../clock.ts";
 import { cherryPick, findCherryPick, type PickResult } from "../git/cherry-pick.ts";
 import type { Git } from "../git/command.ts";
-import { readCommit } from "../git/history.ts";
+import { scopedFiles } from "../config/scope.ts";
+import { changedFiles, readCommit } from "../git/history.ts";
 import { fetchBranch, pushCommit, remoteBranch, RemoteError, resolveCommit, type RemoteBranch } from "../git/remote.ts";
 import { withWorktree } from "../git/worktree.ts";
 import type { Ledger, Reconciled } from "../ledger/ledger.ts";
@@ -25,11 +26,18 @@ export interface ReplayOptions {
   /** Stop after this many applied commits. Skipped ones do not count. */
   count: number;
   intervalMs: number;
+  /**
+   * The globs of `scope.include`, given with `--skip-unscoped`. Commits without code in scope are then
+   * parked without being picked or waited for, and do not count.
+   */
+  skipUnscoped?: { include: readonly string[] };
 }
 
 export interface ReplaySummary {
   applied: number;
   skipped: number;
+  /** Left out with `skipUnscoped`: no code in scope. */
+  unscoped: number;
 }
 
 /** Fetches upstream, remembers the source and lists its commits, oldest first. */
@@ -80,6 +88,18 @@ async function replayCommit(options: ReplayOptions, main: RemoteBranch, sha: str
   return result;
 }
 
+/** With `skipUnscoped`, parks a commit without code in scope, for good. Returns whether it did. */
+async function leaveOutUnscoped(options: ReplayOptions, sha: string): Promise<boolean> {
+  const { git, ledger, log, skipUnscoped } = options;
+  if (skipUnscoped === undefined) return false;
+  if (scopedFiles(skipUnscoped.include, await changedFiles(git, sha)).length > 0) return false;
+  const { subject } = await readCommit(git, sha);
+  ledger.begin(`${sha}:replay`);
+  ledger.park(`${sha}:replay`, "no code in scope");
+  log(`left out ${sha.slice(0, 7)} (no code in scope): ${subject}`);
+  return true;
+}
+
 /**
  * Cherry-picks upstream commits onto the fork's `main`, one per interval, starting now and
  * continuing after the last one in the ledger. A commit that does not apply is recorded as
@@ -88,11 +108,15 @@ async function replayCommit(options: ReplayOptions, main: RemoteBranch, sha: str
 export async function replay(options: ReplayOptions): Promise<ReplaySummary> {
   const { ledger, clock, count, intervalMs } = options;
   const main = remoteBranch("origin", options.mainBranch);
-  const summary: ReplaySummary = { applied: 0, skipped: 0 };
+  const summary: ReplaySummary = { applied: 0, skipped: 0, unscoped: 0 };
   let nextAt = 0;
   for (const sha of await upstreamCommits(options, main)) {
     if (summary.applied >= count) break;
     if (["done", "parked"].includes(ledger.status(`${sha}:replay`).state)) continue;
+    if (await leaveOutUnscoped(options, sha)) {
+      summary.unscoped += 1;
+      continue;
+    }
     const wait = nextAt - clock.now().getTime();
     if (wait > 0) await clock.sleep(wait);
     const startedAt = clock.now().getTime();

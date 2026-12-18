@@ -523,6 +523,13 @@ nightaudit replay --once                    # one more commit, then stop
   one applies or why it will be skipped. Then it says how long the clean ones last at `--interval`. It fetches,
   tries the commits in a temporary worktree and removes that again. Nothing is pushed or recorded, so it also
   works while a replay runs. `--once` and `--count` do not go with it.
+- `--skip-unscoped` leaves out commits with no code in scope: those whose changed files are all outside
+  `scope.include` or deleted, such as docs, dependency or CI changes. They are recorded as parked, logged as
+  `left out <sha> (no code in scope)`, not pushed and not counted, and the next commit is tried without
+  waiting. The last line then also says how many were left out. Leaving a commit out is final: a later start
+  without the flag does not bring it back. It is off by default, and better so for a long run: leaving out
+  test and dependency commits makes later cherry-picks conflict more often. A demo that uses it says so.
+  `--plan` does not go with it, as the plan already shows the files in scope of each commit.
 - `--interval` takes `s`, `m` or `h` and defaults to `20m`. Failed fetches and pushes of `main` are
   retried for about five minutes.
 - On GitHub, pushing a commit that changes a workflow file needs a token with the `workflow` scope.

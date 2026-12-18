@@ -1,5 +1,15 @@
 # Decisions
 
+## T71: Replay can skip unscoped commits
+
+- The rule "a changed file that is not deleted and matches `scope.include`" was written out in both
+  `src/pipeline/intake.ts` and `src/replay/plan.ts`. It is now `scopedFiles` in `src/config/scope.ts`, used by
+  both and by `replay --skip-unscoped`.
+- A left-out commit is parked with the reason `no code in scope`, so it stays left out after a restart
+  without the flag. `replay --plan` and doctor count it with the skipped ones.
+- `--skip-unscoped` is off by default: leaving out test and dependency commits makes later cherry-picks
+  conflict more often.
+
 ## T68: GitHub Action for the demo
 
 - The action runs `nightaudit demo` only. A nightly run on a hosted runner is left out: a Claude plan cannot

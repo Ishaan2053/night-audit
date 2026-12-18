@@ -81,3 +81,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T70 | Remember tried mutants | 2026-12-18 15:07:39 | sess_2e42e965d3664a44 | 1 |
 | T79 | Clean up after a kill | 2026-12-18 21:37:50 | sess_3170a6d09529816b | 1 |
 | T80 | A lost connection waits instead of parking | 2026-12-18 22:13:11 | sess_4e6bfd338151e703 | 2 |
+| T81 | Skipped checks are no pass | 2026-12-18 22:45:06 | sess_5eba5573d9ffca0f | 1 |

@@ -81,6 +81,14 @@ describe("buildReport", () => {
     expect(withoutChains(buildReport(entries, NIGHT))).toEqual(withoutChains(buildReport(busyNight(), NIGHT)));
   });
 
+  it("says CI ran no check when every check was skipped, and not that it passed", () => {
+    const skipped = JSON.parse(JSON.stringify(evidenceNight()).replaceAll('"state":"passed"', '"state":"skipped"')) as LedgerEntry[];
+    const labels = buildReport(skipped, NIGHT).chains.items.flatMap(({ links }) => links.map(({ label }) => label));
+    expect(labels).toContain("CI ran no check");
+    expect(labels).not.toContain("CI passed");
+    expect(labels).toContain("CI failed:");
+  });
+
   it("has one evidence chain per fix with a finding, in the order of the commits", () => {
     const { chains } = buildReport(evidenceNight(), NIGHT);
     const labels = chains.items.map(({ sha, source, links }) => [sha, source, links.map(({ label }) => label)]);

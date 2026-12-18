@@ -29,6 +29,13 @@ describe("relevantChecks", () => {
       ["test"],
       checksOf([test("passed"), test("failed")], "failed"),
     ],
+    ["a required check that was skipped", checksOf([test("skipped"), lint("passed")], "passed"), ["test"], checksOf([test("skipped")], "no-run")],
+    [
+      "a required check that was skipped beside one that passed",
+      checksOf([test("skipped"), lint("passed")], "passed"),
+      ["test", "lint"],
+      checksOf([test("skipped"), lint("passed")], "passed"),
+    ],
     ["no checks at all", checksOf([], "none"), ["test"], checksOf([{ name: "test", state: "pending" }], "pending")],
     ["no checks and an empty list", checksOf([], "none"), [], checksOf([], "none")],
     ["a name that differs in case", checksOf([{ name: "Test", state: "passed" }], "passed"), ["test"], checksOf([{ name: "test", state: "pending" }], "pending")],

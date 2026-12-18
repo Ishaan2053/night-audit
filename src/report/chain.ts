@@ -98,7 +98,8 @@ function checksLinks({ checks, gate }: PullEvidence): ChainLink[] {
   const [failed, pending] = [namesIn("failed"), namesIn("pending")];
   if (failed.length > 0) return [{ label: "CI failed:", values: failed }, { label: "gate not asked" }];
   if (pending.length > 0) return [{ label: "CI pending:", values: pending }, gateLink];
-  return [{ label: checks.length === 0 ? "CI had no checks" : "CI passed" }, gateLink];
+  if (checks.length === 0) return [{ label: "CI had no checks" }, gateLink];
+  return [{ label: checks.some(({ state }) => state === "passed") ? "CI passed" : "CI ran no check" }, gateLink];
 }
 
 function decisionLink(view: LedgerView, sha: string, source: FixSource, outcome: PullOutcome | undefined): ChainLink {

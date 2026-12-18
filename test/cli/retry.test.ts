@@ -10,7 +10,8 @@ import { runRetry } from "../../src/cli/retry.ts";
 import type { FailureCause } from "../../src/ledger/entries.ts";
 import { LEDGER_FILE, openLedger, type Ledger } from "../../src/ledger/ledger.ts";
 import { buildReport } from "../../src/report/build.ts";
-import { finishedCommits } from "../../src/report/night.ts";
+import { retryParkedByMachine } from "../../src/pipeline/auto-retry.ts";
+import { finishedCommits, nightOf } from "../../src/report/night.ts";
 import { BrokenInstall, CONFIG, DONE, FakeAdapter, parked, SOURCE_FILE, TEST_FILE, World, write } from "../pipeline/world.ts";
 import { TempFork } from "../replay/fork.ts";
 
@@ -195,6 +196,82 @@ describe("a retried commit", () => {
     expect(world.ledger.status(`${first}:gatekeeper`).state).toBe("done");
     expect(world.ledger.queue()).toEqual([second]);
     expect(world.ledger.status(`${second}:mutator`).state).toBe("none");
+  });
+});
+
+describe("the automatic retry at the start of a run", () => {
+  const RETRYING = /retrying 1 commit parked for a machine reason: /;
+  const retryLines = (): string[] => world.lines.filter((line) => RETRYING.test(line));
+
+  it("puts a machine-parked commit back once at the next start, and not at a third", async () => {
+    const sha = merge("weak\n");
+    breakInstalls();
+    await run();
+    expect(world.ledger.parked()).toMatchObject([{ sha, cause: "machine" }]);
+    expect(retryLines()).toEqual([]);
+
+    await run();
+    expect(retryLines()).toEqual([expect.stringContaining(`: ${sha.slice(0, 7)}`)]);
+    expect(world.ledger.parked()).toMatchObject([{ sha, cause: "machine" }]);
+
+    await run();
+    expect(retryLines()).toHaveLength(1);
+    const retries = world.ledger.entries().filter((entry) => entry.type === "retry");
+    expect(retries).toHaveLength(1);
+    const night = nightOf(world.clock.now());
+    expect(world.ledger.effectStatus(`${night}:${sha}:auto-retry`).state).toBe("done");
+    expect(buildReport(world.ledger.entries(), night)).toMatchObject({ autoRetried: 1 });
+  });
+
+  it("finishes a commit whose machine is repaired before the next start", async () => {
+    const sha = merge("weak\n");
+    breakInstalls();
+    await run();
+    repairInstalls();
+    await run();
+    expect(world.ledger.parked()).toEqual([]);
+    expect(world.ledger.status(`${sha}:gatekeeper`).state).toBe("done");
+    expect(world.state).toMatchObject({ creates: 1, merges: 1 });
+  });
+
+  it("leaves a commit parked for its own reason", async () => {
+    merge("weak\n");
+    world.tirion = () => parked("permission_fail", "shell was refused");
+    await run();
+    expect(world.ledger.parked()).toMatchObject([{ stage: "gatekeeper", cause: "commit" }]);
+    await run();
+    expect(retryLines()).toEqual([]);
+    expect(world.ledger.entries().filter((entry) => entry.type === "retry")).toEqual([]);
+  });
+
+  it("does not retry a machine-parked commit of the night before", async () => {
+    merge("weak\n");
+    breakInstalls();
+    await run();
+    await world.clock.sleep(DAY);
+    await run();
+    expect(retryLines()).toEqual([]);
+    expect(world.ledger.parked()).toMatchObject([{ cause: "machine" }]);
+  });
+
+  it.each([
+    ["a suspected bug", ["suspected-bug"], "failed"],
+    ["a refusal of the model provider", ["ready"], "the model provider has refused since 2026-12-18T20:00:00.000Z: weekly limit"],
+  ])("never retries a commit with %s", async (_name, states, reason) => {
+    record((ledger) => {
+      parkAtGatekeeper(ledger, A, states, "machine");
+      ledger.retry(A, "gatekeeper");
+      ledger.park(`${A}:gatekeeper`, reason, { cause: "machine" });
+    });
+    const lines: string[] = [];
+    const ledger = openLedger(join(fork.clone.dir, LEDGER_FILE), { now: () => world.clock.now() });
+    try {
+      expect(await retryParkedByMachine({ ledger, night: nightOf(world.clock.now()), log: (line) => lines.push(line) })).toEqual([]);
+    } finally {
+      ledger.close();
+    }
+    expect(lines).toEqual([]);
+    expect(world.ledger.parked()).toMatchObject([{ sha: A }]);
   });
 });
 

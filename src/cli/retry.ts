@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { systemClock, type Clock } from "../clock.ts";
-import { isCommitStage, type CommitStage } from "../ledger/entries.ts";
 import { LEDGER_FILE, openLedger, type Ledger } from "../ledger/ledger.ts";
-import type { LedgerView, ParkedStep } from "../ledger/view.ts";
-import { lastFixerResult, shortSha, type Fix } from "../pipeline/types.ts";
+import type { LedgerView } from "../ledger/view.ts";
+import { candidateOf, hasFix, knownCommits, machineParked, type RetryCandidate as Candidate } from "../pipeline/parked.ts";
+import { shortSha } from "../pipeline/types.ts";
 import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
 import type { CliOptions } from "./parser.ts";
 
@@ -16,32 +16,11 @@ export interface RetryRequest {
   options: CliOptions;
 }
 
-/** A parked commit and the stage at which it starts again. */
-interface Candidate {
-  sha: string;
-  from: CommitStage;
-}
-
-/** Every commit that was ever in the queue. */
-function knownCommits(ledger: LedgerView): string[] {
-  return ledger.entries().flatMap((entry) => (entry.type === "queued" ? [entry.sha] : []));
-}
-
 function findCommit(ledger: LedgerView, prefix: string): string {
   const [sha, ...others] = knownCommits(ledger).filter((candidate) => candidate.startsWith(prefix));
   if (sha === undefined) throw new Error(`no audited commit starts with ${prefix}`);
   if (others.length > 0) throw new Error(`${String(others.length + 1)} commits start with ${prefix}; give more characters`);
   return sha;
-}
-
-function hasFix(ledger: LedgerView, sha: string, state: Fix["state"]): boolean {
-  return lastFixerResult(ledger, sha)?.fixes.some((fix) => fix.state === state) ?? false;
-}
-
-/** The Gatekeeper cannot make a fix that the Fixer parked, so then the Fixer has to start again. */
-function candidateOf(ledger: LedgerView, { sha, stage }: ParkedStep): Candidate {
-  if (!isCommitStage(stage)) throw new Error(`${shortSha(sha)} is parked at an unknown stage, ${stage}`);
-  return { sha, from: stage === "gatekeeper" && hasFix(ledger, sha, "parked") ? "fixer" : stage };
 }
 
 function chooseCommit(ledger: LedgerView, prefix: string): Candidate[] {
@@ -58,14 +37,9 @@ function chooseCommit(ledger: LedgerView, prefix: string): Candidate[] {
 }
 
 function chooseMachineFailures(ledger: LedgerView, output: CliOutput): Candidate[] {
-  // A batch of the Reporter can be parked too, but is not a commit.
-  const commits = new Set(knownCommits(ledger));
-  const parked = ledger.parked().filter(({ sha, cause }) => cause === "machine" && commits.has(sha));
-  return parked.flatMap((step) => {
-    if (!hasFix(ledger, step.sha, "suspected-bug")) return [candidateOf(ledger, step)];
-    output.out(`${shortSha(step.sha)}: skipped, it has a suspected bug, which a person must judge`);
-    return [];
-  });
+  const { retryable, suspectedBugs } = machineParked(ledger);
+  for (const sha of suspectedBugs) output.out(`${shortSha(sha)}: skipped, it has a suspected bug, which a person must judge`);
+  return retryable.map(({ sha, from }) => ({ sha, from }));
 }
 
 function putBack(ledger: Ledger, candidates: readonly Candidate[], output: CliOutput): void {

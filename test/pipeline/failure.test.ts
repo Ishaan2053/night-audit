@@ -167,7 +167,7 @@ describe("isProviderBusy", () => {
 
 describe("classifyTirion", () => {
   it.each<[name: string, run: TirionRun, expected: Failure | undefined]>([
-    ["a lost connection", parked("connection-lost"), NO_RETRY],
+    ["a lost connection", parked("connection-lost"), RETRY],
     ["an interruption", parked("interrupted"), NO_RETRY],
     ["a busy provider", parked("failed", "429 Too Many Requests"), NO_RETRY],
     ["another failure", parked("failed", "step failed"), undefined],

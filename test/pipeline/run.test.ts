@@ -446,14 +446,36 @@ describe("the Fixer", () => {
     expect(world.ledger.status(`${sha}:gatekeeper`).state).toBe("none");
   });
 
-  it("tries four more times after lost connections", async () => {
+  it("parks after the last wait of the step when the connection never comes back", async () => {
     merge("weak\n");
     world.tirion = () => parked("connection-lost", "no answer");
     await run();
-    expect(world.requests).toHaveLength(5);
-    expect(world.clock.sleeps).toEqual([MINUTE, 5 * MINUTE, 15 * MINUTE, 30 * MINUTE]);
+    // Four tries of the step, each with Tirion's own four waits.
+    const tirionWaits = [MINUTE, 5 * MINUTE, 15 * MINUTE, 30 * MINUTE];
+    expect(world.requests).toHaveLength(20);
+    expect(world.clock.sleeps).toEqual([
+      ...tirionWaits,
+      MINUTE,
+      ...tirionWaits,
+      5 * MINUTE,
+      ...tirionWaits,
+      15 * MINUTE,
+      ...tirionWaits,
+    ]);
+    expect(world.lines.filter((line) => line.includes("fixer: failed"))).toHaveLength(3);
     expect(reasons()).toEqual([expect.stringMatching(/^fixer: .*connection-lost\): no answer/)]);
     expect(world.ledger.parked()).toMatchObject([{ cause: "machine" }]);
+  });
+
+  it("finishes the step when the connection comes back after the 1-minute wait of the step", async () => {
+    const sha = merge("weak\n");
+    const work = world.tirion;
+    world.tirion = (request, prompt, call) => (call <= 5 ? parked("connection-lost", "no answer") : work(request, prompt, call));
+    await run();
+    expect(world.lines).toContainEqual(expect.stringMatching(/fixer: failed \(.*connection-lost.*\); trying again in 1 min$/));
+    expect(world.ledger.status(`${sha}:fixer`).state).toBe("done");
+    expect(world.ledger.parked()).toEqual([]);
+    expect(world.state.merges).toBe(1);
   });
 
   it("merges the tests of the first fix when the connection is lost in the second", async () => {

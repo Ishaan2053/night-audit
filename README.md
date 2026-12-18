@@ -276,6 +276,9 @@ replaces it. `--at` is local time and `--hours` is at most 24.
 - cron calls `nightaudit schedule tick` every 15 minutes. A tick starts the night when it is due, once.
   After a kill or a reboot, a later tick continues the night until its planned end. A run that fails is
   started again, at most three times per night.
+- Each start of `run` puts the commits parked this night for a machine reason, such as a lost connection,
+  back into the queue, once per commit and night. The log says `retrying 2 commits parked for a machine
+  reason: ...`, and the report counts them under "Commits parked".
 - If you install during the hours of the night, the run starts at the next tick.
 - A night that passed while the computer was off is not made up for: the next run audits its commits.
 - Output goes to `.nightaudit/schedule.log`.
@@ -622,8 +625,13 @@ nightaudit replay --once                    # one more commit, then stop
 - "Agent-written" in the report comes from the commit's author and co-author lines, and from the line
   `Implemented by Tirion (headless)` that `autobuild.sh` writes into its commits. An agent that leaves none
   of these traces counts as a person.
-- A parked commit is not audited again by itself. `nightaudit retry` puts it back in the queue, but not while
-  a run is alive, and not when it has a suspected bug: a person must judge that. It starts at the stage that
+- A lost connection to the model provider is waited out, first by Tirion and Night Audit, then by the waits
+  of the step (1, 5 and 15 minutes); only a longer outage parks the commit. A commit parked for a machine
+  reason the same night is put back into the queue once at the next start of `run`, so it needs no person
+  within the same night. Not one with a suspected bug, one the model provider refused, or one parked by a
+  guardrail; a machine-parked commit of an earlier night is not retried by itself either.
+- Other parked commits are not audited again by themselves. `nightaudit retry` puts one back in the queue, but
+  not while a run is alive, and not when it has a suspected bug: a person must judge that. It starts at the stage that
   was parked; finished stages and fixes are kept, and no pull request is opened or merged twice. If nothing
   has changed, it is parked again.
 - Commits that were parked by a version without causes are not found by `--machine`; give their SHA.

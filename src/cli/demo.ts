@@ -67,7 +67,7 @@ function htmlReport(clone: string): string | undefined {
   const { config } = loadConfig(join(clone, CONFIG_FILE), {});
   const dir = join(clone, config.report.markdownDir);
   if (!existsSync(dir)) return undefined;
-  const pages = readdirSync(dir).filter((name) => name.endsWith(".html")).sort();
+  const pages = readdirSync(dir).filter((name) => name.endsWith(".html")).sort((a, b) => a.localeCompare(b));
   const last = pages.at(-1);
   return last === undefined ? undefined : join(dir, last);
 }

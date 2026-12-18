@@ -49,7 +49,7 @@ agents:
   maxCallsPerCommit: 12 # model calls, then the fixed rules decide
   review: true # not used yet
   remember: true # not used yet
-fuzz: # property tests that Tirion writes for changed functions; not used yet
+fuzz: # property tests that Tirion writes for changed functions; off by default
   enabled: false
   maxFunctions: 3 # functions per commit
   runsPerProperty: 1000 # inputs per property

@@ -51,15 +51,18 @@ function named(label: string, names: readonly string[]): ChainLink {
   return { label: plural, values: [...names] };
 }
 
-function findings(source: FixSource, { mutator, analyst }: Partial<StageResults>): string[] {
+function findings(source: FixSource, { intake, mutator, analyst }: Partial<StageResults>): string[] {
   if (source === "mutator") return (mutator?.survivors ?? []).map(({ file, line }) => `${file}:${String(line)}`);
+  if (source === "fuzzer") return (intake?.files ?? []).filter(({ ranges }) => ranges.length > 0).map(({ path }) => path);
   // `lines` is missing for an issue about a whole file, and after a round trip through JSON.
   return (analyst?.issues ?? []).map(({ path, lines }) => (lines === undefined ? path : `${path}:${String(lines.start)}`));
 }
 
+const FINDING_LABEL = { mutator: "survivor", analyst: "SonarQube issue", fuzzer: "changed file" } as const;
+
 function findingLink(source: FixSource, names: readonly string[]): ChainLink {
   if (names.length === 0) return { label: `finding ${NOT_RECORDED}` };
-  return named(source === "mutator" ? "survivor" : "SonarQube issue", names);
+  return named(FINDING_LABEL[source], names);
 }
 
 function tirionLink({ sessions }: Fix): ChainLink {
@@ -141,8 +144,8 @@ function outcomeLinks(view: LedgerView, sha: string, fix: Fix): ChainLink[] {
 
 function fixChain(view: LedgerView, { sha, results }: ChainInput, fix: Fix): EvidenceChain | undefined {
   const names = findings(fix.source, results);
-  // The Fixer had nothing to do for this source.
-  if (fix.state === "none" && names.length === 0) return undefined;
+  // The Fixer had nothing to do for this source. Property tests without a finding have their own section.
+  if (fix.state === "none" && (names.length === 0 || fix.source === "fuzzer")) return undefined;
   const short = shortSha(sha);
   const links = [findingLink(fix.source, names), { label: "Omega step", values: [`${short}-fixer`] }, tirionLink(fix)];
   return { sha: short, source: fix.source, links: [...links, ...outcomeLinks(view, sha, fix)] };

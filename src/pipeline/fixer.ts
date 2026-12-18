@@ -6,6 +6,7 @@ import { branchFor, inCheckout } from "./checkout.ts";
 import { FixCheckout } from "./fix-checkout.ts";
 import { fixIssues } from "./fix-issues.ts";
 import { classifyFailure, describeError, StepLeftOpen } from "./failure.ts";
+import { fuzzFix } from "./fuzz.ts";
 import { commitBudget } from "./guardrails.ts";
 import { killMutants } from "./kill-mutants.ts";
 import { Meter } from "./meter.ts";
@@ -25,7 +26,7 @@ export interface FixJob {
   checkout: FixCheckout;
   branch: string;
   base: string;
-  /** Shared by both fixes of the commit. */
+  /** Shared by both fixes of the commit. The property tests have one of their own. */
   meter: Meter;
   /** The Tirion sessions of this fix only. */
   sessions: string[];
@@ -81,6 +82,17 @@ async function keepingFinished(other: Fix | undefined, work: () => Promise<FixOu
 }
 
 /**
+ * The property tests, after the other two fixes. Undefined when `fuzz.enabled` is off. A suspected bug
+ * of the new tests already waits for a person, so then there is no fuzzing.
+ */
+async function fuzzLast(context: StageContext, meter: Meter, tests: Fix, earlier: Fix | undefined): Promise<Fix | undefined> {
+  if (!context.deps.config.fuzz.enabled) return undefined;
+  if (earlier !== undefined) return earlier;
+  if (tests.state === "suspected-bug") return { source: "fuzzer", state: "none", reason: "the new tests already found a suspected bug" };
+  return fuzzFix(context, meter);
+}
+
+/**
  * Lets Tirion repair what the Analyst and the Mutator found. Each has its own branch, so that
  * new tests can be merged on their own when the policy does not allow source changes.
  *
@@ -126,6 +138,7 @@ export async function fixerStage(context: StageContext): Promise<FixerResult> {
   const tests = earlierTests ?? (await fix("mutator", survivors.length, earlierIssues, kill));
   const found = resultOf(context, "analyst").issues.length;
   const issues = earlierIssues ?? (await fix("analyst", found, tests, fixIssues));
+  const fuzz = await fuzzLast(context, meter, tests, reusable("fuzzer"));
   const agents = [...(triage === undefined ? [] : [triage.use]), ...reviews];
-  return { fixes: [tests, issues], used: meter.used, ...(triage && { triage }), ...(agents.length > 0 && { agents }) };
+  return { fixes: [tests, issues, ...(fuzz === undefined ? [] : [fuzz])], used: meter.used, ...(triage && { triage }), ...(agents.length > 0 && { agents }) };
 }

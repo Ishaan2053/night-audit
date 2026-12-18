@@ -1,5 +1,21 @@
 # Decisions
 
+## T75: Fuzzing in the pipeline
+
+- `FixSource` has `fuzzer`; no Omega step was added (`FORMAT` stays 1). With `fuzz.enabled`, the Fixer records
+  a third fix after the other two, also as `none` when no source lines changed or the new tests already found a
+  suspected bug. Disabled, there is no third entry, so reports and snapshots stay as they were.
+- The fuzz job has its own `Meter`: the smaller of `fuzz.minutesPerCommit` and the minutes left, and the Tirion
+  runs left. Its use is added to the commit's meter in a `finally`.
+- Every error, also in `FixCheckout.prepare` and `prepareFuzz`, becomes `none` with the reason, logged once.
+  The exception is `StepLeftOpen` (the run's time is up while the provider refuses): it still leaves the step
+  open, like the other fixes.
+- A failure counts only when it happens twice; the output of the second run is kept. Failures have no
+  `command`, because a normal checkout lacks the library.
+- After a retry of the commit, a recorded `fuzzer` fix is reused, like a finished fix of the other sources.
+- The report has a "Property tests" section with one line per commit that has a `fuzzer` fix. Evidence chains
+  leave out a `fuzzer` fix that found nothing; a fuzz bug does not mark survivors as undecided.
+
 ## T74: Fuzzing in config and adapters
 
 - `fuzz` settings, `prepareFuzz`, `fuzzFileFor` and `fuzzPrompt` exist, but no stage uses them yet.

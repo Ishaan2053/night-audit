@@ -83,8 +83,11 @@ export interface MutatorResult {
   used: CommitBudget;
 }
 
-/** The stage that found the problem. Names the branch and the effects of its fix. */
-export type FixSource = "analyst" | "mutator";
+/**
+ * The stage that found the problem. Names the branch and the effects of its fix. `fuzzer` is the last
+ * job of the Fixer: property tests for changed functions, only when `fuzz.enabled`.
+ */
+export type FixSource = "analyst" | "mutator" | "fuzzer";
 
 export interface FixCommit {
   branch: string;

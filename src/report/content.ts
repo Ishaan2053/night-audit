@@ -153,8 +153,11 @@ export function facts(report: NightReport) {
   } satisfies Record<string, Fact>;
 }
 
+/** What a fix of this source delivers, in a line about its pull request. */
+export const FIX_KIND = { mutator: "tests", analyst: "SonarQube fix", fuzzer: "property tests" } as const;
+
 function pullItem({ number, url, sha, source, reason, repair, review }: ReportedPull): Item {
-  const kind = source === "mutator" ? "tests" : "SonarQube fix";
+  const kind = FIX_KIND[source];
   const repaired: Inline[] = repair === undefined ? [] : ["; repair: ", { code: repair }];
   const reviewed: Inline[] = review === undefined ? [] : ["; second agent: ", { code: review }];
   return { line: [{ text: `#${String(number)}`, url }, ` ${kind} for `, { code: sha }, ": ", { code: reason }, ...repaired, ...reviewed] };
@@ -226,7 +229,8 @@ function triageLabels({ mayBreak, equivalent }: ReportedSurvivor): Inline[] {
 }
 
 function survivorItems({ survivors, bugs }: NightReport): Item[] {
-  const withBug = new Set(bugs.map(({ sha }) => sha));
+  // A failing property test says nothing about the mutants.
+  const withBug = new Set(bugs.filter(({ source }) => source !== "fuzzer").map(({ sha }) => sha));
   return survivors.map((survivor) => {
     const { commit, file, line, mutator, replacement } = survivor;
     const undecided = withBug.has(commit) ? [" (undecided: the new test failed on the current code)"] : [];
@@ -264,10 +268,8 @@ function linkParts({ label, values = [], more = 0, url }: ChainLink): Inline[] {
   return [label, ...(codes.length > 0 ? [" ", ...codes] : []), ...(more > 0 ? [` +${String(more)} more`] : [])];
 }
 
-const CHAIN_KIND = { mutator: "tests", analyst: "SonarQube fix" } as const;
-
 function chainItem({ sha, source, links }: EvidenceChain): Item {
-  const kind = source === undefined ? "" : ` ${CHAIN_KIND[source]}`;
+  const kind = source === undefined ? "" : ` ${FIX_KIND[source]}`;
   const parts = links.flatMap((link, index): Inline[] => [...(index > 0 ? [" -> "] : []), ...linkParts(link)]);
   return { line: [{ code: sha }, `${kind}: `, ...parts] };
 }
@@ -292,6 +294,13 @@ export function sections(report: NightReport): Section[] {
         "No test notices these changes. That Tirion tried and failed to kill a mutant does not prove that it is " +
         "equivalent to the original code.",
       items: survivorItems(report),
+    },
+    {
+      title: "Property tests",
+      intro:
+        "Tirion wrote property tests for changed functions and ran them. They are not kept, because the repository " +
+        "does not have the library; only a failure that happened twice is reported, as a suspected bug.",
+      items: report.fuzzed.map(({ sha, reason }) => ({ line: [{ code: sha }, ": ", { code: reason }] })),
     },
     {
       title: "Unstable tests",

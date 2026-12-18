@@ -10,7 +10,7 @@ import { branchFor } from "../pipeline/checkout.ts";
 import { checkDrill, type Check } from "./checks.ts";
 
 const POLL_MS = 100;
-const SOURCES = ["mutator", "analyst"];
+const SOURCES = ["mutator", "analyst", "fuzzer"];
 
 export interface DrillTarget {
   /** The audited repository. */

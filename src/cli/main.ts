@@ -41,6 +41,11 @@ async function runCommand({ name, options, action, argument }: Command, output: 
       const { runRun } = await import("./run.ts");
       return runRun(cwd, env, options, output);
     }
+    case "demo": {
+      // Loaded only here, as for `run`: it runs Omega.
+      const { runDemo } = await import("./demo.ts");
+      return runDemo(cwd, env, options, output);
+    }
   }
 }
 

@@ -33,6 +33,7 @@ export const COMMANDS = {
     options: ["repo"],
     flags: ["hostile"],
   },
+  demo: { summary: "audit a small sample repository; needs no accounts", options: ["dir"], flags: ["open"] },
   schedule: {
     summary: "start a run every night from cron, which calls 'tick'",
     options: ["at", "hours"],

@@ -1,5 +1,18 @@
 # Decisions
 
+## T66: Demo command
+
+- `runDemo` overrides are `install` (the installer that `ensureDemoTools` gets), `adapters` and `open`. The
+  130 MB line is printed by a wrapper around the installer, so it appears only when a download starts.
+- `--dir` is checked before the download, so a wrong directory costs nothing. A failed download leaves no
+  sample directory.
+- Progress lines are the `started` and `parked` lines of the run's log without the time. Canned pull
+  request links in a parked reason become "canned pull request #n"; the gatekeeper's lines with links are
+  not shown.
+- The counts come from `summarize` of the Reporter, plus the `suspected-bug` fixes of `lastFixerResult`.
+- The Markdown report is committed to `main` on the sample's bare origin, not written to the checkout, so
+  only the HTML path is printed.
+
 ## T64: Demo sample repository and report notice
 
 - `src/drill/fixture.ts` exports `writeIn` and `createClone(dir, user?)`, which makes the clone and its bare

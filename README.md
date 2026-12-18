@@ -58,6 +58,25 @@ What each tool does here:
 Night Audit's own ledger (`.nightaudit/ledger.jsonl`) decides what is finished. Each external effect,
 such as opening a pull request, has a key in it and is not repeated after a kill.
 
+## Try it
+
+```sh
+node src/cli/index.ts demo            # or: nightaudit demo [--dir <empty dir>] [--open]
+```
+
+This audits a small sample repository in about a minute, with no accounts and no configuration. The first
+time it also downloads StrykerJS, Vitest and TypeScript once, about 130 MB, into
+`${XDG_CACHE_HOME:-~/.cache}/nightaudit`.
+
+- **Real:** git, the Omega workflow, the ledger, StrykerJS and the tests of the sample. Two commits by an
+  agent are audited; one gets a new test that is merged, the other a test that fails on the current code
+  and is parked as a suspected bug.
+- **Canned:** Tirion's answers, GitHub and SonarQube. The pull request links point to `example.com` and
+  lead nowhere; the reports say that this is a demo.
+
+At the end it prints the counts and the path of the HTML report, and keeps the directory. `--open` opens
+the report with `xdg-open` or `open`. Without network, `nightaudit drill` needs no download.
+
 ## Install
 
 You need Linux or macOS (Windows: see [below](#windows-wsl2)) and:
@@ -148,6 +167,7 @@ alias nightaudit="node $PWD/src/cli/index.ts"
 | Command | What it does |
 |---|---|
 | `nightaudit init` | writes the config, the SonarQube properties and a CI workflow |
+| `nightaudit demo [--dir <dir>] [--open]` | audits a small sample repository; needs no accounts. See [Try it](#try-it) |
 | `nightaudit run [--hours N] [--since <sha>] [--fresh]` | audits the queue; `--since` adds every commit of `main` after the given one; after a kill, the same `--hours` keep the planned end, unless `--fresh` is given |
 | `nightaudit doctor [--probe] [--hours N]` | checks the config, secrets, Node, git, gh, Tirion, the language's tool, disk, memory, the ledger and whether a run is alive, then reads GitHub and SonarQube, asks Tirion about its provider and, on a demo fork, counts the commits left to replay; exit 1 on a failure, 2 on a wrong option. See [Doctor](#doctor) |
 | `nightaudit status` | shows whether a run is alive, its last heartbeat, the step in progress, the queue and what was parked |

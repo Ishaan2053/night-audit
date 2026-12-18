@@ -1,5 +1,21 @@
 # Decisions
 
+## T82: An interrupted Slack post does not fail the night
+
+- The lookup of an open `slack-<try>` effect no longer throws. It settles the effect as
+  `{ posted: true, uncertain: true }`, logs `Slack: an earlier try was interrupted and may have posted; not sent
+  again`, and sends nothing. A missing message stays better than two; `refusedPosts` is unchanged, so an uncertain
+  try never leads to another.
+- The ledger cannot tell a kill from a try that threw (a lost connection, an HTTP 5xx): both leave the effect
+  `started`. The run with the error still exits 1; the next run settles it like a kill and exits 0.
+- `buildReport` sets `slackUncertain` when a Slack effect of the night is still `started` or settled as uncertain.
+  It reads all entries by the night in the key, not only those up to the night, since the try can come after
+  noon. The report built in the run after the kill already has the line, so it is committed again once; later
+  runs make the same text and no commit.
+- "Needs you" gets the fixed line `The Slack message may not have been posted; check the channel.` (Markdown,
+  HTML and Slack), counted as one item (`the Slack message` in the headline). A night with nothing audited is not
+  quiet while the line applies, or the quiet report would hide it. The run log's summary has the same line.
+
 ## T81: Skipped checks are no pass
 
 - A check is a new per-check state `skipped` (conclusion `SKIPPED` or `NEUTRAL`), next to `passed`, `pending`

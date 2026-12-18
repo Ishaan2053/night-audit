@@ -6,6 +6,7 @@ import { runReport } from "../../src/cli/report.ts";
 import { findGit } from "../../src/git/executable.ts";
 import { LEDGER_FILE } from "../../src/ledger/ledger.ts";
 import { renderHtml } from "../../src/report/html.ts";
+import { SLACK_UNCERTAIN } from "../../src/report/needs.ts";
 import { NO_FONT, type SvgToPng } from "../../src/report/png.ts";
 import { rawUrl } from "../../src/report/publish.ts";
 import { CONFIG, FAKE_PNG, parked, SOURCE_FILE, World } from "../pipeline/world.ts";
@@ -161,13 +162,20 @@ describe("the report of a run", () => {
     expect(lastCommitted()).toEqual([HTML, MD, PNG]);
   });
 
-  it("is not posted again when a kill leaves open whether it was", async () => {
+  it("is not posted again when a kill leaves open whether it was, and the night stays green", async () => {
     fork.pushToOrigin(SOURCE_FILE, "fine\n");
     await run();
+    expect(onMain(MD)).not.toContain(SLACK_UNCERTAIN);
     forget("slack-");
-    const { code, err } = await world.run();
-    expect([code, err]).toEqual([1, [expect.stringContaining("may have posted the message")]]);
+    await run();
     expect(world.slackPosts).toHaveLength(1);
+    expect(world.lines).toContainEqual(expect.stringContaining("Slack: an earlier try was interrupted and may have posted; not sent again"));
+    expect(onMain(MD)).toContain(SLACK_UNCERTAIN);
+    expect(readFileSync(join(fork.clone.dir, `reports/runlog-${NIGHT}.md`), "utf8")).toContain(`- ${SLACK_UNCERTAIN}`);
+    const settled = world.ledger.entries().filter((entry) => entry.type === "effect" && entry.key.endsWith(":slack-1")).at(-1);
+    expect(settled).toMatchObject({ state: "done", result: { posted: true, uncertain: true } });
+    await run();
+    expect([world.slackPosts.length, reportCommits()]).toEqual([1, 2]);
   });
 
   it("is posted by a later run when Slack refused it", async () => {
@@ -232,7 +240,9 @@ describe("the report of a run", () => {
     world.slack = answer;
     const { code, err } = await world.run();
     expect([code, err]).toEqual([1, [expect.stringContaining("may have been posted")]]);
-    expect((await world.run()).code).toBe(1);
+    // The next run cannot tell this from a kill: it settles the try without sending again.
+    await run();
+    expect(onMain(MD)).toContain(SLACK_UNCERTAIN);
     expect(world.slackPosts).toHaveLength(1);
     expect(world.slackPosts[0]?.blocks).toBeDefined();
     const ledger = readFileSync(join(fork.clone.dir, LEDGER_FILE), "utf8");

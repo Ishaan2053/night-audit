@@ -2,6 +2,7 @@ import type { LedgerEntry } from "../ledger/entries.ts";
 import { buildReport } from "../report/build.ts";
 import { agentsSection, omegaLine, type Inline, type Table } from "../report/content.ts";
 import { inline, renderTable } from "../report/markdown.ts";
+import { SLACK_UNCERTAIN } from "../report/needs.ts";
 import { nightOf } from "../report/night.ts";
 import { MAX_SILENCE_MS, type Beat } from "./beats.ts";
 import { clockTime, duration, localTime, utcOffset } from "./format.ts";
@@ -91,10 +92,11 @@ function stepRow(step: StepRun, redact: RunLogInput["redact"]): string {
   return `| ${localTime(startedAt)} | ${endedAt === undefined ? "" : localTime(endedAt)} | ${took} | ${label} | ${resultText(step, redact)} |`;
 }
 
-/** The same line as in the report, from the commits that the night finished. */
-function omegaItem({ entries, night }: RunLogInput): string[] {
-  const line = omegaLine(buildReport(entries, night).agents);
-  return line === undefined ? [] : [`- Omega: ${line}`];
+/** The same lines as in the report, from the commits that the night finished. */
+function reportItems({ entries, night }: RunLogInput): string[] {
+  const report = buildReport(entries, night);
+  const line = omegaLine(report.agents);
+  return [...(line === undefined ? [] : [`- Omega: ${line}`]), ...(report.slackUncertain ? [`- ${SLACK_UNCERTAIN}`] : [])];
 }
 
 function redactCells({ head, rows }: Table, redact: RunLogInput["redact"]): Table {
@@ -120,7 +122,7 @@ function summary(input: RunLogInput, { restarts, gaps, gapMs, longestMs }: Timel
     `- Restarts after an interruption: ${String(restarts)}`,
     `- Gaps longer than ${duration(MAX_SILENCE_MS)}: ${silent}`,
     `- Heartbeats, one per minute: ${String(total)}, of which ${String(idle)} while waiting because nothing was merged`,
-    ...omegaItem(input),
+    ...reportItems(input),
   ];
 }
 

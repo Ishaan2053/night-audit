@@ -13,7 +13,12 @@ export interface NeedsYou {
   bugs: SuspectedBug[];
   pulls: WaitingPull[];
   parked: Parked[];
+  /** Fixed lines about the outputs of the night, such as the Slack message. */
+  notes: string[];
 }
+
+/** A try to post was interrupted. It is not sent again: a missing message is better than two. */
+export const SLACK_UNCERTAIN = "The Slack message may not have been posted; check the channel.";
 
 /** The Gatekeeper joins its problems with `; `, each starting with the URL of its pull request. */
 const SEPARATOR = "; ";
@@ -48,10 +53,10 @@ export function needsYou(report: NightReport): NeedsYou {
     const reason = reasons.get(pull);
     return reason === undefined ? { pull } : { pull, parked: reason.join(SEPARATOR) };
   });
-  return { bugs: report.bugs, pulls, parked };
+  return { bugs: report.bugs, pulls, parked, notes: report.slackUncertain ? [SLACK_UNCERTAIN] : [] };
 }
 
 /** How many items `needsYou` has. */
-export function needsCount({ bugs, pulls, parked }: NeedsYou): number {
-  return bugs.length + pulls.length + parked.length;
+export function needsCount({ bugs, pulls, parked, notes }: NeedsYou): number {
+  return bugs.length + pulls.length + parked.length + notes.length;
 }

@@ -6,8 +6,9 @@ import { CONFIG_FILE, loadConfig, type Env } from "../config/load.ts";
 import { renderChecks, type Check } from "../drill/checks.ts";
 import { runDrill, type DrillTarget } from "../drill/drill.ts";
 import { createFixture, FIXTURE_REPO, fixtureGh } from "../drill/fixture.ts";
+import { runHostileDrill } from "../drill/hostile.ts";
 import { ghCli } from "../git/github.ts";
-import { EXIT_FAILED, EXIT_OK, type CliOutput } from "./output.ts";
+import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
 import type { CliOptions } from "./parser.ts";
 
 const FIXTURE_PROCESS = fileURLToPath(new URL("../drill/fixture-process.ts", import.meta.url));
@@ -47,6 +48,11 @@ async function drillRepo(common: Common, dir: string, env: Env): Promise<Check[]
   return runDrill({ ...common, dir, repo: config.repo, gh: ghCli(), runArgs: [CLI, "run"], killAfterMs: 5000, timeoutMs: 180 * MINUTE_MS });
 }
 
+function chooseDrill(common: Common, cwd: string, env: Env, { repo, isHostile }: { repo: string | true | undefined; isHostile: boolean }): Promise<Check[]> {
+  if (isHostile) return runHostileDrill(common.log);
+  return typeof repo === "string" ? drillRepo(common, resolve(cwd, repo), env) : drillFixture(common);
+}
+
 export async function runDrillCommand(
   cwd: string,
   env: Env,
@@ -55,6 +61,11 @@ export async function runDrillCommand(
   stdio: DrillTarget["stdio"] = "inherit",
 ): Promise<number> {
   const repo = options["repo"];
+  const isHostile = options["hostile"] === true;
+  if (isHostile && repo !== undefined) {
+    output.err("nightaudit drill: --hostile never touches a real repository, so it cannot be used with --repo");
+    return EXIT_USAGE;
+  }
   const common: Common = {
     stdio,
     log: (line) => {
@@ -62,7 +73,7 @@ export async function runDrillCommand(
     },
   };
   try {
-    const checks = typeof repo === "string" ? await drillRepo(common, resolve(cwd, repo), env) : await drillFixture(common);
+    const checks = await chooseDrill(common, cwd, env, { repo, isHostile });
     output.out("");
     for (const line of renderChecks(checks)) output.out(line);
     return hasPassed(checks) ? EXIT_OK : EXIT_FAILED;

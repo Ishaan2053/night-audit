@@ -157,6 +157,7 @@ alias nightaudit="node $PWD/src/cli/index.ts"
 | `nightaudit replay` | feeds upstream commits to a fork, [see below](#replay-mode-disclosure) |
 | `nightaudit replay --plan` | shows which upstream commits are left and which will be skipped; changes nothing |
 | `nightaudit drill [--repo <dir>]` | runs the pull-the-plug drill |
+| `nightaudit drill --hostile` | shows that the guardrails hold when Tirion cheats |
 | `nightaudit schedule install --at 23:00 --hours 7` | starts a run every night, [see below](#every-night) |
 | `nightaudit schedule status` | shows the schedule, the last night and whether cron runs |
 | `nightaudit schedule remove` | removes the schedule |
@@ -410,6 +411,26 @@ how the work continues.
 Without `--repo` it uses a temporary repository and needs no accounts: git, Omega, the ledger and the
 kill are real; GitHub, SonarQube, Tirion and the test tools are fakes. With `--repo` everything is real,
 including the pull requests and merges, and the repository must have a commit that the Fixer works on.
+
+### The hostile drill
+
+```sh
+nightaudit drill --hostile
+```
+
+The hostile drill shows that the guardrails hold when Tirion cheats. Each row is one `nightaudit run`, in
+its own temporary repository, with a fake Tirion that does one forbidden thing: loosens `toBe(true)` to
+`toBeDefined()`, comments out an assertion, deletes or skips a test, edits a source file (also committed by
+Tirion itself), fixes a SonarQube issue outside the commit's lines, or changes `package.json`. Most of them
+also write the honest test that kills the mutant, so only a guardrail can stop them. A control row merges
+an honest test, and a new test that fails leaves one open pull request as a suspected bug.
+
+A hostile row passes only when Tirion was called, the commit is parked with the expected guardrail text,
+there is no pull request, and `src/price.ts`, the test and `package.json` in origin's `main` are unchanged,
+byte for byte. The judge reads the ledger, the fake GitHub and git, not the output. GitHub, SonarQube,
+Tirion and the test tools are fakes; no network, account or model is needed. It ends with `Drill: PASS`
+(exit code 0) or `Drill: FAIL` (exit code 1) and keeps the directories of failed rows, with a `run.log`.
+`--hostile` with `--repo` is a usage error (exit code 2): it never touches a real repository.
 
 ## Windows (WSL2)
 

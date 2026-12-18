@@ -33,6 +33,7 @@
   "dependencies": {
     "@future-agi/omega-core": "^1.4.0",
     "@future-agi/omega-sdk": "^1.4.0",
+    "@resvg/resvg-js": "2.6.2",
     "yaml": "^2.9.1"
   }
 }

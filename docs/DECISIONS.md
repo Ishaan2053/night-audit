@@ -1,5 +1,27 @@
 # Decisions
 
+## T61: Report card as a PNG
+
+- New runtime dependency `@resvg/resvg-js`, exactly 2.6.2. Slack and most link previews show no SVG, so the card
+  must be a PNG. A headless browser would draw the HTML card itself, but it is hundreds of megabytes; resvg is
+  one native binary of a few megabytes with no install script. It is loaded with `await import` in
+  `src/report/png.ts` only, so other commands do not load it.
+- Without a font resvg draws the card without text and reports no error. `svgToPng` first draws a small SVG with
+  only a `<text>`: when `innerBBox()` is `undefined`, no font was found, it prints
+  `no font found, so no card was made` and returns `undefined`. Fonts: `'DejaVu Sans', Helvetica, Arial,
+  sans-serif`, quoted because of the space.
+- A missing card is never an error: a converter that throws prints `no card was made: <message>` on standard
+  output, and the exit code stays 0. The `.md` and `.html` files are written first.
+- `svgToPng` takes the log function as a second argument (`SvgToPng`), so that `runReport` can route the line
+  to its output. `runReport` takes the converter as a sixth argument, after the clock.
+- The tile numbers and labels and the pitch line moved to `content.ts` (`reportTiles`, `PITCH`), shared by
+  `html.ts` and `card.ts`. The card leaves out the budget line of the HTML card. A quiet night shows the quiet
+  sentence in place of headline and tiles, as on the page.
+- Lines: headline at most 48 characters and 2 lines, tile labels at most 18 characters and 3 lines; the last kept
+  line ends in `…` within the width. A word longer than a line is cut.
+- `nightaudit report` writes the PNG; publishing it is a later ticket. `reportPath` and `writeReportFile` already
+  took `"png"` and `Uint8Array`.
+
 ## T60: Slack message with blocks
 
 - `renderSlack` returns `{ text, blocks }`. `text` is the former short text with the headline as a new first line

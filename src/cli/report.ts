@@ -4,11 +4,13 @@ import { CONFIG_FILE, loadConfig, type Env } from "../config/load.ts";
 import type { LedgerEntry } from "../ledger/entries.ts";
 import { LEDGER_FILE } from "../ledger/ledger.ts";
 import { readLedger } from "../ledger/view.ts";
-import { buildReport } from "../report/build.ts";
+import { buildReport, type NightReport } from "../report/build.ts";
+import { renderCardSvg } from "../report/card.ts";
 import { reportPath, writeReportFile } from "../report/files.ts";
 import { renderHtml } from "../report/html.ts";
 import { renderMarkdown } from "../report/markdown.ts";
 import { finishedCommits, isNight, nightOf } from "../report/night.ts";
+import { svgToPng, type SvgToPng } from "../report/png.ts";
 import { buildTrends } from "../report/trends.ts";
 import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
 import type { CliOptions } from "./parser.ts";
@@ -25,11 +27,28 @@ function chooseNight(entries: readonly LedgerEntry[], given: string | undefined,
   return night;
 }
 
+/** The picture of the night, or undefined. A missing card is never an error: the reason is one line of output. */
+async function drawCard(report: NightReport, toPng: SvgToPng, output: CliOutput): Promise<Uint8Array | undefined> {
+  try {
+    return await toPng(renderCardSvg(report), output.out);
+  } catch (error) {
+    output.out(`no card was made: ${error instanceof Error ? error.message : String(error)}`);
+    return undefined;
+  }
+}
+
 /**
  * Writes the files of one night into the checkout. Commits and posts nothing and takes no lock, so
  * it also works during a run.
  */
-export function runReport(cwd: string, env: Env, options: CliOptions, output: CliOutput, clock: Clock = systemClock): number {
+export async function runReport(
+  cwd: string,
+  env: Env,
+  options: CliOptions,
+  output: CliOutput,
+  clock: Clock = systemClock,
+  toPng: SvgToPng = svgToPng,
+): Promise<number> {
   const date = typeof options["date"] === "string" ? options["date"] : undefined;
   if (date !== undefined && !isNight(date)) {
     output.err(`nightaudit report: --date must be a day such as 2026-12-18; got "${date}"`);
@@ -42,13 +61,17 @@ export function runReport(cwd: string, env: Env, options: CliOptions, output: Cl
     const known = Object.values(secrets) as (string | undefined)[];
     const report = buildReport(entries, night, known);
     const options = { trends: buildTrends(entries, night, known) };
-    const write = (extension: "md" | "html", text: string): void => {
+    const write = (extension: "md" | "html" | "png", content: string | Uint8Array): void => {
       const path = reportPath(config.report.markdownDir, night, extension);
-      writeReportFile(cwd, path, text);
+      writeReportFile(cwd, path, content);
       output.out(`wrote ${path}`);
     };
     write("md", renderMarkdown(report, options));
     if (config.report.html) write("html", renderHtml(report, options));
+    if (config.report.image) {
+      const png = await drawCard(report, toPng, output);
+      if (png !== undefined) write("png", png);
+    }
     return EXIT_OK;
   } catch (error) {
     output.err(`nightaudit report: ${error instanceof Error ? error.message : String(error)}`);

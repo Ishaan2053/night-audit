@@ -31,6 +31,8 @@ export interface NightAuditConfig {
     /** Name of the environment variable that holds the webhook, never the webhook itself. */
     slackWebhookEnv: string;
     html: boolean;
+    /** Also draw the card of the night as a PNG of 1200x630. */
+    image: boolean;
   };
   agents: {
     /** `claude-plan` asks Claude through the `claude` command. With `none`, only fixed rules decide. */
@@ -193,7 +195,7 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
   const scope = root.section("scope", ["include", "mustNeverBreak"]);
   const sonar = root.section("sonar", ["organization", "projectKey"]);
   const budgets = root.section("budgets", BUDGET_KEYS);
-  const report = root.section("report", ["markdownDir", "slackWebhookEnv", "html"]);
+  const report = root.section("report", ["markdownDir", "slackWebhookEnv", "html", "image"]);
   const agents = root.section("agents", AGENT_KEYS);
 
   const config: NightAuditConfig = {
@@ -221,6 +223,7 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
       markdownDir: report.optional("markdownDir", REPO_PATH, "reports"),
       slackWebhookEnv: report.optional("slackWebhookEnv", ENV_NAME, "NIGHTAUDIT_SLACK_WEBHOOK"),
       html: report.optional("html", BOOLEAN, true),
+      image: report.optional("image", BOOLEAN, true),
     },
     agents: {
       model: agents.optional("model", oneOf(AGENT_MODELS), "none"),

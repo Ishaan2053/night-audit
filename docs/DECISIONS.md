@@ -1,5 +1,20 @@
 # Decisions
 
+## T77: Build evidence page
+
+- `scripts/build-evidence.ts` (`pnpm evidence`) writes `docs/EVIDENCE.md`. It takes the cwd as the repository root and
+  reads `docs/BUILD_LOG.md` and `sonar-project.properties` from there; `collectEvidence(gh, fetch, root?, now?)` has
+  those two extra optional arguments for tests. `runEvidence` does the atomic write and returns the exit code.
+- Check runs are read with `?per_page=100`, since GitHub's default page of 30 could cut a busy commit.
+- CI and quality gate in the table are those of the last commit of the pull request. A gate that passed after
+  earlier stops reads `passed after N stops`. A failed commit's repairing commit is the first later commit of the
+  same pull request whose gate passed, else `none`.
+- The failed condition is every link text in the `Failed conditions` part of the summary, joined with `; `; the
+  text after a link, such as `(required ≥ A)`, is left out.
+- The date of the `main` gate is the time the page was made: the API returns no date of its own. The page links
+  only to GitHub (pull requests, commits, check runs), never to SonarQube Cloud, so the project key stays off it.
+- Tickets in the log without a pull request do not appear; a ticket with several pull requests has one row each.
+
 ## T76: Required checks in the config
 
 - `requiredChecks` is a root key, a list of check names, default `[]` (every check, as before). Empty names are

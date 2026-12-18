@@ -5,7 +5,7 @@ Three minutes or less. The outline is that of `PLAN.md` section 11.
 | Time | Show | Say | Have ready |
 |---|---|---|---|
 | 0:00 | Title, then the README | The problem in one sentence, then: "Your agents ship all day. This checks their work all night." | |
-| 0:20 | Tirion building a ticket headless; its pull request with the SonarQube check | Tirion built this, one ticket at a time, and the gate had to pass each time | `.autobuild/build.log`, a merged pull request of this repository, `docs/BUILD_LOG.md` |
+| 0:20 | Tirion building a ticket headless; its pull request with the SonarQube check | Tirion built this, one ticket at a time, and the gate had to pass each time | `.autobuild/build.log`, a merged pull request of this repository, `docs/BUILD_LOG.md`, [EVIDENCE.md](EVIDENCE.md) (section "Stopped by the quality gate") |
 | 0:55 | `nightaudit run` on the ufo fork: commit `5cd9e67`, its mutants, the survivor on line 333, the new test, the gate, the merge | Every test passed, and still nobody would have noticed this change. Now a test does. **The commit is real upstream history, replayed onto our fork.** | [ACCEPTANCE.md](ACCEPTANCE.md) (a): links and numbers |
 | 1:50 | `scripts/pull-the-plug.sh`: the kill, the restart, the PASS table | `kill -9` in the middle of a repair. It continues, and there is one pull request, not two. | a terminal with a large font |
 | 2:20 | Morning report: Markdown on GitHub, the Slack message, the HTML card; a parked suspected bug | What was audited, what was merged, what needs a person | the report of the official run |

@@ -23,6 +23,7 @@
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "evidence": "node scripts/build-evidence.ts",
     "spike:resume": "node scripts/spike-resume.ts",
     "spike:bridge": "node scripts/spike-tirion-bridge.ts",
     "spike:sonar-mcp": "node scripts/spike-sonar-mcp.ts",

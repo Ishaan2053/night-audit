@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<meta name="viewport" content="width=1200">
+<link rel="icon" href="data:,">
+<title>Night Audit, night of 2026-12-18</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b1020; color: #e6e9f5; font: 16px/1.5 system-ui, sans-serif; }
+.card { width: 1200px; height: 630px; padding: 56px 64px; overflow: hidden; display: flex; flex-direction: column;
+  justify-content: space-between; background: linear-gradient(135deg, #131a35, #0b1020 70%); }
+.card h1 { margin: 0; font-size: 56px; line-height: 1.1; }
+.card p { margin: 8px 0 0; font-size: 26px; color: #a9b2d3; }
+.card .headline { margin-top: 16px; font-size: 28px; font-weight: 600; line-height: 1.3; color: #e6e9f5; }
+.card .quiet { margin: 0; font-size: 60px; font-weight: 700; color: #e6e9f5; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+.tile { padding: 24px; border: 1px solid #2b3563; border-radius: 16px; background: #161e3d; }
+.tile b { display: block; font-size: 60px; line-height: 1.1; color: #ffd479; }
+.tile span { display: block; margin-top: 8px; font-size: 21px; line-height: 1.3; color: #c5cce6; }
+main { max-width: 1200px; padding: 32px 64px 64px; }
+table { border-collapse: collapse; }
+th, td { padding: 6px 24px 6px 0; border-bottom: 1px solid #2b3563; text-align: left; vertical-align: top; }
+h2 { margin: 32px 0 8px; color: #ffd479; }
+a { color: #8fb8ff; }
+code, pre { font-family: ui-monospace, monospace; font-size: 14px; background: #161e3d; border-radius: 4px; }
+code { padding: 1px 5px; overflow-wrap: anywhere; }
+pre { padding: 12px; overflow-x: auto; }
+</style>
+</head>
+<body>
+<section class="card">
+<header><h1>Night Audit</h1><p>Night of 2026-12-18</p><p class="headline">5 items need you: 3 pull requests, 2 parked commits.</p></header>
+<div class="tiles">
+<div class="tile"><b>8</b><span>commits audited, 1 agent-written</span></div>
+<div class="tile"><b>3</b><span>of 8 mutants killed, 1 more by new tests</span></div>
+<div class="tile"><b>1</b><span>fix merged</span></div>
+<div class="tile"><b>0</b><span>suspected bugs, 3 PRs waiting, 4 parked</span></div>
+</div>
+<footer><p>Budget used: 12 minutes, 8 mutants, 8 Tirion runs</p>
+<p>Your agents ship all day. This checks their work all night.</p></footer>
+</section>
+<main>
+<h2>Needs you</h2>
+<p>A parked commit is one that Night Audit gave up on and did not finish.</p>
+<ul>
+<li>Pull request waiting: <a href="https://github.com/acme/shop/pull/12">#12</a> SonarQube fix for <code>5555555</code>: <code>sources changed</code>; repair: <code>repaired once after: CI is not green</code></li>
+<li>Pull request waiting: <a href="https://github.com/acme/shop/pull/14">#14</a> SonarQube fix for <code>8888888</code>: <code>the commit is parked</code>; parked: <code>the SonarQube quality gate did not pass</code></li>
+<li>Pull request waiting: <a href="https://github.com/acme/shop/pull/15">#15</a> tests for <code>9999999</code>: <code>the commit is parked</code>; repair: <code>one repair was tried: Tirion changed nothing</code>; parked: <code>CI is not green</code></li>
+<li>Parked: <code>6666666</code> gatekeeper: <code>https://github.com/acme/shop/pull/13: suspected bug</code></li>
+<li>Parked: <code>ddddddd</code> mutator: <code>the baseline tests fail</code></li>
+</ul>
+<table>
+<tr><th>Commits audited</th><td>8 (1 agent-written, 7 human)</td></tr>
+<tr><th>Mutants</th><td>8 generated, 3 killed, 5 survived</td></tr>
+<tr><th>New tests</th><td>2 pull requests, 1 merged, killing 1 surviving mutant</td></tr>
+<tr><th>SonarQube issues</th><td>6 found, 0 with a fix merged, 5 with a fix waiting</td></tr>
+<tr><th>Pull requests waiting</th><td>3</td></tr>
+<tr><th>Suspected bugs</th><td>0</td></tr>
+<tr><th>Commits parked</th><td>4</td></tr>
+<tr><th>Budget used</th><td>12 minutes, 8 mutants, 8 Tirion runs</td></tr>
+<tr><th>Time used</th><td>working 12 min, waiting 0 s</td></tr>
+</table>
+<h2>Merged</h2>
+<ul>
+<li><a href="https://github.com/acme/shop/pull/11">#11</a> tests for <code>5555555</code>: <code>CI and the quality gate passed, and only tests changed</code></li>
+</ul>
+<h2>Evidence</h2>
+<p>For each fix, what the ledger has, from the finding to the decision. What it does not have reads not recorded.</p>
+<ul>
+<li><code>5555555</code> tests: survivor <code>src/price.ts:333</code> -&gt; Omega step <code>5555555-fixer</code> -&gt; Tirion <code>sess_m1</code> -&gt; <a href="https://github.com/acme/shop/pull/11">#11</a> -&gt; CI passed -&gt; gate passed -&gt; merged: <code>CI and the quality gate passed, and only tests changed</code></li>
+<li><code>5555555</code> SonarQube fix: SonarQube issues <code>src/price.ts:4</code> +4 more -&gt; Omega step <code>5555555-fixer</code> -&gt; Tirion <code>sess_a1</code>, <code>sess_a2</code> -&gt; <a href="https://github.com/acme/shop/pull/12">#12</a> -&gt; repaired once -&gt; CI passed -&gt; gate passed -&gt; waiting: <code>sources changed</code></li>
+<li><code>6666666</code> tests: survivor <code>src/price.ts:30</code> -&gt; Omega step <code>6666666-fixer</code> -&gt; Tirion <code>sess_b1</code> -&gt; <a href="https://github.com/acme/shop/pull/13">#13</a> -&gt; suspected bug, waits for you</li>
+<li><code>7777777</code> tests: survivors <code>src/price.ts:5</code>, <code>src/price.ts:6</code> -&gt; Omega step <code>7777777-fixer</code> -&gt; Tirion <code>sess_u1</code> -&gt; Tirion found nothing it could change: <code>2 mutants unkilled, skipped: likely equivalent</code></li>
+<li><code>8888888</code> SonarQube fix: SonarQube issue <code>src/price.ts:4</code> -&gt; Omega step <code>8888888-fixer</code> -&gt; Tirion <code>sess_g1</code> -&gt; <a href="https://github.com/acme/shop/pull/14">#14</a> -&gt; CI passed -&gt; gate failed -&gt; parked: <code>the SonarQube quality gate did not pass</code></li>
+<li><code>9999999</code> tests: survivor <code>src/price.ts:7</code> -&gt; Omega step <code>9999999-fixer</code> -&gt; Tirion <code>sess_r1</code> -&gt; <a href="https://github.com/acme/shop/pull/15">#15</a> -&gt; one repair tried -&gt; CI failed: <code>unit</code> -&gt; gate not asked -&gt; parked: <code>CI is not green</code></li>
+<li><code>ddddddd</code>: parked at mutator: <code>the baseline tests fail</code></li>
+<li>2 commits: nothing found</li>
+</ul>
+<h2>Surviving mutants</h2>
+<p>No test notices these changes. Those that Tirion tried to kill are likely equivalent to the original code, except those marked undecided.</p>
+<ul>
+<li><code>src/price.ts:30</code> <code>Regex</code> replaced with <code>/x/</code> in <code>6666666</code></li>
+<li><code>src/price.ts:5</code> <code>Regex</code> replaced with <code>/x/</code> in <code>7777777</code></li>
+<li><code>src/price.ts:6</code> <code>Regex</code> replaced with <code>/x/</code> in <code>7777777</code></li>
+<li><code>src/price.ts:7</code> <code>Regex</code> replaced with <code>/x/</code> in <code>9999999</code></li>
+</ul>
+<h2>Commits</h2>
+<ul>
+<li><code>5555555</code> (agent) <code>Add units</code></li>
+<li><code>6666666</code> (human) <code>Add discounts</code></li>
+<li><code>7777777</code> (human) <code>Tweak</code></li>
+<li><code>8888888</code> (human) <code>Refactor</code></li>
+<li><code>9999999</code> (human) <code>Speed up</code></li>
+<li><code>aaaaaaa</code> (human) <code>Docs</code></li>
+<li><code>ccccccc</code> (human) <code>More docs</code></li>
+<li><code>ddddddd</code> (human) <code>Broken</code></li>
+</ul>
+</main>
+</body>
+</html>

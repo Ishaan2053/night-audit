@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildReport } from "../../src/report/build.ts";
+import type { LedgerEntry } from "../../src/ledger/entries.ts";
+import { buildReport, type NightReport } from "../../src/report/build.ts";
 import { finishedCommits, isNight, nightOf } from "../../src/report/night.ts";
 import { nightsToReport, unreportedNights } from "../../src/report/publish.ts";
 import { createRedactor, redactEntry } from "../../src/report/redact.ts";
-import { BUG_COMMAND, busyNight, busyNightWithAgents, done, entry, mutant, NIGHT, nightWithCounts, parkedStep, pull, TOKENS } from "./night-ledger.ts";
+import { BUG_COMMAND, busyNight, busyNightWithAgents, done, entry, evidenceNight, mutant, NIGHT, nightWithCounts, parkedStep, pull, TOKENS } from "./night-ledger.ts";
 
 describe("buildReport", () => {
   it("adds up a night", () => {
@@ -76,7 +77,57 @@ describe("buildReport", () => {
       return old.key.endsWith(":gatekeeper") ? done(old.key, extend(old.result, "pulls", evidence), old.at) : old;
     });
     expect(added).toBe(3);
-    expect(buildReport(entries, NIGHT)).toEqual(buildReport(busyNight(), NIGHT));
+    const withoutChains = (report: NightReport): object => ({ ...report, chains: undefined });
+    expect(withoutChains(buildReport(entries, NIGHT))).toEqual(withoutChains(buildReport(busyNight(), NIGHT)));
+  });
+
+  it("has one evidence chain per fix with a finding, in the order of the commits", () => {
+    const { chains } = buildReport(evidenceNight(), NIGHT);
+    const labels = chains.items.map(({ sha, source, links }) => [sha, source, links.map(({ label }) => label)]);
+    expect(labels).toEqual([
+      ["5555555", "mutator", ["survivor", "Omega step", "Tirion", "#11", "CI passed", "gate passed", "merged:"]],
+      ["5555555", "analyst", ["SonarQube issues", "Omega step", "Tirion", "#12", "repaired once", "CI passed", "gate passed", "waiting:"]],
+      ["6666666", "mutator", ["survivor", "Omega step", "Tirion", "#13", "suspected bug, waits for you"]],
+      ["7777777", "mutator", ["survivors", "Omega step", "Tirion", "Tirion found nothing it could change:"]],
+      ["8888888", "analyst", ["SonarQube issue", "Omega step", "Tirion", "#14", "CI passed", "gate failed", "parked:"]],
+      ["9999999", "mutator", ["survivor", "Omega step", "Tirion", "#15", "one repair tried", "CI failed:", "gate not asked", "parked:"]],
+      ["ddddddd", undefined, ["parked at mutator:"]],
+    ]);
+    expect(chains.nothingFound).toBe(2);
+    expect(chains.items[1]?.links[0]).toEqual({ label: "SonarQube issues", values: ["src/price.ts:4"], more: 4 });
+    expect(chains.items[1]?.links[2]).toEqual({ label: "Tirion", values: ["sess_a1", "sess_a2"] });
+    expect(chains.items[3]?.links[0]).toEqual({ label: "survivors", values: ["src/price.ts:5", "src/price.ts:6"] });
+    expect(chains.items[5]?.links[5]).toEqual({ label: "CI failed:", values: ["unit"] });
+  });
+
+  it("says why a chain ends in an old ledger, and does not throw", () => {
+    const { chains } = buildReport(busyNight(), NIGHT);
+    expect(chains.items.map(({ links }) => links.at(-1)?.label)).toEqual(["merged:", "waiting:", "suspected bug, waits for you", "parked at intake:"]);
+    expect(chains.items[0]?.links.map(({ label }) => label)).toEqual([
+      "survivors",
+      "Omega step",
+      "Tirion session not recorded",
+      "#1",
+      "CI not recorded",
+      "gate not recorded",
+      "merged:",
+    ]);
+    expect(chains.nothingFound).toBe(0);
+  });
+
+  it("ends a chain without a pull request at the parked Gatekeeper, or says it is not recorded", () => {
+    const ready = { state: "ready", branch: "b", head: "h", note: "", killed: [], unkilled: [], issues: [] };
+    const start = [
+      entry({ type: "queued", sha: "a" }),
+      done("a:mutator", { baseline: { flaky: [], failing: [] }, counts: {}, survivors: [mutant(1)], skipped: [], used: {} }),
+      done("a:fixer", { fixes: [{ source: "mutator", ...ready }], used: { minutes: 1, mutants: 1, tirionRuns: 1 } }),
+    ];
+    const last = (entries: LedgerEntry[]) => buildReport(entries, NIGHT).chains.items[0]?.links.at(-1);
+    expect(last([...start, parkedStep("a:gatekeeper", "push failed")])).toEqual({ label: "parked:", values: ["push failed"] });
+    expect(last([...start, done("a:gatekeeper", { pulls: [] })])).toEqual({ label: "pull request not recorded" });
+    expect(last([...start, done("a:mutator:pr", pull(1)), done("a:gatekeeper", { pulls: [] })])).toEqual({ label: "decision not recorded" });
+    const parked = [...start, done("a:mutator:pr", pull(1)), parkedStep("a:gatekeeper", "timed out")];
+    expect(last(parked)).toEqual({ label: "parked:", values: ["timed out"] });
   });
 
   it("has a commit in the night in which it finished, and ignores later entries", () => {

@@ -4,7 +4,7 @@ import { buildReport } from "../../src/report/build.ts";
 import { renderHtml } from "../../src/report/html.ts";
 import { renderMarkdown } from "../../src/report/markdown.ts";
 import { renderSlack } from "../../src/report/slack.ts";
-import { BUG_COMMAND, busyNight, busyNightWithAgents, NIGHT, nightWithCounts, PLAIN_SECRET, TOKENS } from "./night-ledger.ts";
+import { BUG_COMMAND, busyNight, busyNightWithAgents, evidenceNight, NIGHT, nightWithCounts, PLAIN_SECRET, TOKENS } from "./night-ledger.ts";
 
 const LINK = "https://github.com/acme/shop/blob/main/reports/2026-12-18.md";
 
@@ -17,6 +17,7 @@ describe("the outputs", () => {
   it.each([
     ["busy", busyNight()],
     ["quiet", []],
+    ["evidence", evidenceNight()],
   ])("match the snapshots of a %s night", async (name, entries) => {
     const { md, slack, html } = render(entries);
     await expect(md).toMatchFileSnapshot(`snapshots/${name}.md`);
@@ -49,7 +50,8 @@ describe("the outputs", () => {
   });
 
   it("leave the Omega line out without agent runs", () => {
-    for (const text of Object.values(render(busyNight()))) expect(text).not.toContain("Omega");
+    // The evidence names each fix's `Omega step`; the line of the facts is what is left out.
+    for (const text of Object.values(render(busyNight()))) expect(text).not.toMatch(/Omega(?! step)/);
   });
 
   it("say so on a quiet day", () => {
@@ -79,6 +81,35 @@ describe("the outputs", () => {
     }
     // The planted text was there.
     expect(outputs[0]).toContain("[redacted]");
+  });
+
+  it("show the evidence of each fix after the merged pull requests", () => {
+    const { md, html } = render(evidenceNight());
+    const lines = md.split("\n");
+    expect(lines.indexOf("## Merged")).toBeLessThan(lines.indexOf("## Evidence"));
+    expect(lines.indexOf("## Evidence")).toBeLessThan(lines.indexOf("## Surviving mutants"));
+    expect(html.indexOf("<h2>Merged</h2>")).toBeLessThan(html.indexOf("<h2>Evidence</h2>"));
+    expect(md).toContain(
+      "- `5555555` tests: survivor `src/price.ts:333` -> Omega step `5555555-fixer` -> Tirion `sess_m1` -> " +
+        "[#11](https://github.com/acme/shop/pull/11) -> CI passed -> gate passed -> merged: `CI and the quality gate passed, and only tests changed`",
+    );
+    expect(md).toContain("- 2 commits: nothing found");
+    expect(html).toContain("<li><code>8888888</code> SonarQube fix: SonarQube issue <code>src/price.ts:4</code>");
+  });
+
+  it("show not recorded for an old ledger, never passed", () => {
+    const { md } = render(busyNight());
+    const evidence = md.slice(md.indexOf("## Evidence"), md.indexOf("## Surviving mutants"));
+    expect(evidence).toContain("Tirion session not recorded -> [#1](https://github.com/acme/shop/pull/1) -> CI not recorded -> gate not recorded");
+    expect(evidence).not.toContain("passed ->");
+  });
+
+  it("redact a token in a session id or a check name", () => {
+    const planted = [...Object.values(TOKENS), PLAIN_SECRET];
+    const outputs = Object.values(render(evidenceNight(planted.join(" ")), [PLAIN_SECRET]));
+    for (const text of outputs) for (const secret of planted) expect(text).not.toContain(secret);
+    expect(outputs[0]).toContain("Tirion `sess_m1 [redacted]");
+    expect(outputs[0]).toContain("CI failed: `unit [redacted]");
   });
 
   it("keep text from outside from acting as markup", () => {

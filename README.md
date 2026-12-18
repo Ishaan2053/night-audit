@@ -317,6 +317,11 @@ With every policy, also `none`, Night Audit pushes its report and its run log st
   `gh pr checkout https://github.com/acme/shop/pull/3 && pnpm install && pnpm exec vitest run test/price.test.ts`:
   it fetches the pull request, installs the dependencies and runs the failing test's file. For Python the line is
   `python -m pytest <file>`, so Python users need the project and pytest installed in their own environment first.
+  After **Merged**, **Evidence** shows one chain per fix, all from the ledger, such as `fa3d659` tests: survivor
+  `src/utils.ts:333` -> Omega step `fa3d659-fixer` -> Tirion `sess_...` -> #1 -> CI passed -> gate passed -> merged.
+  A chain ends at the first missing link and says why (`Tirion found nothing it could change`, `parked: <reason>`,
+  `suspected bug, waits for you`). What the ledger lacks reads `not recorded`, never `passed`; after red CI it says
+  `gate not asked`. Commits without a finding share one line, such as `11 commits: nothing found`.
 - `reports/YYYY-MM-DD.html`, in the same commit and also in your checkout: one file that loads nothing. Its
   first 1200x630 pixels are a card for a screenshot. GitHub shows HTML as source, not as a page, so open the
   file in your checkout. Its card shows the same first sentence.

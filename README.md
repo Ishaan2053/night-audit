@@ -18,6 +18,10 @@ Night Audit is a CLI that you run in a repository with one config file. It takes
 Tirion repairs what fails: it writes tests that kill the surviving mutants, and fixes for the SonarQube
 issues. Nothing merges unless CI and the SonarQube quality gate pass. In the morning there is a report.
 
+With `fuzz.enabled`, Tirion also writes property tests (fast-check or Hypothesis) for changed functions
+as the last job of the Fixer. Only a property that fails twice is reported, as a suspected bug. This is off
+by default, because a wrong property is a false alarm.
+
 ## The six agents
 
 The pipeline is a checkpointed Omega workflow with one step per commit and stage. The Fixer asks a
@@ -295,10 +299,10 @@ On WSL2 the cron service must be running, [see below](#windows-wsl2).
 | `agents.maxCallsPerCommit` | `12` | model calls per commit, all agents and tries together. When they are used up, the fixed rules decide. The count is in memory, so it starts again after a restart |
 | `agents.review` | `true` | with a model, let a second agent review each finished fix; it only advises |
 | `agents.remember` | `true` | let the agents keep notes between nights; not used yet |
-| `fuzz.enabled` | `false` | let Tirion write property tests (fast-check or Hypothesis) for changed functions; not used yet |
-| `fuzz.maxFunctions` | `3` | functions per commit that get property tests; not used yet |
-| `fuzz.runsPerProperty` | `1000` | inputs tried per property; not used yet |
-| `fuzz.minutesPerCommit` | `5` | working time per commit for property tests; not used yet |
+| `fuzz.enabled` | `false` | let Tirion write property tests (fast-check or Hypothesis) for changed functions, after the other fixes of the commit |
+| `fuzz.maxFunctions` | `3` | functions per commit that get property tests |
+| `fuzz.runsPerProperty` | `1000` | inputs tried per property; the seed comes from the commit's SHA |
+| `fuzz.minutesPerCommit` | `5` | working time per commit for property tests, at most what is left of `budgets.minutesPerCommit` |
 
 ## Merge policies and guardrails
 
@@ -314,6 +318,12 @@ Every policy needs green CI **and** a passed SonarQube quality gate. These rules
   waits for you. New tests and SonarQube fixes get a pull request each, so one does not hold up the other.
 - A new test that fails on the current code goes into a pull request that is never merged, and the
   report lists it as a **suspected bug**.
+- **Property tests** (`fuzz.enabled`) may only add the expected `.fuzz.test` or `_fuzz.py` files. Only a
+  property that fails twice in a row is a suspected bug: it gets a pull request on
+  `nightaudit/<sha>-fuzzer` that is never merged, since the repository lacks fast-check or Hypothesis, and
+  it parks the commit. Everything else, also a failure that does not repeat, a file that does not load,
+  another changed file, a stopped Tirion, a used-up budget or any error, is recorded with its reason and
+  changes nothing. Passing property tests are not kept.
 - New tests are kept only if they kill a mutant and the mutants that were killed before still are. No test
   that passed before may be gone or skipped.
 - **Existing tests are append-only**, for new tests and for SonarQube fixes. A test file that was there before
@@ -575,6 +585,9 @@ nightaudit replay --once                    # one more commit, then stop
   are slow. A kill is known per file only: the report names the test file, not the test. Test files are the
   test paths that import `node:test`.
 - mutmut skips module-level code, nested classes and most decorated functions.
+- Property tests run only in Night Audit's own checkouts, where it installs fast-check or Hypothesis. Tests
+  that hold are thrown away; a suspected bug's pull request cannot run in CI without the library. A commit
+  whose new tests already found a suspected bug gets no property tests.
 - "Agent-written" in the report comes from the commit's author and co-author lines, and from the line
   `Implemented by Tirion (headless)` that `autobuild.sh` writes into its commits. An agent that leaves none
   of these traces counts as a person.

@@ -23,12 +23,18 @@ function describeIssue({ path, lines, rule, message }: SonarIssue): string {
   return `${code(place)} ${code(rule)}: ${code(message)}`;
 }
 
+const FUZZ_INTRO =
+  "Property tests fail on the current code, twice with the same seed. This can be a bug. The tests were not edited to pass: " +
+  "please check who is right; the output has the input that breaks the property. The tests need fast-check (TypeScript) or " +
+  "Hypothesis (Python), which this repository does not have, so this pull request is never merged: turn the input into a normal test.";
+
 function details(fix: PushedFix): { title: string; parts: string[] } {
   if (fix.state === "suspected-bug") {
     const failures = fix.failures.flatMap(({ file, name, output }) => [
       `### ${code(`${file}: ${name}`)}`,
       `\`\`\`text\n${output.replaceAll("```", "'''")}\n\`\`\``,
     ]);
+    if (fix.source === "fuzzer") return { title: "test: suspected bug in", parts: [FUZZ_INTRO, ...failures] };
     const intro = "New tests fail on the current code. This can be a bug. The tests were not edited to pass: please check who is right.";
     return { title: "test: suspected bug in", parts: [intro, ...failures] };
   }

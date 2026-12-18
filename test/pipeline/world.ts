@@ -31,6 +31,8 @@ export const FAKE_PNG = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 
 
 export const TEST_FILE = "test/price.test.ts";
 export const SOURCE_FILE = "src/price.ts";
+/** Where the property tests of `SOURCE_FILE` go. */
+export const FUZZ_FILE = "test/src/price.ts.fuzz.test.ts";
 
 export const DONE: TirionRun = { status: "done", sessionId: "sess_1", finalText: "", attempts: 1, vortexReady: false };
 
@@ -51,9 +53,13 @@ export function write(dir: string, path: string, text: string): void {
  * The text of the files decides what happens. A source line with `weak` has a mutant that survives
  * until the new tests contain `kills`; with `hard`, it always survives. Other lines have a mutant
  * that is killed. New tests with `BUG` fail, and so do all tests when the source has `broken`.
+ *
+ * Each line of `FUZZ_FILE` is a property: with `BUG` it fails, with `ONCE` it fails in the first run
+ * that sees it, and with `NOLOAD` the file does not load.
  */
 export class FakeAdapter implements RepoAdapter {
   readonly #dir: string;
+  #fuzzRuns = 0;
 
   constructor(dir: string) {
     this.#dir = dir;
@@ -75,7 +81,19 @@ export class FakeAdapter implements RepoAdapter {
       const failed = added.includes("BUG");
       tests.push({ file: TEST_FILE, name: "new", status: failed ? "failed" : "passed", ...(failed && { failure: "expected 1, got 2" }) });
     }
+    tests.push(...this.#properties());
     return Promise.resolve({ passed: tests.every(({ status }) => status === "passed"), tests });
+  }
+
+  #properties(): TestRun["tests"] {
+    const lines = read(this.#dir, FUZZ_FILE).split("\n").filter((line) => line !== "");
+    if (lines.length === 0) return [];
+    this.#fuzzRuns += 1;
+    if (lines.some((line) => line.includes("NOLOAD"))) return [{ file: FUZZ_FILE, name: "", status: "failed", failure: "SyntaxError" }];
+    return lines.map((name) => {
+      const failed = name.includes("BUG") || (name.includes("ONCE") && this.#fuzzRuns === 1);
+      return { file: FUZZ_FILE, name, status: failed ? "failed" : "passed", ...(failed && { failure: "Counterexample: [-1]" }) };
+    });
   }
 
   baselineFlaky(): Promise<Baseline> {
@@ -162,7 +180,13 @@ export function isRepairPrompt(prompt: string): boolean {
 function kindOf(prompt: string): string {
   if (isRepairPrompt(prompt)) return "repair";
   if (isReviewPrompt(prompt)) return "review";
+  if (isFuzzPrompt(prompt)) return "fuzz";
   return prompt.includes("kill the surviving mutants") ? "mutants" : "issues";
+}
+
+/** A prompt for property tests, as `fuzzPrompt` writes it. */
+export function isFuzzPrompt(prompt: string): boolean {
+  return prompt.includes("Write property tests for changed functions");
 }
 
 /** A prompt that answers an objection of the second agent, as `reviewPrompt` writes it. */
@@ -226,10 +250,13 @@ export class World {
   repoUrl: string | undefined;
   /** Called for every line of output and for some moments within a step. */
   onEvent: (event: string) => void = () => undefined;
+  /** The lines that Tirion writes into `FUZZ_FILE`. */
+  properties = "holds\n";
   /** Does the work in the worktree. `call` counts from 1. An answer to an objection changes nothing. */
   tirion: (request: TirionRequest, prompt: string, call: number) => TirionRun | Promise<TirionRun> = (request, prompt) => {
     if (isReviewPrompt(prompt)) return { ...DONE, finalText: "The objection is wrong." };
-    if (prompt.includes("kill the surviving mutants")) write(request.cwd, TEST_FILE, "kills\n");
+    if (isFuzzPrompt(prompt)) write(request.cwd, FUZZ_FILE, this.properties);
+    else if (prompt.includes("kill the surviving mutants")) write(request.cwd, TEST_FILE, "kills\n");
     else write(request.cwd, SOURCE_FILE, read(request.cwd, SOURCE_FILE).replaceAll(" smell", ""));
     return DONE;
   };
@@ -372,7 +399,7 @@ export class World {
     const kind = kindOf(prompt);
     this.#state.tirionCalls.push(kind);
     this.#save();
-    this.onEvent(kind === "repair" || kind === "review" ? `tirion ${kind}` : "tirion");
+    this.onEvent(["repair", "review", "fuzz"].includes(kind) ? `tirion ${kind}` : "tirion");
     return this.tirion(request, prompt, this.#state.tirionCalls.length);
   };
 

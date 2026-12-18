@@ -160,7 +160,8 @@ async function handlePull(
   const common = { source: fix.source, number: pull.number, url: pull.url };
   if (fix.state === "suspected-bug") {
     const tests = fix.failures.map(({ file, name }) => `${file}: ${name}`).join(", ");
-    return { ...common, action: "park", reason: `suspected bug, new tests fail on the current code: ${tests}` };
+    const kind = fix.source === "fuzzer" ? "property tests" : "new tests";
+    return { ...common, action: "park", reason: `suspected bug, ${kind} fail on the current code: ${tests}` };
   }
   // First: after a repair, GitHub shows its head, and waiting for the checks of the old one would last 30 minutes.
   const recorded = recordedRepair(context, fix.source);

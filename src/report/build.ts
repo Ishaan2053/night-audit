@@ -38,12 +38,20 @@ export interface ReportedPull extends PullRequestRef {
 
 export interface SuspectedBug {
   sha: string;
+  /** The fix that found it. Missing in reports that were not built from a ledger. */
+  source?: FixSource;
   file: string;
   name: string;
   output: string;
   /** Installs and runs the test's file. Missing in older ledgers. */
   command?: string;
   pull?: PullRequestRef;
+}
+
+/** What the property tests of one commit led to. */
+export interface ReportedFuzz {
+  sha: string;
+  reason: string;
 }
 
 /** Everything that the Markdown, Slack and HTML outputs show about one night. */
@@ -79,6 +87,8 @@ export interface NightReport {
   issues: { found: number; fixMerged: number; fixWaiting: number };
   pulls: ReportedPull[];
   bugs: SuspectedBug[];
+  /** One per commit with property tests. Empty when `fuzz.enabled` was off. */
+  fuzzed: ReportedFuzz[];
   parked: { sha: string; stage: string; reason: string }[];
   flakyTests: TestRef[];
   used: CommitBudget;
@@ -150,7 +160,8 @@ function pullOf(view: LedgerView, sha: string, fix: Fix, { gatekeeper }: Partial
   const { number, url } = opened.result as unknown as PullRequestRef;
   const common = { number, url, sha: shortSha(sha), source: fix.source };
   if (fix.state === "suspected-bug") {
-    return [{ ...common, state: "suspected-bug", reason: "new tests fail on the current code" }];
+    const kind = fix.source === "fuzzer" ? "property tests" : "new tests";
+    return [{ ...common, state: "suspected-bug", reason: `${kind} fail on the current code` }];
   }
   const merged = view.effectStatus(`${sha}:${fix.source}:merge`).state === "done";
   const outcome = gatekeeper?.pulls.find((pull) => pull.source === fix.source);
@@ -261,8 +272,15 @@ function suspectedBugs({ sha, results, pulls }: Audit): SuspectedBug[] {
   return (results.fixer?.fixes ?? []).flatMap((fix) => {
     if (fix.state !== "suspected-bug") return [];
     const pull = pulls.find(({ source }) => source === fix.source);
-    return fix.failures.map((failure) => ({ sha: shortSha(sha), ...failure, ...(pull && { pull }) }));
+    return fix.failures.map((failure) => ({ sha: shortSha(sha), source: fix.source, ...failure, ...(pull && { pull }) }));
   });
+}
+
+function fuzzedOf({ sha, results }: Audit): ReportedFuzz[] {
+  const fix = results.fixer?.fixes.find(({ source }) => source === "fuzzer");
+  if (fix === undefined) return [];
+  if (fix.state === "suspected-bug") return [{ sha: shortSha(sha), reason: `suspected bug: ${fix.failures.map(({ name }) => name).join(", ")}` }];
+  return [{ sha: shortSha(sha), reason: "reason" in fix ? fix.reason : fix.state }];
 }
 
 /** From the ledger only. Older entries have no `agents`. */
@@ -326,6 +344,7 @@ export function buildReport(
     },
     pulls: audits.flatMap(({ pulls }) => pulls),
     bugs: audits.flatMap(suspectedBugs),
+    fuzzed: audits.flatMap(fuzzedOf),
     parked: view
       .parked()
       .filter(({ sha }) => shas.includes(sha))

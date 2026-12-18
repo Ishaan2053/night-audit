@@ -1,5 +1,5 @@
 import type { NightReport, SuspectedBug } from "./build.ts";
-import { facts, isQuiet, QUIET, type Fact } from "./content.ts";
+import { facts, FIX_KIND, isQuiet, QUIET, type Fact } from "./content.ts";
 import { headline } from "./headline.ts";
 import { needsCount, needsYou, type WaitingPull } from "./needs.ts";
 
@@ -94,7 +94,7 @@ function bugLine({ sha, file, name, pull }: SuspectedBug): string {
 
 function pullLine({ pull, parked }: WaitingPull): string {
   const { number, url, sha, source, reason } = pull;
-  const kind = source === "mutator" ? "tests" : "SonarQube fix";
+  const kind = FIX_KIND[source];
   const why = parked === undefined ? "" : `; parked: ${code(parked)}`;
   return `• Pull request waiting: ${link(url, `#${String(number)}`)} ${kind} for ${code(sha)}: ${code(reason)}${why}`;
 }

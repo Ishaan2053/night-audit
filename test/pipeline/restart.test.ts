@@ -58,6 +58,21 @@ describe("a killed run", { timeout: 120_000 }, () => {
     });
   });
 
+  it("is killed in the property tests and does the Fixer again, with nothing twice on GitHub", async () => {
+    await withFork(async (fork, sha) => {
+      fork.clone.write("nightaudit.yml", `${CONFIG}fuzz:\n  enabled: true\n`);
+      expect(await runAndKill(fork, "tirion fuzz")).toBe("SIGKILL");
+      const world = new World(fork.clone.dir, fork.origin);
+      expect(world.ledger.status(`${sha}:fixer`).state).toBe("started");
+      expect(await world.run()).toEqual({ code: 0, err: [] });
+      expectFinishedOnce(world, fork, sha);
+      expect(world.state.tirionCalls).toEqual(["mutants", "issues", "fuzz", "mutants", "issues", "fuzz"]);
+      expect(world.ledger.status(`${sha}:fixer`)).toMatchObject({
+        result: { fixes: [{ source: "mutator" }, { source: "analyst" }, { source: "fuzzer", state: "none", reason: "1 property held" }] },
+      });
+    });
+  });
+
   it("keeps the count of retries when it is killed during a wait", async () => {
     await withFork(async (fork, sha) => {
       expect(await runAndKill(fork, "trying again in 5 min", "broken-install")).toBe("SIGKILL");

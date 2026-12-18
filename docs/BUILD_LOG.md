@@ -57,3 +57,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T53 | Doctor for Tirion and replay supply | 2026-12-18 02:11:43 | sess_1b9f2f89f1792ea2 | 1 |
 | T54 | Report opens with what needs you | 2026-12-18 02:30:15 | sess_f3eade9f941eef41 | 1 |
 | T56 | Reproduce command for suspected bugs | 2026-12-18 05:07:23 | sess_dc2bd019fb459dfc | 1 |
+| T57 | Evidence chain per commit | 2026-12-18 05:28:20 | sess_3af536b72edcd587 | 1 |

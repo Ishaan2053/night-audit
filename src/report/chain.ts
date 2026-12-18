@@ -1,0 +1,166 @@
+import type { LedgerView } from "../ledger/view.ts";
+import type { RepairResult } from "../pipeline/repair.ts";
+import {
+  shortSha,
+  type Fix,
+  type FixSource,
+  type GatekeeperResult,
+  type PullEvidence,
+  type PullOutcome,
+  type StageResults,
+} from "../pipeline/types.ts";
+
+/**
+ * One link of a chain: fixed words, then text from outside (`values`), or a link to a pull request.
+ * `more` counts findings that are not named.
+ */
+export interface ChainLink {
+  label: string;
+  values?: string[];
+  more?: number;
+  url?: string;
+}
+
+/** The evidence of one fix, or of a parked commit without one (no `source`). */
+export interface EvidenceChain {
+  /** Shortened. */
+  sha: string;
+  source?: FixSource;
+  links: ChainLink[];
+}
+
+export interface Chains {
+  /** In the order of the commits. */
+  items: EvidenceChain[];
+  /** Finished commits without a finding, which are not parked. */
+  nothingFound: number;
+}
+
+/** What `buildChains` needs of one finished commit. */
+export interface ChainInput {
+  sha: string;
+  results: Partial<StageResults>;
+}
+
+const MAX_NAMED = 3;
+const NOT_RECORDED = "not recorded";
+
+function named(label: string, names: readonly string[]): ChainLink {
+  const plural = names.length === 1 ? label : `${label}s`;
+  if (names.length > MAX_NAMED) return { label: plural, values: names.slice(0, 1), more: names.length - 1 };
+  return { label: plural, values: [...names] };
+}
+
+function findings(source: FixSource, { mutator, analyst }: Partial<StageResults>): string[] {
+  if (source === "mutator") return (mutator?.survivors ?? []).map(({ file, line }) => `${file}:${String(line)}`);
+  // `lines` is missing for an issue about a whole file, and after a round trip through JSON.
+  return (analyst?.issues ?? []).map(({ path, lines }) => (lines === undefined ? path : `${path}:${String(lines.start)}`));
+}
+
+function findingLink(source: FixSource, names: readonly string[]): ChainLink {
+  if (names.length === 0) return { label: `finding ${NOT_RECORDED}` };
+  return named(source === "mutator" ? "survivor" : "SonarQube issue", names);
+}
+
+function tirionLink({ sessions }: Fix): ChainLink {
+  return sessions === undefined || sessions.length === 0 ? { label: `Tirion session ${NOT_RECORDED}` } : { label: "Tirion", values: sessions };
+}
+
+/** The Gatekeeper's result, also of a parked step, which has it only in newer ledgers. */
+function gatekeeperOf(view: LedgerView, sha: string): Partial<GatekeeperResult> | undefined {
+  const status = view.status(`${sha}:gatekeeper`);
+  if (status.state !== "done" && status.state !== "parked") return undefined;
+  // Only the Gatekeeper records this key, so its type is known.
+  return status.result as unknown as Partial<GatekeeperResult> | undefined;
+}
+
+function parkedReason(view: LedgerView, sha: string, stage: string): string | undefined {
+  const status = view.status(`${sha}:${stage}`);
+  return status.state === "parked" ? status.reason : undefined;
+}
+
+function repairLink(view: LedgerView, sha: string, source: FixSource): ChainLink[] {
+  const status = view.effectStatus(`${sha}:${source}:repair`);
+  if (status.state !== "done") return [];
+  // Only `repairFix` records this key.
+  const { state } = status.result as unknown as RepairResult;
+  return [{ label: state === "fixed" ? "repaired once" : "one repair tried" }];
+}
+
+/** Never guessed: what was not read is `not recorded`, and after red CI the gate was not asked. */
+function checksLinks({ checks, gate }: PullEvidence): ChainLink[] {
+  const gateLink: ChainLink = { label: gate === undefined ? `gate ${NOT_RECORDED}` : `gate ${gate.status}` };
+  if (checks === undefined) return [{ label: `CI ${NOT_RECORDED}` }, gateLink];
+  const namesIn = (state: string): string[] => checks.filter((check) => check.state === state).map(({ name }) => name);
+  const [failed, pending] = [namesIn("failed"), namesIn("pending")];
+  if (failed.length > 0) return [{ label: "CI failed:", values: failed }, { label: "gate not asked" }];
+  if (pending.length > 0) return [{ label: "CI pending:", values: pending }, gateLink];
+  return [{ label: checks.length === 0 ? "CI had no checks" : "CI passed" }, gateLink];
+}
+
+function decisionLink(view: LedgerView, sha: string, source: FixSource, outcome: PullOutcome | undefined): ChainLink {
+  const reason = outcome === undefined ? [] : [outcome.reason];
+  if (view.effectStatus(`${sha}:${source}:merge`).state === "done") {
+    // SonarQube was not asked again after the merge, so the issues are not known to be fixed.
+    return { label: source === "analyst" ? "fix merged:" : "merged:", values: reason };
+  }
+  if (outcome !== undefined) return { label: outcome.action === "park" ? "parked:" : "waiting:", values: reason };
+  const parked = parkedReason(view, sha, "gatekeeper");
+  return parked === undefined ? { label: `decision ${NOT_RECORDED}` } : { label: "parked:", values: [parked] };
+}
+
+function pullLinks(view: LedgerView, sha: string, source: FixSource): ChainLink[] {
+  const opened = view.effectStatus(`${sha}:${source}:pr`);
+  if (opened.state !== "done") {
+    const parked = parkedReason(view, sha, "gatekeeper");
+    return [parked === undefined ? { label: `pull request ${NOT_RECORDED}` } : { label: "parked:", values: [parked] }];
+  }
+  // Only `PullRequests.create` records this key.
+  const { number, url } = opened.result as unknown as { number: number; url: string };
+  return [{ label: `#${String(number)}`, url }, ...repairLink(view, sha, source)];
+}
+
+function outcomeLinks(view: LedgerView, sha: string, fix: Fix): ChainLink[] {
+  switch (fix.state) {
+    case "none":
+      return [{ label: "Tirion found nothing it could change:", values: [fix.reason] }];
+    case "parked":
+      return [{ label: "parked:", values: [fix.reason] }];
+    case "suspected-bug": {
+      const pull = pullLinks(view, sha, fix.source).filter(({ url }) => url !== undefined);
+      return [...pull, { label: "suspected bug, waits for you" }];
+    }
+    case "ready": {
+      const pull = pullLinks(view, sha, fix.source);
+      if (pull[0]?.url === undefined) return pull;
+      const outcome = gatekeeperOf(view, sha)?.pulls?.find((candidate) => candidate.source === fix.source);
+      return [...pull, ...checksLinks(outcome ?? {}), decisionLink(view, sha, fix.source, outcome)];
+    }
+  }
+}
+
+function fixChain(view: LedgerView, { sha, results }: ChainInput, fix: Fix): EvidenceChain | undefined {
+  const names = findings(fix.source, results);
+  // The Fixer had nothing to do for this source.
+  if (fix.state === "none" && names.length === 0) return undefined;
+  const short = shortSha(sha);
+  const links = [findingLink(fix.source, names), { label: "Omega step", values: [`${short}-fixer`] }, tirionLink(fix)];
+  return { sha: short, source: fix.source, links: [...links, ...outcomeLinks(view, sha, fix)] };
+}
+
+function commitChains(view: LedgerView, commit: ChainInput): EvidenceChain[] {
+  const chains = (commit.results.fixer?.fixes ?? []).flatMap((fix) => fixChain(view, commit, fix) ?? []);
+  if (chains.length > 0) return chains;
+  const parked = view.parked().find(({ sha }) => sha === commit.sha);
+  if (parked === undefined) return [];
+  return [{ sha: shortSha(commit.sha), links: [{ label: `parked at ${parked.stage}:`, values: [parked.reason] }] }];
+}
+
+/**
+ * For each fix of the finished commits, the evidence from finding to decision, all from the ledger.
+ * A chain ends at the first missing link and says why.
+ */
+export function buildChains(view: LedgerView, commits: readonly ChainInput[]): Chains {
+  const perCommit = commits.map((commit) => commitChains(view, commit));
+  return { items: perCommit.flat(), nothingFound: perCommit.filter((chains) => chains.length === 0).length };
+}

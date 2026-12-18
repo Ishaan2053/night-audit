@@ -1,4 +1,5 @@
 import type { AgentsUsed, NightReport, ReportedCommit, ReportedPull, SuspectedBug } from "./build.ts";
+import type { ChainLink, EvidenceChain } from "./chain.ts";
 import { needsYou, type WaitingPull } from "./needs.ts";
 import { timeUsed } from "./time.ts";
 
@@ -175,10 +176,34 @@ function survivorItems({ survivors, bugs }: NightReport): Item[] {
   });
 }
 
+function linkParts({ label, values = [], more = 0, url }: ChainLink): Inline[] {
+  if (url !== undefined) return [{ text: label, url }];
+  const codes = values.flatMap((value, index): Inline[] => [...(index > 0 ? [", "] : []), { code: value }]);
+  return [label, ...(codes.length > 0 ? [" ", ...codes] : []), ...(more > 0 ? [` +${String(more)} more`] : [])];
+}
+
+const CHAIN_KIND = { mutator: "tests", analyst: "SonarQube fix" } as const;
+
+function chainItem({ sha, source, links }: EvidenceChain): Item {
+  const kind = source === undefined ? "" : ` ${CHAIN_KIND[source]}`;
+  const parts = links.flatMap((link, index): Inline[] => [...(index > 0 ? [" -> "] : []), ...linkParts(link)]);
+  return { line: [{ code: sha }, `${kind}: `, ...parts] };
+}
+
+function evidenceItems({ chains: { items, nothingFound } }: NightReport): Item[] {
+  const quiet = nothingFound > 0 ? [{ line: [`${count(nothingFound, "commit")}: nothing found`] }] : [];
+  return [...items.map(chainItem), ...quiet];
+}
+
 /** The details after the facts. What needs a person is in `needsSection`. Empty sections are left out. */
 export function sections(report: NightReport): Section[] {
   const all: Section[] = [
     { title: "Merged", items: pullsIn(report, "merged").map(pullItem) },
+    {
+      title: "Evidence",
+      intro: "For each fix, what the ledger has, from the finding to the decision. What it does not have reads not recorded.",
+      items: evidenceItems(report),
+    },
     {
       title: "Surviving mutants",
       intro:

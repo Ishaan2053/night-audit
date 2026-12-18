@@ -1,5 +1,22 @@
 # Decisions
 
+## T57: Evidence chain per commit
+
+- `buildChains(view, commits)` in `src/report/chain.ts` is pure and takes the `LedgerView` and the audits of
+  `buildReport`; the result is `NightReport.chains` (`items`, `nothingFound`). A chain's links are data
+  (`label`, `values`, `more`, `url`); `content.ts` turns them into `Inline` parts, with every value as `{ code }`.
+- A fix gets a chain when it has a finding, or when it is not `none`. A `none` fix with findings (Tirion tried and
+  changed nothing) ends at `Tirion found nothing it could change:` with its reason. A finished commit with no
+  chain and not parked counts toward `N commits: nothing found`; a parked one shows `parked at <stage>:`.
+- The Gatekeeper's result is read from a done or a parked step (`result` of a parked step), since `resultsOf`
+  reads only done steps. Merge is taken from the `:merge` effect; a merged analyst fix reads `fix merged:`.
+- CI: any failed check names the failed checks and the gate reads `gate not asked`; pending checks are named;
+  an empty list reads `CI had no checks`. Missing `checks`, `gate`, sessions, pull request or outcome read
+  `... not recorded`. The gate shows SonarQube's status (`passed`, `failed`, `none`) as recorded.
+- Findings: survivors as `file:line`, SonarQube issues as `path:start` (or `path` without lines). More than 3 are
+  shown as the first and `+N more`.
+- The test that the busy night has no Omega line now allows `Omega step`, which every chain names.
+
 ## T56: Reproduce command for suspected bugs
 
 - The command is built in `src/adapters/test-command.ts`; `NODE_EXEC` in `src/init/templates.ts` is shared with the

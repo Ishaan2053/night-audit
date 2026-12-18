@@ -68,6 +68,15 @@ fatal: </code></li>
 <ul>
 <li><a href="https://github.com/acme/shop/pull/1">#1</a> tests for <code>1111111</code>: <code>CI and the quality gate passed, and only tests changed</code></li>
 </ul>
+<h2>Evidence</h2>
+<p>For each fix, what the ledger has, from the finding to the decision. What it does not have reads not recorded.</p>
+<ul>
+<li><code>1111111</code> tests: survivors <code>src/price.ts:3</code>, <code>src/price.ts:9</code> -&gt; Omega step <code>1111111-fixer</code> -&gt; Tirion session not recorded -&gt; <a href="https://github.com/acme/shop/pull/1">#1</a> -&gt; CI not recorded -&gt; gate not recorded -&gt; merged: <code>CI and the quality gate passed, and only tests changed</code></li>
+<li><code>1111111</code> SonarQube fix: SonarQube issue <code>src/price.ts:4</code> -&gt; Omega step <code>1111111-fixer</code> -&gt; Tirion session not recorded -&gt; <a href="https://github.com/acme/shop/pull/2">#2</a> -&gt; CI not recorded -&gt; gate not recorded -&gt; waiting: <code>sources changed </code></li>
+<li><code>2222222</code> tests: survivor <code>src/price.ts:30</code> -&gt; Omega step <code>2222222-fixer</code> -&gt; Tirion session not recorded -&gt; <a href="https://github.com/acme/shop/pull/3">#3</a> -&gt; suspected bug, waits for you</li>
+<li><code>3333333</code>: parked at intake: <code>git fetch failed
+fatal: </code></li>
+</ul>
 <h2>Surviving mutants</h2>
 <p>No test notices these changes. Those that Tirion tried to kill are likely equivalent to the original code, except those marked undecided.</p>
 <ul>

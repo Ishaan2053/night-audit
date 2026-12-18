@@ -85,6 +85,119 @@ export function busyNightWithAgents(): LedgerEntry[] {
   });
 }
 
+const READY = { state: "ready", branch: "b", head: "c".repeat(40), note: "", killed: [], unkilled: [], issues: [] };
+const PASSED = { checks: [{ name: "test", state: "passed" }], gate: { status: "passed", conditions: [] } };
+
+function plainCommit(sha: string, subject: string): LedgerEntry[] {
+  return [done(`${sha}:intake`, intake(subject, false)), done(`${sha}:gatekeeper`, { pulls: [] })];
+}
+
+function gatekept(source: string, number: number, outcome: object): object {
+  return { source, ...pull(number), ...outcome };
+}
+
+/**
+ * A night whose fixes have the evidence of newer ledgers: a merged, a waiting, a suspected-bug and an
+ * unfinished chain, a parked Gatekeeper with a failed gate, red CI, two commits without a finding and a
+ * parked one. `text` is added to session ids and check names.
+ */
+export function evidenceNight(text = ""): LedgerEntry[] {
+  const [merged, bug, unfinished, gate, red, quiet1, quiet2, parked] = ["5", "6", "7", "8", "9", "a", "c", "d"].map((digit) =>
+    digit.repeat(40),
+  ) as [string, string, string, string, string, string, string, string];
+  const issues = ["Smells", "Long", "Deep", "Unused", "Magic"].map(issue);
+  return [
+    ...[merged, bug, unfinished, gate, red, quiet1, quiet2, parked].map((sha) => entry({ type: "queued", sha })),
+    // New tests merged, and a source fix for five issues that waits after one repair.
+    done(`${merged}:intake`, intake("Add units", true)),
+    done(`${merged}:analyst`, { issues }),
+    done(`${merged}:mutator`, mutation({ killed: 3, survived: 1 }, [mutant(333)])),
+    done(`${merged}:fixer`, {
+      fixes: [
+        { source: "mutator", ...READY, killed: [mutant(333)], sessions: [`sess_m1 ${text}`.trim()] },
+        { source: "analyst", ...READY, issues, sessions: ["sess_a1", "sess_a2"] },
+      ],
+      used: used(4, 4, 2),
+    }),
+    done(`${merged}:mutator:pr`, pull(11)),
+    done(`${merged}:mutator:merge`, { number: 11, mergeCommit: "d".repeat(40) }),
+    done(`${merged}:analyst:pr`, pull(12)),
+    done(`${merged}:analyst:repair`, { state: "fixed", head: "e".repeat(40), first: "CI is not green", used: used(5, 4, 3) }),
+    done(`${merged}:gatekeeper`, {
+      pulls: [
+        gatekept("mutator", 11, { action: "merge", reason: "CI and the quality gate passed, and only tests changed", ...PASSED }),
+        gatekept("analyst", 12, { action: "leave-pr", reason: "sources changed", ...PASSED }),
+      ],
+    }),
+    // A new test fails on the current code.
+    done(`${bug}:intake`, intake("Add discounts", false)),
+    done(`${bug}:mutator`, mutation({ survived: 1 }, [mutant(30)])),
+    done(`${bug}:fixer`, {
+      fixes: [
+        { source: "mutator", state: "suspected-bug", branch: "b", head: "e".repeat(40), sessions: ["sess_b1"], failures: [] },
+        { source: "analyst", ...NO_FIX },
+      ],
+      used: used(2, 1, 1),
+    }),
+    done(`${bug}:mutator:pr`, pull(13)),
+    parkedStep(`${bug}:gatekeeper`, "https://github.com/acme/shop/pull/13: suspected bug"),
+    // Tirion tried, and changed nothing.
+    done(`${unfinished}:intake`, intake("Tweak", false)),
+    done(`${unfinished}:mutator`, mutation({ survived: 2 }, [mutant(5), mutant(6)])),
+    done(`${unfinished}:fixer`, {
+      fixes: [{ source: "mutator", state: "none", reason: "2 mutants unkilled, skipped: likely equivalent", sessions: ["sess_u1"] }],
+      used: used(2, 2, 1),
+    }),
+    done(`${unfinished}:gatekeeper`, { pulls: [] }),
+    // CI passed, the quality gate failed.
+    done(`${gate}:intake`, intake("Refactor", false)),
+    done(`${gate}:analyst`, { issues: [issue("Smells")] }),
+    done(`${gate}:fixer`, { fixes: [{ source: "analyst", ...READY, sessions: ["sess_g1"] }], used: used(1, 0, 1) }),
+    done(`${gate}:analyst:pr`, pull(14)),
+    entry({
+      type: "step",
+      key: `${gate}:gatekeeper`,
+      state: "parked",
+      reason: "https://github.com/acme/shop/pull/14: the SonarQube quality gate did not pass",
+      result: {
+        pulls: [
+          gatekept("analyst", 14, {
+            action: "park",
+            reason: "the SonarQube quality gate did not pass",
+            checks: [{ name: "test", state: "passed" }],
+            gate: { status: "failed", conditions: [] },
+          }),
+        ],
+      } as JsonValue,
+    }),
+    // Red CI after one repair: the quality gate was not asked.
+    done(`${red}:intake`, intake("Speed up", false)),
+    done(`${red}:mutator`, mutation({ survived: 1 }, [mutant(7)])),
+    done(`${red}:fixer`, { fixes: [{ source: "mutator", ...READY, sessions: ["sess_r1"] }], used: used(1, 1, 1) }),
+    done(`${red}:mutator:pr`, pull(15)),
+    done(`${red}:mutator:repair`, { state: "refused", reason: "Tirion changed nothing", first: "CI is not green", used: used(2, 1, 2) }),
+    entry({
+      type: "step",
+      key: `${red}:gatekeeper`,
+      state: "parked",
+      reason: "https://github.com/acme/shop/pull/15: CI is not green",
+      result: {
+        pulls: [
+          gatekept("mutator", 15, {
+            action: "park",
+            reason: "CI is not green",
+            checks: [{ name: `unit ${text}`.trim(), state: "failed" }, { name: "lint", state: "passed" }],
+          }),
+        ],
+      } as JsonValue,
+    }),
+    ...plainCommit(quiet1, "Docs"),
+    ...plainCommit(quiet2, "More docs"),
+    done(`${parked}:intake`, intake("Broken", false)),
+    parkedStep(`${parked}:mutator`, "the baseline tests fail"),
+  ];
+}
+
 /** A night with everything in it. `text` is added wherever text comes from outside. */
 /** The reproduce command of the busy night's suspected bug. */
 export const BUG_COMMAND = "pnpm install && pnpm exec vitest run test/price.test.ts";

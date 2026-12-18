@@ -39,6 +39,15 @@ A suspected bug is a new test that fails on the current code. It was not edited 
 
 - [#1](https://github.com/acme/shop/pull/1) tests for `1111111`: `CI and the quality gate passed, and only tests changed`
 
+## Evidence
+
+For each fix, what the ledger has, from the finding to the decision. What it does not have reads not recorded.
+
+- `1111111` tests: survivors `src/price.ts:3`, `src/price.ts:9` -> Omega step `1111111-fixer` -> Tirion session not recorded -> [#1](https://github.com/acme/shop/pull/1) -> CI not recorded -> gate not recorded -> merged: `CI and the quality gate passed, and only tests changed`
+- `1111111` SonarQube fix: SonarQube issue `src/price.ts:4` -> Omega step `1111111-fixer` -> Tirion session not recorded -> [#2](https://github.com/acme/shop/pull/2) -> CI not recorded -> gate not recorded -> waiting: `sources changed`
+- `2222222` tests: survivor `src/price.ts:30` -> Omega step `2222222-fixer` -> Tirion session not recorded -> [#3](https://github.com/acme/shop/pull/3) -> suspected bug, waits for you
+- `3333333`: parked at intake: `git fetch failed fatal:`
+
 ## Surviving mutants
 
 No test notices these changes. Those that Tirion tried to kill are likely equivalent to the original code, except those marked undecided.

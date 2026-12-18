@@ -7,6 +7,7 @@ import { mutantKey, NOTHING_USED, spend, type CommitBudget } from "../pipeline/g
 import type { RepairResult } from "../pipeline/repair.ts";
 import type { Review } from "../review/reviewer.ts";
 import { shortSha, type CommitStage, type Fix, type FixSource, type StageResults } from "../pipeline/types.ts";
+import { buildChains, type Chains } from "./chain.ts";
 import { finishedCommits, nightOf } from "./night.ts";
 import { createRedactor, redactEntry } from "./redact.ts";
 import { stepTime } from "./time.ts";
@@ -74,6 +75,8 @@ export interface NightReport {
   stepMs: number;
   /** The agent runs of the Analyst and the Fixer. `rules` counts those that ended with the fixed rules. */
   agents: AgentsUsed;
+  /** The evidence of each fix, from finding to decision. */
+  chains: Chains;
 }
 
 export interface AgentsUsed {
@@ -270,5 +273,6 @@ export function buildReport(
     used: audits.reduce((used, audit) => spend(used, audit.used), NOTHING_USED),
     stepMs: stepTime(known, shas),
     agents: agentsUsed(audits),
+    chains: buildChains(view, audits),
   };
 }

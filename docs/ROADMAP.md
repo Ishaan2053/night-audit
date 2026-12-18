@@ -91,3 +91,49 @@ Build and rehearsal never run at the same time: they share the Claude plan and a
 
 T55 checks these: the hosted SonarQube MCP server on the Free plan, the real `claude` through Omega's
 command runner, CI on the old fork commits, and how many commits per hour the laptop can audit.
+
+# Third phase: T79–T92
+
+Planned on Friday Dec 18, 2026, 23:30 IST, after T21–T78 were merged. A review of the code found bugs
+that could hurt the official run, claims that say more than the code does, and cheap ways to show more of
+Omega and SonarQube. The owner chose to ticket all three groups.
+
+| Group | Tickets | Why |
+|---|---|---|
+| A. Before the official run | T79 cleanup after a kill, T80 lost connection waits, T81 skipped checks are no pass, T82 interrupted Slack post, T83 retried fix is pushed, T84 doctor checks WSL, T93 third fork (pathe) | Each was confirmed in the code. T79 matters for the pull-the-plug part of the video: after `kill -9` the old Tirion kept running next to the new one |
+| B. Say what the code does | T85 bots are not agents, "likely equivalent" only with a verdict; T86 the analyst shows its SonarQube calls; T87 "six stages, three agents" | A judge who reads the code would find these. The rehearsal report called 16 Renovate updates "agent-written" |
+| C. Show Omega and SonarQube | T88 spans in Omega traces, T89 repair-brief agent after a failed gate, T90 SonarQube confirms fixes and hotspots, T91 workflow diagram and guardrails, T92 Omega evals | T89 is the organisers' shape: an agent reads SonarQube's failed conditions and hands the repair to Tirion |
+
+Checked before ticketing: `withCustomSpan`, `workflowToMermaid`, `GuardrailPolicy.builtin: "secrets"` and
+`EvalRunner` in `@future-agi/omega-core` 1.4.0; `api/hotspots/search` (no `branch` parameter on SonarQube
+Cloud) and `api/issues/search` with `issues=` in SonarQube Cloud's `api/webservices/list`. Unconfirmed:
+whether `withCustomSpan` records inside a workflow tool step; T88 proves it first and stops if not.
+
+Not ticketed: Future AGI keys. The owner creates `FI_API_KEY` and `FI_SECRET_KEY`; without them T88's spans
+stay in the local trace.
+
+## Replay supply with SonarQube issues
+
+No live run has fixed a SonarQube issue yet. The operator searched the upstream histories with the
+open-source SonarJS rules (eslint-plugin-sonarjs) and Python linters, on changed lines only.
+
+- All three projects use the organisation's default profile, "Sonar way core" (256 TypeScript rules,
+  almost only bugs and security). Nothing left in ufo's or humanize's history raises an issue it checks.
+  ufo would gain 2 minor issues (a TODO, `match` instead of `exec`) only with "Sonar way comprehensive",
+  at the cost of noise in the official run, so its profile stays as it is.
+- `unjs/pathe` has `1492827` and `55a21be` (July 2026), which add 6 regular expressions with super-linear
+  runtime, rule `typescript:S8786`, which the default profile has (it is already open on ufo). Its window of
+  45 commits from `7534c0c` has 18 that touch `src/`, many of them fixes. It becomes the third fork (T93)
+  and has its own rehearsal on Saturday night; it is the source of the video's SonarQube scene.
+- Others found, not used: unjs/cookie-es and unjs/rou3 (cognitive complexity; need "Sonar way extended"),
+  unjs/ohash `7ee55cb` (S8786, one hit).
+
+## Plan to the freeze
+
+| When | Build | Live |
+|---|---|---|
+| Sat Dec 19, morning | T79–T87, about 3 hours | |
+| Sat, afternoon | T88–T92, about 2 hours. If late, drop T92, then T91 | |
+| Sat, afternoon | | Set up the pathe fork once T93 is merged |
+| Sat night | stopped | Rehearsal of 2 hours or more on pathe, with a kill |
+| **Sun Dec 20** | Fixes. **Feature freeze at night** | 6-hour rehearsal |

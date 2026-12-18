@@ -1586,6 +1586,274 @@ Test: new `test/docs/readme.test.ts`, offline: every command of the parser and e
 
 Done when the test passes, each claim in the three documents has a file or a recorded result behind it, and `docs/DECISIONS.md` has an entry.
 
+## T79 · Clean up after a kill
+Kind: agent
+Needs: T78
+Verify: `timeout 1200 pnpm check`
+
+After `kill -9`, work that `run` started keeps going. Omega starts Tirion in its own process group (`runSpawnedCommand` in `node_modules/@future-agi/omega-core/dist/sandbox.js`, `detached` on Linux and macOS), and StrykerJS and mutmut run through `execFile` (`src/git/command.ts`). The restarted run then starts a second Tirion, and `withWorktree` (`src/git/worktree.ts`) removes the worktree that the old one still writes in. Temp folders from `src/adapters/shared.ts` (`nightaudit-*` under `os.tmpdir()`) are never removed after a kill, and `git worktree prune` is never run.
+
+- New module `src/heartbeat/leftovers.ts` with `cleanLeftovers(deps): Promise<LeftoverReport>`, called by `run` (`src/cli/run.ts`) after it holds the ledger lock and before the first step. Only the process that holds the lock may clean, so a second `run` that exits because of the lock touches nothing.
+- **Processes:** on Linux read `/proc/<pid>/cwd` (`fs.readlink`) for every pid in `/proc`; a process whose working directory is inside `<repo>/.nightaudit/worktrees/` or inside a `nightaudit-*` temp folder is a leftover. Never the current process or its parent. Send its process group `SIGTERM` (`process.kill(-pgid, ...)`; read the pgid from field 5 of `/proc/<pid>/stat`), wait up to 10 s, then `SIGKILL`. A pid that is gone, or `EPERM`, is skipped and logged. On macOS, where there is no `/proc`, skip this part and log one line saying so.
+- **Temp folders:** remove `nightaudit-*` folders under `os.tmpdir()` older than one hour by `mtime`, and only those owned by the current user (`stat.uid === process.getuid()`).
+- **Worktrees:** `git worktree prune` with the argument array of `src/git/command.ts`, then remove folders under `.nightaudit/worktrees/` that `git worktree list --porcelain` no longer knows.
+- Log one line: `cleaned up after the last run: N processes, N temp folders, N worktrees`, or nothing when all are 0. Add the counts to the run log (`src/heartbeat/run-log.ts`).
+- Inject the process table and the clock (an interface `ProcessTable { list(): Proc[]; kill(pgid, signal): void }`) so the unit tests use a fake. No real process is killed in a unit test.
+
+Unit tests: a leftover Tirion in a worktree is killed with SIGTERM, then SIGKILL when it stays; the current process and a process outside the folders are never touched; a pid that vanishes between the listing and the kill; a young temp folder stays and an old one goes; a foreign user's folder stays; prune is called; macOS skips the process part.
+
+Docs: README "The pull-the-plug drill" (one sentence: a restart first stops what the killed run left running); `docs/DECISIONS.md`.
+
+Done when a restarted run after `kill -9` never has two Tirions or two StrykerJS runs on one commit, and leaves no stale temp folders or worktrees.
+
+## T80 · A lost connection waits instead of parking
+Kind: agent
+Needs: T79
+Verify: `timeout 1200 pnpm check`
+
+A DNS drop in WSL of a few minutes parks a commit until a person runs `nightaudit retry --machine`. After Tirion's own three retries (`src/tirion/run.ts`), `classifyTirion` in `src/pipeline/failure.ts` returns `NEEDS_REPAIR` for `connection-lost`, which is not retried, and `recordFailure` in `src/pipeline/steps.ts` parks at once.
+
+- In `classifyTirion`, `connection-lost` becomes a temporary failure of the machine, so the step-level waits in `src/pipeline/steps.ts` (1, 5, 15 minutes) apply before it parks. `interrupted` and a busy provider keep their behaviour. A refusal or a failure of the commit is never retried.
+- At the start of `run`, after T79's cleanup: put each commit of **this night** (`src/report/night.ts`) that is parked for a machine reason back into the queue, **once per commit and night**. Reuse what `nightaudit retry --machine` does (`chooseMachineFailures` in `src/cli/retry.ts`): move the shared part into a function both call. Record it with a ledger effect keyed `${night}:${sha}:auto-retry`, so a second restart in the same night does not retry it again and nothing loops.
+- Log `retrying 2 commits parked for a machine reason: abc1234, def5678`. The report counts them as retried (the field from T23/T27, if there is one; otherwise add `autoRetried` to the night's data and one line under "Commits parked").
+- A commit parked with a suspected bug, a refusal, or a guardrail is never retried automatically.
+
+Unit tests: a lost connection that comes back after the 1-minute wait finishes the step; one that never comes back parks after the last wait; a machine-parked commit is retried once at the next start, and not at a third start; a commit parked for its own reason stays parked; a machine-parked commit from the night before is not retried.
+
+Docs: README "Limits" (parking after a lost connection no longer needs a person within the same night) and "Every night"; `docs/DECISIONS.md`.
+
+Done when a network outage shorter than the step waits loses no commit, and a machine-parked commit gets exactly one automatic retry per night.
+
+## T81 · Skipped checks are no pass
+Kind: agent
+Needs: T78
+Verify: `timeout 1200 pnpm check`
+
+`src/git/github.ts` counts `SKIPPED` and `NEUTRAL` as passed (`PASSED`), and `overallState` returns `passed` when nothing failed. A pull request whose CI jobs were all skipped by an `if:` therefore counts as green, and under `tests-only` it merges although no test ran.
+
+- `overallState` returns `passed` only when at least one check concluded `SUCCESS`. When every check is `SKIPPED` or `NEUTRAL`, the new state is `"no-run"`; add it to `PullRequestChecks["state"]`.
+- The Gatekeeper (`src/pipeline/gatekeeper.ts`) treats `no-run` like a missing check: it waits the normal time, then parks with the reason `CI ran no check: every check was skipped`. It never merges on `no-run`.
+- `relevantChecks` (`src/pipeline/required-checks.ts`) keeps working: with `requiredChecks`, a required check that was skipped is `no-run` too, never passed.
+- The SonarQube gate rule is unchanged.
+
+Unit tests (table in `test/git/github.test.ts`): all success; success plus skipped; only skipped; only neutral; skipped plus failed (failed wins); pending plus skipped. A World test: a pull request with only skipped checks is parked, not merged, with that reason.
+
+Docs: README "Merge policies and guardrails" (a merge needs at least one check that ran and passed); `docs/DECISIONS.md`.
+
+Done when no pull request merges unless at least one CI check really ran and passed, as well as the quality gate.
+
+## T82 · An interrupted Slack post does not fail the night
+Kind: agent
+Needs: T78
+Verify: `timeout 1200 pnpm check`
+
+When a kill lands while the Slack message is being posted, the effect stays `started`. Its lookup in `src/report/publish.ts` always throws ("an earlier try was interrupted ..."), so every later publish that night throws and `run` exits 1, which the schedule records as a failed night.
+
+- The lookup no longer throws. It settles the effect as `{ posted: true, uncertain: true }` and logs `Slack: an earlier try was interrupted and may have posted; not sent again`. Never post twice: the rule stays that a missing message is better than two.
+- `run` exits 0 in that case. The report's "Needs you" section (`src/report/needs.ts`) gets one line: `The Slack message may not have been posted; check the channel.`; the run log records it.
+- Extend `SlackResult` with `uncertain?: boolean`. Keep `refusedPosts` as it is.
+
+Unit tests: after a kill during the post, the next run exits 0 and posts nothing; a third run also exits 0 and posts nothing; the report shows the line; a normal post is unchanged; a webhook that answers with an error still exits 1 (that is not an interruption).
+
+Docs: README "What you get in the morning" (one sentence); `docs/DECISIONS.md`.
+
+Done when a kill during the Slack post can no longer turn the rest of the night red.
+
+## T83 · A retried fix is pushed
+Kind: agent
+Needs: T78
+Verify: `timeout 1200 pnpm check`
+
+Effects survive a retry (`src/ledger/view.ts`). When `nightaudit retry` starts a commit again from the Fixer (`candidateOf` in `src/cli/retry.ts`), the Fixer makes a new commit, but the push effect `${sha}:${source}:push` in `src/pipeline/gatekeeper.ts` and the pull-request effect return the old head and the old pull request. Nothing pushes the new head, `waitForChecks` waits 30 minutes for checks on a commit GitHub never saw, and the commit is parked again.
+
+- Put the short SHA of the fix's head in the push effect key: `${sha}:${source}:push:${shortSha(head)}` (and the same for `push-repair`). Keep reading the old key form, so a ledger written before this change still counts as pushed for its own head.
+- When the branch on the remote has another head than `fix.head` (the `ls-remote` lookup that is already there), push with `--force-with-lease=refs/heads/<branch>:<remote head>`. Only branches named `nightaudit/*` may be force-pushed; assert this and throw otherwise.
+- The pull-request effect stays one per branch: the existing pull request gets the new head through the push. Add a pull request comment `Night Audit retried this fix: new head abc1234.` through the existing comment effect, keyed with the new head.
+
+Unit tests: retry from the Fixer pushes the new head with a lease and does not open a second pull request; a restart after the push does not push again; an old-format key still counts; a branch outside `nightaudit/` is refused; the lease is the head that `ls-remote` returned.
+
+Docs: README section on `retry`; `docs/DECISIONS.md`.
+
+Done when `nightaudit retry <sha>` after a parked fix pushes the new fix to the same pull request and the Gatekeeper judges the new head.
+
+## T84 · Doctor checks WSL
+Kind: agent
+Needs: T78
+Verify: `timeout 1200 pnpm check`
+
+The official run happens in WSL2 on a laptop. WSL stops when Windows sleeps, and can stop when the last terminal closes. `nightaudit doctor` (`src/doctor/local.ts`) does not look at this.
+
+- New check `wsl` in `src/doctor/local.ts`, shown only when `/proc/sys/kernel/osrelease` contains `microsoft` (case-insensitive). On other systems the check is not listed.
+- With `--hours N` above 1, it is a **WARN** with the advice: keep a WSL terminal open for the whole run; switch off sleep on mains power (`powercfg /change standby-timeout-ac 0` in Windows); in `%UserProfile%\.wslconfig` do not set a short `vmIdleTimeout`. Without `--hours`, it is **OK** with the kernel version.
+- If the file `/mnt/c/Users/<user>/.wslconfig` is readable and sets `vmIdleTimeout` below the hours asked for, the check is a **FAIL** naming the value. Find the Windows user through `$USERPROFILE` passed via `WSLENV` if present, otherwise skip that part. Never fail when `/mnt/c` is missing.
+- Read files through injected functions so the tests need no WSL.
+
+Unit tests: not WSL (no check); WSL without hours (OK); WSL with `--hours 7` (WARN with the advice); `.wslconfig` with `vmIdleTimeout=60000` and `--hours 7` (FAIL); a missing `/mnt/c`.
+
+Docs: README "Doctor" and "Windows (WSL2)"; `docs/DECISIONS.md`.
+
+Done when `nightaudit doctor --hours 7` in WSL tells the operator what keeps WSL alive for the night.
+
+## T93 · Third demo fork: pathe
+Kind: agent
+Needs: T78
+Verify: `timeout 1200 pnpm check && grep -q "unjs/pathe" scripts/setup-forks.sh && grep -q "pathe" scripts/reset-forks.sh && grep -q "pathe" docs/FORKS.md`
+
+No live run has had a SonarQube issue to fix: ufo and humanize use the organisation's default profile "Sonar way core", and nothing in their remaining history raises an issue it checks. The operator searched upstream histories with the open-source SonarJS rules: in `unjs/pathe`, `1492827` (2 hits) and `55a21be` (4 hits) add regular expressions with super-linear runtime (rule `typescript:S8786`, which "Sonar way core" has; it is open on ufo's `src/parse.ts:181`). The 45 first-parent commits from `7534c0c` to upstream's tip `bc7477a` have 18 that touch `src/`, many of them fixes. Scripts and docs only.
+
+- `scripts/setup-forks.sh`: add `setup unjs/pathe "${PATHE_FIX:-7534c0cba5c688c255d39b338847f7a99ca406d1}"`, so the fork's `main` starts at its parent `c885fe6adf89b7e54b445a219d54f7602ca92e84`. Same as ufo in every other way: SonarQube project `<organization>_pathe`, secret, `Night Audit CI` workflow, `nightaudit.yml` with `language: typescript`, `scope.include: ["src/**"]`, `merge: tests-only`, `agents.model: claude-plan`. Add a way to set up one fork only (`--only pathe`, as `reset-forks.sh` has), so ufo and humanize are not touched.
+- pathe's own `test` script runs `pnpm lint` first. The CI workflow and the adapter must run Vitest directly (`vitest run`), as for ufo. If the Night Audit CI template would run `pnpm test`, write the command explicitly in pathe's setup commit.
+- `scripts/reset-forks.sh`: `pathe_base="${PATHE_BASE:-c885fe6adf89b7e54b445a219d54f7602ca92e84}"`, a `case` entry, and `--only pathe`. Disable every workflow except `Night Audit CI`, as for the others.
+- `docs/FORKS.md`: a row for pathe (filled in by the operator after the real setup: leave the CI and gate cells as `not set up yet`), the replay window (`nightaudit replay --upstream upstream/main --from 7534c0cba5c688c255d39b338847f7a99ca406d1 --count 45`), and why this fork exists, in two sentences: the two commits with S8786 and that the issues come from real upstream history. `docs/DEMO.md` and `README.md` "Replay mode disclosure": name the third fork.
+- Tests: if `test/scripts/` has tests for these scripts, extend them for the new fork and `--only`; otherwise run `bash -n` on both scripts in a unit test.
+
+Done when `scripts/setup-forks.sh --only pathe` and `scripts/reset-forks.sh --only pathe` exist for the operator to run, and the docs name the window and why.
+
+## T85 · Honest labels in the report
+Kind: agent
+Needs: T78
+Verify: `timeout 1200 pnpm check`
+
+Two labels in the morning report say more than the data does.
+
+1. **Bots are counted as AI agents.** `src/git/authorship.ts` treats every `[bot]` author as an agent, so Renovate and Dependabot updates appear as "agent-written" (the rehearsal report on ufo said "16 agent-written" for 16 dependency updates).
+   - Replace `isAgentAuthored` with `authorKind(authorship): "agent" | "bot" | "human"`. `agent`: the coding agents in `AGENT_EMAILS` and `AGENT_NAMES` (Claude, Codex, Cursor, Aider, OpenHands, Copilot's coding agent, Devin, Jules and the others there). `bot`: any other `[bot]` name or address, such as `renovate[bot]`, `dependabot[bot]` or `github-actions[bot]`. A commit with a human author and an agent co-author is `agent`, as today.
+   - `IntakeResult.agentAuthored` becomes `author: "agent" | "bot" | "human"` (`src/pipeline/types.ts`). Old ledger entries with `agentAuthored` are still read: `true` maps to `agent`.
+   - Report (`src/report/content.ts`, `build.ts`, `trends.ts`, `card.ts`, `slack.ts`, `html.ts`): "31 commits (15 human, 16 bot)"; the "agent-written" count only counts `agent`. The commit list shows `(bot)`.
+2. **Survivors are called "likely equivalent" without a verdict.** The report says every survivor that Tirion tried is likely equivalent "except those marked undecided". Say "likely equivalent" only for a survivor that the triage agent (`src/agents/triage.ts`) or the mutant memory (`src/agents/mutant-memory.ts`) called equivalent. Otherwise say "Tirion tried N times and could not kill it" and list it under "Needs you" only if it is on a `mustNeverBreak` path. Put the reason next to each survivor.
+
+Unit tests: `authorKind` as a table (renovate, dependabot, github-actions, Claude Code co-author, Copilot agent, a person named Claude); reading an old ledger; the report lines for both labels; the Markdown snapshot.
+
+Docs: README "What you get in the morning"; `docs/DECISIONS.md`.
+
+Done when a report of dependency updates says "bot", not "agent-written", and "likely equivalent" appears only with a verdict behind it.
+
+## T86 · The analyst shows which SonarQube tools it called
+Kind: agent
+Needs: T78
+Verify: `timeout 1200 pnpm check`
+
+The analyst brief (`src/agents/analyst-brief.ts`) may list test gaps and duplication as soon as the coverage or duplication tool was **offered** (DECISIONS T40: "whether the agent really called the tool is not checked"). A judge cannot see that SonarQube was read.
+
+- In `wrap()` of `src/agents/sonar-tools.ts`, record every call: tool name, its MCP name (`remote`), whether it answered, and its duration. Return the record with the tools, for example `sonarTools(...)` returns `{ tools, calls(): SonarToolCall[] }`.
+- In `checkBrief`/`writeBrief`, drop `testGaps` unless `sonar_coverage` was really called for that file, and duplication unless `sonar_duplication` was. Add `sonarCalls: SonarToolCall[]` to `AnalystBrief`.
+- Show it:
+  - In Tirion's prompt (`src/tirion/prompts.ts`, the advice section): one line `The analyst read SonarQube: show_rule (2), get_file_coverage_details (1).`
+  - In the pull request body (`src/pipeline/pull-text.ts`): the same line under the analyst's advice.
+  - In the report's evidence chain (`src/report/chain.ts`): `SonarQube MCP: 3 calls` per commit.
+  - As attributes of the agent's trace through the existing trace sink.
+- With `agents.model: none`, nothing changes.
+
+Unit tests: a fake MCP; a brief whose model claims gaps without calling the tool loses them; one that called the tool keeps them; the counts in the prompt, the pull request body and the chain; a tool that threw is recorded as not answered.
+
+Docs: README "The six agents" (one sentence); `docs/DECISIONS.md` (amend T40).
+
+Done when every brief shows which SonarQube tools the agent really called, and claims that need a tool exist only when it was called.
+
+## T87 · README says what the agents really are
+Kind: agent
+Needs: T85, T86
+Verify: `timeout 1200 pnpm check && grep -q "six stages" README.md && grep -q "three agents" README.md`
+
+The README overstates the agents, and a judge who reads the code will notice. Docs only, plus one test of the README if there is a docs test in `test/docs/`.
+
+- Rename the section "The six agents" to "Six stages, three agents". Say plainly: Intake, Mutator, Gatekeeper and Reporter are fixed code; the Fixer runs Tirion; three Omega agents ask a model for advice: the analyst brief, the mutant triage and the reviewer. List what each may and may not decide, with the file. The decisions that matter (which lines may change, what merges) are fixed code, on purpose. Say why: the result must not depend on a prompt.
+- Fix the sentence "The Fixer asks a model" (README line 35): the Fixer runs Tirion.
+- Say that the agents are off unless `agents.model: claude-plan`, that `init` writes `none`, and that both demo forks set `claude-plan`.
+- `docs/DECISIONS.md` T37 says agent traces go to Future AGI "with the prompts", while README "Traces" says events hold no prompts. Check `src/trace.ts` and make both say what the code does (content capture is off unless `OMEGA_FI_CAPTURE_CONTENT=1`, per `node_modules/@future-agi/omega-core/dist/futureagi-tracing.d.ts`).
+- Update the table of contents and any link to the old anchor (`grep -rn "six-agents" README.md docs/`).
+
+Done when the README names exactly three model agents, and README and DECISIONS agree on what a trace holds.
+
+## T88 · Spans for SonarQube, Tirion and the gate in Omega traces
+Kind: agent
+Needs: T87
+Verify: `timeout 1200 pnpm check`
+
+The Omega trace shows the workflow steps and the agents, but not what happens inside a step. Omega has `withCustomSpan(name, attributes, fn)` (`node_modules/@future-agi/omega-core/dist/custom-spans.d.ts`). It records only "under the active agent run, tool or custom span", otherwise it just runs `fn`.
+
+- **First, prove it records.** Write a unit test that runs `runBatch` (`src/pipeline/workflow.ts`) with an `InMemoryTraceSink` and a step that calls `withCustomSpan`, and checks that a `span.custom` event is in the sink. If it is not recorded inside a tool step, do not build the rest: write `withCustomSpan inside a workflow tool step: FAIL` with the reason in `docs/SPIKES.md` and `docs/DECISIONS.md`, and stop there.
+- If it records, wrap these, each with JSON attributes (never a token, never file content):
+  - `sonar.analysis` around `waitForAnalysis` and `newIssues` in `src/pipeline/analyst.ts`: `{ commit, issues, onTouchedLines }`.
+  - `tirion.run` around each Tirion run in `src/pipeline/ask-tirion.ts`: `{ commit, purpose: "kill-mutants" | "fix-issues" | "repair", exitCode, outcome, sessionId }`.
+  - `mutation.run` in `src/pipeline/mutator.ts`: `{ commit, tool: "stryker" | "mutmut", mutants, killed, survived }`.
+  - `gate.check` around `waitForChecks` and the gate read in `src/pipeline/gatekeeper.ts`: `{ commit, pullRequest, ci, gate, failedConditions }`.
+  - `merge.decision`: `{ commit, policy, merged, reason }`.
+- In the README "Traces", show how the chain reads in a trace: SonarQube → analyst agent → Tirion → gate → merge. Say that with `FI_API_KEY` and `FI_SECRET_KEY` the same spans reach Future AGI, and that prompts go there only with `OMEGA_FI_CAPTURE_CONTENT=1`.
+- Add `OMEGA_FI_CAPTURE_CONTENT` to the env list in `nightaudit doctor` output as informational (OK whether set or not).
+
+Unit tests: the spike test above; each span is recorded with its attributes in the World test; no attribute contains the fake token; spans are skipped without error when no trace sink is set.
+
+Done when one commit's trace shows the SonarQube read, the Tirion runs, the gate and the merge decision as spans under its workflow steps.
+
+## T89 · An agent writes the repair brief after a failed gate
+Kind: agent
+Needs: T88
+Verify: `timeout 1200 pnpm check`
+
+When CI or the quality gate fails on a fix, `collectFailure` (`src/pipeline/gate-failure.ts`) gathers the failed checks, log excerpts and the gate's failed conditions, and fixed code turns them into Tirion's repair prompt (`src/pipeline/repair.ts`, `src/tirion/prompts.ts`). No agent reads them. The organisers' strongest shape is: Omega agents read SonarQube results and hand changes to Tirion.
+
+- New `src/agents/repair-brief.ts`, built like `src/agents/analyst-brief.ts` and run through `askAgent` (`src/agents/run-agent.ts`): input is the `GateFailure`, the new SonarQube issues on the pull request (`sonar.newIssues({ pullRequest })`) and the diff stat. The agent may use the SonarQube MCP tools from `src/agents/sonar-tools.ts` (`show_rule` for each failed rule) with the call record of T86.
+- Output, checked by fixed code: `{ cause: string (max 300 chars), steps: string[] (max 5), issueKeys: string[] }`. Keys that are not in the input are dropped, as in `checkBrief`. The brief is advice: the repair prompt keeps the fixed facts, and the brief is added as a section `Advice from the repair agent`. Without a model, or when the agent fails, the fixed prompt goes alone, as today.
+- It counts against `agents.maxCallsPerCommit`.
+- Show it: in the pull request comment that announces the repair, in the report's evidence chain (`repair brief: model` or `rules`), in the "Agents" table of the report (`src/report/agents.ts`), and as a span `agent.repair-brief` (T88).
+
+Unit tests: a fake model that returns a valid brief, an invalid key, a too-long cause; no model; a model that times out; the prompt with and without the brief; the evidence chain line.
+
+Docs: README "Six stages, three agents" becomes "four agents"; `docs/DECISIONS.md`.
+
+Done when a red pull request goes back to Tirion with a brief that an Omega agent wrote from SonarQube's failed conditions, and the run does the same as today without a model.
+
+## T90 · SonarQube confirms the fixes, and security hotspots
+Kind: agent
+Needs: T89
+Verify: `timeout 1200 pnpm check`
+
+Two SonarQube signals are missing. The report says "with a fix merged" but never asks SonarQube whether the issue is gone (README "What you get in the morning"), and security hotspots are not read at all.
+
+- **Confirmation.** New `SonarClient.issueStates(keys: string[]): Promise<Map<string, "open" | "closed" | "unknown">>` in `src/sonar/client.ts`, through `GET api/issues/search` with `issues=<comma-separated keys>` and `ps=500` (confirmed in SonarQube Cloud's `api/webservices/list`; `statuses` is deprecated, read `issueStatus` or `resolution` from the reply). At the start of the Reporter, ask for every issue key with a fix merged **this night or the night before** that is not yet confirmed. Record the answer in the ledger (effect key `${night}:${key}:confirmed`) so it is asked once.
+  - Report: "SonarQube issues: 3 found, 2 fixed and **confirmed closed by SonarQube**, 1 waiting". An issue still open after a merged fix goes to "Needs you" with its link.
+- **Hotspots.** New `SonarClient.newHotspots(touched)` through `GET api/hotspots/search` with `projectKey`, `sinceLeakPeriod=true`, `status=TO_REVIEW` and `files` (the touched paths). This endpoint has no `branch` parameter on SonarQube Cloud, so it reads the main branch; call it only for `main`, never for a pull request. Keep only hotspots on touched lines (reuse `issuesOnTouchedLines` or its line logic).
+  - Hotspots are **not** sent to Tirion to fix: they need a person's review. Put them under "Needs you" with `vulnerabilityProbability`, rule, file:line and link, and in the analyst brief's input as context.
+- Fakes in `test/` for both endpoints with replies shaped like the real ones. No network.
+
+Unit tests: confirm closed, still open, unknown key, asked once per night; hotspots on and off touched lines; the report lines; pagination stops at 500 keys per request.
+
+Docs: README "What you get in the morning" and "Limits" (remove "not confirmed after merge"); `docs/DECISIONS.md`.
+
+Done when the report says which fixes SonarQube itself confirmed closed, and lists new security hotspots on changed lines for a person to review.
+
+## T91 · Workflow diagram and guardrails from Omega
+Kind: agent
+Needs: T90
+Verify: `timeout 1200 pnpm check && grep -q "flowchart" README.md`
+
+Two cheap, visible uses of Omega.
+
+- **Diagram.** Omega's `workflowToMermaid(workflow, options)` (`node_modules/@future-agi/omega-core/dist/workflow-mermaid.d.ts`) draws a workflow as Mermaid text without running it. Split the workflow definition out of `runBatch` in `src/pipeline/workflow.ts` into `defineBatchWorkflow(shas)` so it can be drawn without a runner. New command `nightaudit workflow --diagram [--commits 2]` prints the Mermaid text for a batch of two example commits (`direction: "LR"`). Put its output in the README under "Every night", in a ```mermaid block, with the sentence "Generated by `nightaudit workflow --diagram` from the real workflow definition." A unit test checks that the README block equals the command's output, so it cannot go stale.
+- **Guardrails.** Give the agents in `src/agents/run-agent.ts` (analyst brief, triage, reviewer, and the repair brief of T89) the Omega guardrail `{ id: "no-secrets", description: "No credentials in input or answer", severity: "block", builtin: "secrets" }` (`GuardrailPolicy` in `node_modules/@future-agi/omega-core/dist/types.d.ts`). A blocked run counts as the agent failing: the fixed rules decide, and the log says `guardrail no-secrets blocked the <agent> agent`. Count blocks in the "Agents" table of the report.
+
+Unit tests: the diagram for two commits contains each stage once per commit and the reporter; the README test above; a fake model answer containing a fake token (`ghp_` followed by 36 letters) is blocked and the rules decide; a clean answer passes.
+
+Docs: README "Every night" (the diagram) and "Six stages, ... agents" (the guardrail); `docs/DECISIONS.md`.
+
+Done when the README shows the real workflow as a diagram that a test keeps current, and every agent runs with Omega's secrets guardrail.
+
+## T92 · Evaluate the agents with Omega evals
+Kind: agent
+Needs: T91
+Verify: `timeout 1200 pnpm check`
+
+Future AGI builds evaluation tools, and Omega has `EvalRunner` (`node_modules/@future-agi/omega-core/dist/evals.d.ts`: `new EvalRunner({ runtime, agent, judgeProvider })`, `run(suite, { repeats })`, judges such as `output.contains`, `output.regex`, `tool.called`, `model.judge`). Night Audit's agents are not evaluated.
+
+- New folder `evals/` with two suites as JSON (`EvalSuite`): `triage.json`, at least 6 cases of surviving mutants with the expected verdict (`breaks` or `equivalent`; take real ones from `test/fixtures` and from the ufo rehearsal survivor in `docs/ACCEPTANCE.md`), and `reviewer.json`, at least 6 cases of a Tirion change, of which 3 weaken a test (removed assertion, `expect(true)`, a skipped test) and must be objected to. Judges: `output.regex` on the verdict; for the analyst cases where a tool must be called, `tool.called`.
+- New script `scripts/eval-agents.ts` and `pnpm eval:agents`: runs both suites with the Claude plan model of `src/agents/claude-model.ts`, `repeats: 3`, and writes `docs/EVALS.md`: score per suite, pass rate per case, date, model. It uses the plan, so it runs only with `NIGHTAUDIT_LIVE=1`, never in `pnpm check`.
+- A unit test runs both suites with a fake `ModelProvider` that answers correctly, and one that answers wrongly, and checks the scores; and that both JSON files pass `assertEvalSuite`.
+
+Docs: README new short section "Evaluating the agents" with the command and a link to `docs/EVALS.md`; `docs/DECISIONS.md`. `docs/EVALS.md` starts with "Not run yet" until the operator runs it.
+
+Done when `pnpm eval:agents` scores the triage and reviewer agents on fixed cases and writes the result to `docs/EVALS.md`.
+
 ## T20 · Official run, video, submission
 Kind: manual
 
@@ -1594,7 +1862,9 @@ Live checks that became possible after T55. Skip what was not merged. Run them f
 - [ ] One real Slack message with blocks and the report card (T60, T62).
 - [ ] `nightaudit demo`, once with an empty cache and once again, with the times (T66). `npx github:Ishaan2053/night-audit --version` in an empty folder (T67). Start the workflow `action-demo` on GitHub (T68).
 - [ ] The live tests for Mocha and node:test (T72, T73).
-- [ ] Rehearsal of 2 hours or more on the humanize fork, then one of 6 hours on ufo. Write the results into `docs/ACCEPTANCE.md`.
+- [ ] Set up the pathe fork (T93): `scripts/setup-forks.sh --only pathe`, then fill its row in `docs/FORKS.md`.
+- [ ] Rehearsal of 2 hours or more on the pathe fork, with one `kill -9`: `nightaudit run --hours 3`, then `nightaudit replay --upstream upstream/main --from 7534c0cba5c688c255d39b338847f7a99ca406d1 --count 45 --interval 4m`. Expected: SonarQube reports `typescript:S8786` on the changed lines of `1492827` and `55a21be`, the analyst agent reads them and Tirion opens fix pull requests with the gate result. This is the video's SonarQube scene; if SonarQube reports nothing there, write that down.
+- [ ] Then the 6-hour rehearsal on ufo. Write the results of both into `docs/ACCEPTANCE.md`. Humanize is left out: nothing in its history raises a SonarQube issue.
 - [ ] Self-audit from the second clone: `node src/cli/index.ts run --since 554bb25 --hours 7`. It merges pull requests that change only tests.
 
 Official run, night of Monday Dec 21:

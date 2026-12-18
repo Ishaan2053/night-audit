@@ -20,7 +20,9 @@ function testsById(report: Record<string, unknown>): Map<string, TestRef> {
   const tests = new Map<string, TestRef>();
   for (const [file, value] of Object.entries(asRecord(report["testFiles"]))) {
     for (const test of asArray(asRecord(value)["tests"]).map(asRecord)) {
-      tests.set(asText(test["id"]), { file, name: normalizeTestName(asText(test["name"])) });
+      const name = normalizeTestName(asText(test["name"]));
+      // The runner for Node's tests names a test by its file: all that is known is the file.
+      tests.set(asText(test["id"]), { file, name: name === file ? "" : name });
     }
   }
   return tests;

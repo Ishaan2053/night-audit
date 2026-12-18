@@ -5,6 +5,7 @@ import { CommandError, runCommand } from "../git/command.ts";
 import { trimToBudget } from "./budget.ts";
 import { asRecord, readReport } from "./json.ts";
 import { runPackageManager } from "./node-install.ts";
+import { globLiteral } from "./node-test-runner.ts";
 import { findPackage, type NodeRunner } from "./node-tests.ts";
 import { discoverMutants } from "./stryker-discover.ts";
 import { parseStrykerReport } from "./stryker-report.ts";
@@ -52,19 +53,31 @@ export function checkMochaVersion(repo: string): void {
   }
 }
 
-/** Mocha has no option to run only the tests that import a file. */
+/** Mocha and Node's test runner have no option to run only the tests that import a file. */
 function findsRelatedTests(runner: NodeRunner): boolean {
-  return runner !== "mocha";
+  return runner === "vitest" || runner === "jest";
 }
 
-function runnerOptions(runner: NodeRunner, related: boolean) {
-  switch (runner) {
+/** Node's own tests run through Stryker's runner for TAP, one file at a time. */
+function strykerRunner(runner: NodeRunner): string {
+  return runner === "node" ? "tap" : runner;
+}
+
+function pluginName(runner: NodeRunner): string {
+  return `@stryker-mutator/${strykerRunner(runner)}-runner`;
+}
+
+function runnerOptions(run: Pick<StrykerRun, "runner" | "testFiles">, related: boolean) {
+  switch (run.runner) {
     case "vitest":
       return { vitest: { related } };
     case "jest":
       return { jest: { enableFindRelatedTests: related } };
     case "mocha":
       return {};
+    case "node":
+      // The default `nodeArgs` start each file with Stryker's hook, which records coverage.
+      return { tap: { testFiles: (run.testFiles ?? []).map(globLiteral) } };
   }
 }
 
@@ -79,7 +92,7 @@ function findInstalled(repo: string, plugin: string): StrykerTool | undefined {
 
 /** What `ensureStryker` installs for a runner. */
 export function strykerPackages(runner: NodeRunner): string[] {
-  const packages = [CORE, `@stryker-mutator/${runner}-runner`].map((name) => `${name}@${STRYKER_VERSION}`);
+  const packages = [CORE, pluginName(runner)].map((name) => `${name}@${STRYKER_VERSION}`);
   packages.push(`typescript@${TYPESCRIPT_VERSION}`);
   // npm would otherwise add Mocha 12 for the plugin's peer dependency.
   if (runner === "mocha") packages.push(`mocha@${MOCHA_VERSION}`);
@@ -96,7 +109,7 @@ export async function ensureStryker(
   toolDir: string,
   env: NodeJS.ProcessEnv,
 ): Promise<StrykerTool> {
-  const plugin = `@stryker-mutator/${runner}-runner`;
+  const plugin = pluginName(runner);
   const installed = findInstalled(repo, plugin);
   if (installed !== undefined) return installed;
 
@@ -137,10 +150,12 @@ export interface StrykerRun {
   workDir: string;
   workers: number;
   env: NodeJS.ProcessEnv;
+  /** For Node's test runner: the test files, relative to the repository. */
+  testFiles?: readonly string[] | undefined;
 }
 
 export interface StrykerLimits {
-  /** Run only tests that import a mutated file. Ignored for Mocha. */
+  /** Run only tests that import a mutated file. Ignored for Mocha and Node's test runner. */
   related: boolean;
   /** Time for the whole run. */
   timeoutMs: number;
@@ -153,7 +168,7 @@ export function strykerConfig(
 ) {
   const related = limits.related && findsRelatedTests(run.runner);
   return {
-    testRunner: run.runner,
+    testRunner: strykerRunner(run.runner),
     plugins: [run.tool.plugin],
     reporters: ["json"],
     jsonReporter: { fileName: join(run.workDir, "mutation.json") },
@@ -165,7 +180,7 @@ export function strykerConfig(
     ignorePatterns: ["/.nightaudit"],
     // The first test run uses one worker. Stryker's own limit of 5 minutes is too short for a slow suite.
     dryRunTimeoutMinutes: Math.max(MIN_DRY_RUN_MINUTES, Math.ceil(limits.timeoutMs / 60_000)),
-    ...runnerOptions(run.runner, related),
+    ...runnerOptions(run, related),
     // Without related tests Stryker then ends without a report instead of failing; see runStryker.
     ...(related ? { allowEmpty: true } : {}),
     allowConsoleColors: false,
@@ -204,7 +219,7 @@ async function runOnce(run: StrykerRun, files: readonly FileRanges[], limits: St
 /**
  * Tests the mutants in the given lines, as many as the budget allows. Only related tests run. When
  * there are none, all tests run, so that the mutants in an untested file are reported too. Mocha
- * always runs all tests, in one run.
+ * and Node's test runner always run all tests, in one run.
  */
 export async function runStryker(
   run: StrykerRun,

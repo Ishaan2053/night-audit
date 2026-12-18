@@ -553,7 +553,7 @@ nightaudit replay --once                    # one more commit, then stop
 | | Supported | Not yet |
 |---|---|---|
 | Languages | TypeScript, JavaScript, Python 3.10+ | everything else |
-| Test runners | Vitest, Jest, Mocha 10 and 11, pytest, unittest (through pytest) | Mocha 12 and older than 10; unittest suites that rely on `load_tests` or on a runner of their own, such as Django's `manage.py test` |
+| Test runners | Vitest, Jest, Mocha 10 and 11, `node --test`, pytest, unittest (through pytest) | Mocha 12 and older than 10; `node --test` with `--import`, `--require` or a loader; unittest suites that rely on `load_tests` or on a runner of their own, such as Django's `manage.py test` |
 | Repositories | one package, on GitHub, tests under about 3 minutes | monorepos, GitLab, Bitbucket |
 | Environments | Linux, macOS, Windows through WSL2 | native Windows |
 
@@ -567,6 +567,9 @@ nightaudit replay --once                    # one more commit, then stop
 - With Mocha, StrykerJS runs all tests for every mutant: Mocha cannot pick the tests that import a file. The
   workflow from `nightaudit init` runs Mocha without coverage; set up coverage for SonarQube by hand, such as
   with c8 writing `coverage/lcov.info`.
+- With `node --test`, StrykerJS runs every test file for every mutant, one file at a time, so large suites
+  are slow. A kill is known per file only: the report names the test file, not the test. Test files are the
+  test paths that import `node:test`.
 - mutmut skips module-level code, nested classes and most decorated functions.
 - "Agent-written" in the report comes from the commit's author and co-author lines, and from the line
   `Implemented by Tirion (headless)` that `autobuild.sh` writes into its commits. An agent that leaves none

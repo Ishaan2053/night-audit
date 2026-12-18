@@ -3,6 +3,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { CommandError, runCommand } from "../git/command.ts";
 import type { NodeProject } from "../init/detect.ts";
 import { asArray, asRecord, asText, readReport } from "./json.ts";
+import { runNodeTestRunner } from "./node-test-runner.ts";
 import type { TestCase, TestRef, TestRun } from "./types.ts";
 
 const TEST_TIMEOUT_MS = 10 * 60_000;
@@ -99,7 +100,7 @@ function binOf(dir: string, name: string): string {
 }
 
 /** Starts the runner's own script with Node: package managers leave it running on a timeout. */
-function runnerArgs(repo: string, runner: NodeRunner, report: string): string[] {
+function runnerArgs(repo: string, runner: Exclude<NodeRunner, "node">, report: string): string[] {
   const dir = findPackage(repo, runner);
   if (dir === undefined) throw new Error(`${runner} is not installed in the repository`);
   switch (runner) {
@@ -112,13 +113,14 @@ function runnerArgs(repo: string, runner: NodeRunner, report: string): string[] 
   }
 }
 
-/** Runs the whole suite. `workDir` is an empty directory for the report. */
+/** Runs the whole suite. `workDir` is an empty directory for the report. Node runs its own runner. */
 export async function runNodeTests(
   repo: string,
   runner: NodeRunner,
   workDir: string,
   env: NodeJS.ProcessEnv,
 ): Promise<TestRun> {
+  if (runner === "node") return runNodeTestRunner(repo, workDir, env);
   const report = join(workDir, "tests.json");
   let failure: CommandError | undefined;
   try {

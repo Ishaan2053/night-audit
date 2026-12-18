@@ -11,7 +11,7 @@ interface ProjectLayout {
 
 export interface NodeProject extends ProjectLayout {
   language: "typescript";
-  testRunner: "vitest" | "jest" | "mocha";
+  testRunner: "vitest" | "jest" | "mocha" | "node";
   packageManager: PackageManager;
   /** package.json names the package manager version. */
   pinsPackageManager: boolean;
@@ -98,7 +98,17 @@ function detectNodeRunner(
   const hasJest = "jest" in dependencies || "jest" in manifest || files.some((name) => name.startsWith("jest.config."));
   if (hasJest) return "jest";
   const hasMocha = "mocha" in dependencies || files.some((name) => name.startsWith(".mocharc."));
-  return hasMocha ? "mocha" : undefined;
+  if (hasMocha) return "mocha";
+  return typeof script === "string" && runsNodeTest(script) ? "node" : undefined;
+}
+
+const NODE_TEST = /\bnode\b.*\s--test(?![\w-])/;
+/** Options that load code before the tests, such as a TypeScript loader, which StrykerJS would leave out. */
+const PRELOAD = /(?:^|\s)(?:--import|--require|-r|--loader|--experimental-loader)(?:[\s=]|$)/;
+
+/** The test script runs Node's own test runner, with nothing loaded before it. */
+export function runsNodeTest(script: string): boolean {
+  return NODE_TEST.test(script) && !PRELOAD.test(script);
 }
 
 function detectPackageManager(dir: string, manifest: Record<string, unknown>) {
@@ -236,7 +246,7 @@ export function detectProject(dir: string): DetectedProject {
   const project = detectNode(dir) ?? detectPython(dir);
   if (project !== undefined) return project;
   if (existsSync(join(dir, "package.json"))) {
-    throw new DetectionError("Found package.json but no supported test runner (Vitest, Jest or Mocha)");
+    throw new DetectionError("Found package.json but no supported test runner (Vitest, Jest, Mocha or node --test)");
   }
   if (PYTHON_MARKERS.some((name) => existsSync(join(dir, name)))) {
     throw new DetectionError("Found a Python project but no supported test runner (pytest or unittest)");

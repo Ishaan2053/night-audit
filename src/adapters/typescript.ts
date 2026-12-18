@@ -3,6 +3,7 @@ import { delimiter, dirname } from "node:path";
 import { detectNode, type NodeProject } from "../init/detect.ts";
 import { installArgs, runPackageManager } from "./node-install.ts";
 import { isMutable, isNodeTestPath, nodeTestFile } from "./node-paths.ts";
+import { findNodeTestFiles, NO_NODE_TESTS } from "./node-test-runner.ts";
 import { runNodeTests } from "./node-tests.ts";
 import { runBaseline, withoutSecrets, withTempDir } from "./shared.ts";
 import { nodeTestCommand } from "./test-command.ts";
@@ -70,10 +71,13 @@ class NodeRepoAdapter implements RepoAdapter {
     const { testRunner: runner } = this.#project;
     const { mutationWorkers: workers, toolDir } = this.#options;
     if (runner === "mocha") checkMochaVersion(this.#repo);
+    const testFiles = runner === "node" ? findNodeTestFiles(this.#repo) : undefined;
+    if (testFiles?.length === 0) {
+      return { status: "unsupported", reason: NO_NODE_TESTS, mutants: [], skipped: [] };
+    }
     const tool = await ensureStryker(this.#repo, runner, toolDir, this.#env);
-    return withTempDir((workDir) =>
-      runStryker({ repo: this.#repo, runner, tool, workDir, workers, env: this.#env }, mutable, budget),
-    );
+    const run = { repo: this.#repo, runner, tool, workers, env: this.#env, testFiles };
+    return withTempDir((workDir) => runStryker({ ...run, workDir }, mutable, budget));
   }
 
   isTestPath(path: string): boolean {
@@ -89,7 +93,7 @@ class NodeRepoAdapter implements RepoAdapter {
   }
 }
 
-/** TypeScript and JavaScript with Vitest, Jest or Mocha, mutated by StrykerJS. */
+/** TypeScript and JavaScript with Vitest, Jest, Mocha or Node's test runner, mutated by StrykerJS. */
 export function createTypeScriptAdapter(options: TypeScriptAdapterOptions): LanguageAdapter {
   return {
     language: "typescript",

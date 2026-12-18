@@ -201,6 +201,9 @@ describe("accountKills", () => {
     ["an unstable test", [unstable], "flakyKills"],
     ["a stable and an unstable test", [unstable, stable], "killed"],
     ["a test with the same name in another file", [{ ...unstable, file: "test/b.test.ts" }], "killed"],
+    ["the file of an unstable test", [{ file: "test/a.test.ts", name: "" }], "flakyKills"],
+    ["another file", [{ file: "test/b.test.ts", name: "" }], "killed"],
+    ["its file and a stable file", [{ file: "test/a.test.ts", name: "" }, { file: "test/b.test.ts", name: "" }], "killed"],
   ] as const)("handles a kill by %s", (_title, killedBy, list) => {
     const killed = mutant({ status: "killed", killedBy: [...killedBy] });
     expect(accountKills([killed], [unstable])).toEqual({ ...empty, [list]: [killed] });

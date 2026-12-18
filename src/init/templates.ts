@@ -103,7 +103,13 @@ const NODE_TEST = {
     "vitest run --coverage.enabled --coverage.reporter=text --coverage.reporter=lcov --coverage.reportsDirectory=coverage",
   jest: "jest --coverage --coverageReporters=text --coverageReporters=lcov --coverageDirectory=coverage",
   mocha: "mocha",
-} as const satisfies Record<NodeProject["testRunner"], string>;
+} as const satisfies Record<Exclude<NodeProject["testRunner"], "node">, string>;
+
+/** Node's runner does not create the directory for its report and crashes without it. */
+const NODE_TEST_STEPS = [
+  "- run: mkdir -p coverage",
+  "- run: node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=coverage/lcov.info",
+];
 
 function nodeSteps(project: NodeProject): string[] {
   const { packageManager } = project;
@@ -118,6 +124,7 @@ function nodeSteps(project: NodeProject): string[] {
       `    ${add} "@vitest/coverage-v8@$version"`,
     );
   }
+  if (project.testRunner === "node") return [...steps, ...NODE_TEST_STEPS];
   return [...steps, `- run: ${exec} ${NODE_TEST[project.testRunner]}`];
 }
 

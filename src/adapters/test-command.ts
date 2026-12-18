@@ -30,6 +30,8 @@ function nodeRunner(runner: NodeProject["testRunner"], file: string): string {
       return `jest --runTestsByPath ${file}`;
     case "mocha":
       return `mocha ${file}`;
+    case "node":
+      return `node --test ${file}`;
     default: {
       const unknown: never = runner;
       throw new Error(`Unknown test runner ${String(unknown)}`);
@@ -44,7 +46,9 @@ function nodeRunner(runner: NodeProject["testRunner"], file: string): string {
 export function nodeTestCommand(project: CommandProject, file: string): string | undefined {
   const path = shellPath(file);
   if (path === undefined) return undefined;
-  return `${nodeInstall(project)} && ${NODE_EXEC[project.packageManager]} ${nodeRunner(project.testRunner, path)}`;
+  // Node is not a dependency of the repository, so it needs no exec prefix.
+  const exec = project.testRunner === "node" ? "" : `${NODE_EXEC[project.packageManager]} `;
+  return `${nodeInstall(project)} && ${exec}${nodeRunner(project.testRunner, path)}`;
 }
 
 /** Runs one test file in the Python environment that the person already has. */

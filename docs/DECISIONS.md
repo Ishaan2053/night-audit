@@ -1,5 +1,23 @@
 # Decisions
 
+## T73: node:test runner
+
+- `node --test` is detected from the test script only, after Vitest, Jest and Mocha, and not when the script
+  passes `--import`, `--require`, `-r` or a loader: StrykerJS's TAP runner starts each file with its own hook
+  and the default `nodeArgs`, so that code would not load.
+- Test files are test paths that contain `node:test`. They must also end in `.js`, `.mjs`, `.cjs`, `.ts`,
+  `.mts` or `.cts` (not `.d.ts`), so a note under `test/` that names `node:test` is not run.
+- Node and StrykerJS read the test files as globs; glob characters in a path become classes of one character.
+  A path that starts with `-` gets `./` for Node.
+- Node has no JSON reporter, so `scripts/nightaudit_node_reporter.mjs` writes one JSON line per test. Node
+  loads a reporter through its default export, so this file has one; the rule against default exports covers
+  only TypeScript code, and the ESLint config treats `.mjs` like `.js`.
+- StrykerJS's TAP runner names the killing test by its file. Such a kill gets an empty test name, like a file
+  that did not load, and `accountKills` treats it as unstable when any test in that file is unstable.
+- Without test files, `runTests()` throws and `mutate()` returns `unsupported`.
+- The `init` workflow uses Node's own coverage with the lcov reporter; it runs `mkdir -p coverage` first,
+  because Node does not create the directory.
+
 ## T72: Mocha up to version 11
 
 - StrykerJS 10.1.1 fails with Mocha 12, although the peer range of its Mocha runner allows it. `mutate()`

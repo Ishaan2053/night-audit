@@ -26,6 +26,25 @@ describe("buildReport", () => {
     expect(report.survivors.map(({ commit, line }) => [commit, line])).toEqual([["1111111", 9], ["2222222", 30]]);
   });
 
+  it("has the repairs of pull requests, and the budget after the last one", () => {
+    const entries = busyNight();
+    const keys = entries.flatMap((item) => ("key" in item ? [item.key] : []));
+    const good = keys.find((key) => key.endsWith(":analyst:pr"))?.split(":")[0] ?? "";
+    const used = { minutes: 9, mutants: 22, tirionRuns: 5 };
+    const repairs = [
+      done(`${good}:mutator:repair`, { state: "fixed", head: "e".repeat(40), first: "CI is not green", used: { ...used, tirionRuns: 4 } }),
+      done(`${good}:analyst:repair`, { state: "refused", reason: "Tirion changed nothing", first: "CI is not green", used }),
+    ];
+    const report = buildReport([...repairs, ...entries], NIGHT);
+    expect(report.pulls).toMatchObject([
+      { number: 1, repair: "repaired once after: CI is not green" },
+      { number: 2, repair: "one repair was tried: Tirion changed nothing" },
+      { number: 3 },
+    ]);
+    expect(report.pulls[2]).not.toHaveProperty("repair");
+    expect(report.used.tirionRuns).toBe(buildReport(entries, NIGHT).used.tirionRuns + 3);
+  });
+
   it.each([
     [{ errors: 3 }, ["1111111"]],
     [{}, []],

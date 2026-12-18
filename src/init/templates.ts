@@ -24,6 +24,7 @@ repo: ${scalar(identity.repo)}
 mainBranch: ${scalar(identity.mainBranch)}
 language: ${project.language} # auto | typescript (also JavaScript) | python
 merge: tests-only # tests-only | none | all
+repair: true # let Tirion repair a red pull request once
 scope:
   include: [${include.join(", ")}]
   mustNeverBreak: [] # hints for the fixer, such as "auth" or "money math"

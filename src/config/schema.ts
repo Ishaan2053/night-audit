@@ -14,6 +14,8 @@ export interface NightAuditConfig {
   mainBranch: string;
   language: Language;
   merge: MergePolicy;
+  /** Let Tirion repair a red pull request of a fix once. */
+  repair: boolean;
   scope: { include: string[]; mustNeverBreak: string[] };
   sonar: { organization: string; projectKey: string };
   budgets: {
@@ -180,7 +182,7 @@ class Section {
   }
 }
 
-const ROOT_KEYS = ["repo", "mainBranch", "language", "merge", "scope", "sonar", "budgets", "report", "agents"];
+const ROOT_KEYS = ["repo", "mainBranch", "language", "merge", "repair", "scope", "sonar", "budgets", "report", "agents"];
 const BUDGET_KEYS = ["minutesPerCommit", "mutantsPerCommit", "maxAttemptsPerMutant", "mutationWorkers", "planWaitHours"];
 const AGENT_KEYS = ["model", "claudeModel", "timeoutSec", "maxCallsPerCommit", "review", "remember"];
 
@@ -199,6 +201,7 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
     mainBranch: root.optional("mainBranch", BRANCH, "main"),
     language: root.optional("language", oneOf(LANGUAGES), "auto"),
     merge: root.optional("merge", oneOf(MERGE_POLICIES), "tests-only"),
+    repair: root.optional("repair", BOOLEAN, true),
     scope: {
       include: scope.optional("include", textList("must be a list of one or more glob patterns", 1), ["src/**"]),
       mustNeverBreak: scope.optional("mustNeverBreak", textList("must be a list of short descriptions", 0), []),

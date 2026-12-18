@@ -1,5 +1,26 @@
 # Decisions
 
+## T47: Repair once and check again
+
+- `requiredChecks` does not exist in the config yet (T76 adds it), so every failed check counts.
+- A repair starts only when the first decision is `park`, a check failed or the gate is `failed`, the commit has
+  minutes and Tirion runs left, and `collectFailure` found something. Its checks are read once more, for the job
+  links; if the head moved meanwhile, there is no repair.
+- `first` is the reason of the first decision, such as `CI is not green`. `PullOutcome.repair` is
+  `repaired once after: <first>` or `one repair was tried: <problem>`; a parked pull request has the reason
+  `<first> (one repair was tried: <problem>)`. The report shows `repair` next to the reason; for a parked
+  Gatekeeper it is read from the repair effect.
+- Errors that `classifyFailure` finds to be the machine's are thrown as `StepFailure` too, not only a
+  `StepFailure` or a machine-parked Tirion run: otherwise a failed installation in the repair worktree would be a
+  final refusal. `StepLeftOpen` passes through. The repair effect then stays `started`; its reconcile says it did
+  not happen, so the next try repairs again, from the first head that GitHub still shows.
+- A repair that changes nothing is refused (`Tirion changed nothing`, with up to 300 characters of its answer).
+- The repair resumes the fix's last session; its own session ids are not stored.
+- The budget of the commit after a repair is stored in the effect's result; `buildReport` takes the last of
+  these, in the order of the fixes, else the Fixer's.
+- The Gatekeeper logs `<url>: repair fixed|refused` and `<url>: repair pushed`; the kill tests use these lines.
+  The fake World tells a repair by its prompt and reports the event `tirion repair`.
+
 ## T46: What failed on a pull request
 
 - A check's `url` is `detailsUrl` of a check run, else `targetUrl` of a commit status. Only a URL with

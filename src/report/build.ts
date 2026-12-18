@@ -4,6 +4,7 @@ import type { PullRequestRef } from "../git/github.ts";
 import type { LedgerEntry } from "../ledger/entries.ts";
 import { LedgerView } from "../ledger/view.ts";
 import { mutantKey, NOTHING_USED, spend, type CommitBudget } from "../pipeline/guardrails.ts";
+import type { RepairResult } from "../pipeline/repair.ts";
 import { shortSha, type CommitStage, type Fix, type FixSource, type StageResults } from "../pipeline/types.ts";
 import { finishedCommits, nightOf } from "./night.ts";
 import { createRedactor, redactEntry } from "./redact.ts";
@@ -22,6 +23,8 @@ export interface ReportedPull extends PullRequestRef {
   state: "merged" | "waiting" | "suspected-bug";
   /** Why it was merged or not. */
   reason: string;
+  /** What the one repair by Tirion led to. Missing when there was none. */
+  repair?: string;
 }
 
 export interface SuspectedBug {
@@ -77,6 +80,7 @@ interface Audit {
   sha: string;
   results: Partial<StageResults>;
   pulls: ReportedPull[];
+  used: Partial<CommitBudget>;
 }
 
 function resultsOf(view: LedgerView, sha: string): Partial<StageResults> {
@@ -107,15 +111,34 @@ function pullOf(view: LedgerView, sha: string, fix: Fix, { gatekeeper }: Partial
     return [{ ...common, state: "suspected-bug", reason: "new tests fail on the current code" }];
   }
   const merged = view.effectStatus(`${sha}:${fix.source}:merge`).state === "done";
-  const reason = gatekeeper?.pulls.find((pull) => pull.source === fix.source)?.reason;
+  const outcome = gatekeeper?.pulls.find((pull) => pull.source === fix.source);
   const fallback = merged ? "merged before the commit was parked" : "the commit is parked";
-  return [{ ...common, state: merged ? "merged" : "waiting", reason: reason ?? fallback }];
+  const repair = outcome?.repair ?? describeRepair(repairOf(view, sha, fix.source));
+  return [{ ...common, state: merged ? "merged" : "waiting", reason: outcome?.reason ?? fallback, ...(repair !== undefined && { repair }) }];
+}
+
+function repairOf(view: LedgerView, sha: string, source: FixSource): RepairResult | undefined {
+  const status = view.effectStatus(`${sha}:${source}:repair`);
+  // Only `repairFix` records this key.
+  return status.state === "done" ? (status.result as unknown as RepairResult) : undefined;
+}
+
+/** For a parked Gatekeeper, which has no outcome of the pull request. */
+function describeRepair(repair: RepairResult | undefined): string | undefined {
+  if (repair === undefined) return undefined;
+  return repair.state === "fixed" ? `repaired once after: ${repair.first}` : `one repair was tried: ${repair.reason}`;
+}
+
+/** The totals are cumulative: a repair counts on from the Fixer, a second one from the first. */
+function usedOf(view: LedgerView, sha: string, results: Partial<StageResults>): Partial<CommitBudget> {
+  const repairs = (results.fixer?.fixes ?? []).flatMap(({ source }) => repairOf(view, sha, source)?.used ?? []);
+  return repairs.at(-1) ?? (results.fixer ?? results.mutator)?.used ?? {};
 }
 
 function auditOf(view: LedgerView, sha: string): Audit {
   const results = resultsOf(view, sha);
   const fixes = results.fixer?.fixes ?? [];
-  return { sha, results, pulls: fixes.flatMap((fix) => pullOf(view, sha, fix, results)) };
+  return { sha, results, pulls: fixes.flatMap((fix) => pullOf(view, sha, fix, results)), used: usedOf(view, sha, results) };
 }
 
 function describeCommit({ sha, results: { intake } }: Audit): ReportedCommit {
@@ -225,8 +248,8 @@ export function buildReport(
       .filter(({ sha }) => shas.includes(sha))
       .map(({ sha, stage, reason }) => ({ sha: shortSha(sha), stage, reason })),
     flakyTests: uniqueTests(audits.flatMap(({ results }) => results.mutator?.baseline.flaky ?? [])),
-    // The Fixer continues the count of the Mutator.
-    used: audits.reduce((used, { results }) => spend(used, (results.fixer ?? results.mutator)?.used ?? {}), NOTHING_USED),
+    // The Fixer continues the count of the Mutator, and a repair that of the Fixer.
+    used: audits.reduce((used, audit) => spend(used, audit.used), NOTHING_USED),
     agents: agentsUsed(audits),
   };
 }

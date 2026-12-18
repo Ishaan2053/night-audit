@@ -95,6 +95,17 @@ describe("schedule install", () => {
     expect(await schedule("install", NIGHT)).toMatchObject({ code: 1, err: expect.stringContaining("nightaudit init") as string });
     expect([table, existsSync(join(cwd, ".nightaudit"))]).toEqual([OTHERS, false]);
   });
+
+  it("refuses a CLI in the npx cache and advises a clone, before it writes anything", async () => {
+    const cli = "/home/me/.npm/_npx/0123abcd/node_modules/night-audit/dist/cli/index.js";
+    expect(await schedule("install", NIGHT, { cli })).toMatchObject({ code: 1, err: expect.stringContaining("clone") as string });
+    expect([table, existsSync(join(cwd, ".nightaudit"))]).toEqual([OTHERS, false]);
+  });
+
+  it("puts the given CLI in the entry", async () => {
+    await schedule("install", NIGHT, { cli: "/opt/night-audit/dist/cli/index.js" });
+    expect(table).toContain("'/opt/night-audit/dist/cli/index.js' schedule tick");
+  });
 });
 
 describe("schedule remove", () => {

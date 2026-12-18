@@ -1,4 +1,4 @@
-import packageJson from "../../package.json" with { type: "json" };
+import { readFileSync } from "node:fs";
 import type { Env } from "../config/load.ts";
 import { runDoctor } from "./doctor.ts";
 import { runDrillCommand } from "./drill.ts";
@@ -10,6 +10,12 @@ import { runReport } from "./report.ts";
 import { runRetry } from "./retry.ts";
 import { runSchedule } from "./schedule.ts";
 import { runStatus } from "./status.ts";
+
+/** Read at run time: `package.json` is outside `src/`, the root of the build. `dist/` has the same depth. */
+function packageVersion(): string {
+  const manifest = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
+  return manifest.version;
+}
 
 export interface CliContext {
   cwd: string;
@@ -58,7 +64,7 @@ export async function main(argv: readonly string[], output: CliOutput, context?:
       output.out(helpText());
       return EXIT_OK;
     case "version":
-      output.out(packageJson.version);
+      output.out(packageVersion());
       return EXIT_OK;
     case "error":
       output.err(parsed.message);

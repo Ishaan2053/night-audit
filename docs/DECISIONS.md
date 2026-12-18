@@ -13,6 +13,12 @@
 - `@future-agi/omega-sdk` was removed: nothing imports it.
 - CI builds and runs `--version` and `drill` from `dist/`; Vitest does not build, as `tsc` can outlast its
   time limit.
+## T69: Python unittest projects
+
+- mutmut 3.10.0 has no unittest runner, so pytest runs `unittest.TestCase` suites. `testRunner` stays
+  `"pytest"` and the workflow installs pytest. Only detection changed: a marker file plus a test file that
+  pytest collects by default (`test_*.py`, `*_test.py`) mentioning both `unittest` and `TestCase`.
+- The 300-file limit counts test files that are read; files are visited in name order.
 
 ## T66: Demo command
 

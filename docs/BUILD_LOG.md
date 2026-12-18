@@ -68,3 +68,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T65 | Demo tools and canned services | 2026-12-18 08:29:57 | sess_b6a1c02eaf1241b7 | 1 |
 | T66 | Demo command | 2026-12-18 08:51:06 | sess_eb4be0ad1025078d | 1 |
 | T67 | Start with npx from GitHub | 2026-12-18 09:23:25 | sess_d6c4292a21a8d286 | 1 |
+| T69 | Python unittest projects | 2026-12-18 09:59:56 | sess_8ff6de1ef984fdf1 | 1 |

@@ -81,7 +81,8 @@ scans from CI were accepted.
 
 **Night Audit cannot merge on the humanize fork** while these upstream workflows are on, because it merges
 only when every check on a pull request passes. `scripts/reset-forks.sh` disables them, with all other
-workflows of upstream:
+workflows of upstream. Instead of disabling them, the fork's `nightaudit.yml` can list the checks that count,
+`requiredChecks: [test-and-scan]`; then the upstream workflows may stay red without blocking a merge:
 
 | Workflow | Why it fails on the fork |
 |---|---|

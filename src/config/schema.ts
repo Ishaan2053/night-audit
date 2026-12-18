@@ -17,6 +17,8 @@ export interface NightAuditConfig {
   /** Let Tirion repair a red pull request of a fix once. */
   repair: boolean;
   scope: { include: string[]; mustNeverBreak: string[] };
+  /** Names of the check jobs that must pass for a merge. Empty: every check. */
+  requiredChecks: string[];
   sonar: { organization: string; projectKey: string };
   budgets: {
     minutesPerCommit: number;
@@ -193,7 +195,7 @@ class Section {
   }
 }
 
-const ROOT_KEYS = ["repo", "mainBranch", "language", "merge", "repair", "scope", "sonar", "budgets", "report", "agents", "fuzz"];
+const ROOT_KEYS = ["repo", "mainBranch", "language", "merge", "repair", "scope", "requiredChecks", "sonar", "budgets", "report", "agents", "fuzz"];
 const BUDGET_KEYS = ["minutesPerCommit", "mutantsPerCommit", "maxAttemptsPerMutant", "mutationWorkers", "planWaitHours"];
 const AGENT_KEYS = ["model", "claudeModel", "timeoutSec", "maxCallsPerCommit", "review", "remember"];
 const FUZZ_KEYS = ["enabled", "maxFunctions", "runsPerProperty", "minutesPerCommit"];
@@ -219,6 +221,7 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
       include: scope.optional("include", textList("must be a list of one or more glob patterns", 1), ["src/**"]),
       mustNeverBreak: scope.optional("mustNeverBreak", textList("must be a list of short descriptions", 0), []),
     },
+    requiredChecks: root.optional("requiredChecks", textList("must be a list of check names", 0), []),
     sonar: {
       organization: sonar.required("organization", SONAR_KEY),
       projectKey: sonar.required("projectKey", SONAR_KEY),

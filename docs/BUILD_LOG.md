@@ -75,3 +75,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T73 | node:test runner | 2026-12-18 12:30:04 | sess_c20a62feaef943c7 | 1 |
 | T74 | Fuzzing in config and adapters | 2026-12-18 12:51:05 | sess_5fd0fb3fe2c2d127 | 1 |
 | T75 | Fuzzing in the pipeline | 2026-12-18 13:15:12 | sess_a41023e54c937cc8 | 1 |
+| T76 | Required checks in the config | 2026-12-18 13:36:33 | sess_9b50052f1f9ecd4b | 1 |

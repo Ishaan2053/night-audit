@@ -231,6 +231,11 @@ describe("other workflows", () => {
     });
   });
 
+  it("names requiredChecks as the other way out", async () => {
+    gh.runs.set("2", [failure]);
+    expect(await finding("other workflows")).toMatchObject({ fix: expect.stringContaining("requiredChecks in nightaudit.yml") as string });
+  });
+
   it("ignores disabled workflows, running ones and Night Audit's own", async () => {
     gh.runs.set("nightaudit.yml", [failure]);
     gh.runs.set("2", [{ headSha: HEAD, status: "queued", conclusion: "" }]);

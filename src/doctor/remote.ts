@@ -183,7 +183,7 @@ function otherWorkflowsCheck(gh: Gh, config: NightAuditConfig, workflows: () => 
       if (failing.length === 0) return { status: "ok", detail: `no other active workflow fails on ${config.mainBranch}` };
       const names = failing.map(({ name, path }) => `${name} (${path})`).join(", ");
       const disable = failing.map(({ id }) => `'gh workflow disable ${id} -R ${config.repo}'`).join(", ");
-      const fix = `fix or disable them (${disable}): a failing check blocks the merge of every fix`;
+      const fix = `fix or disable them (${disable}), or list the checks that count under requiredChecks in nightaudit.yml: a failing check blocks the merge of every fix`;
       return { status: "warn", detail: `failing on ${config.mainBranch}: ${names}`, fix };
     },
   };

@@ -28,6 +28,7 @@ repair: true # let Tirion repair a red pull request once
 scope:
   include: [${include.join(", ")}]
   mustNeverBreak: [] # hints for the fixer, such as "auth" or "money math"
+requiredChecks: [] # names of the check jobs that must pass, such as test-and-scan; empty: every check
 sonar:
   organization: ${scalar(identity.organization)}
   projectKey: ${scalar(identity.projectKey)}

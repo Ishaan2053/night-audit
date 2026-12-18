@@ -64,3 +64,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T61 | Draw the report card | 2026-12-18 06:49:02 | sess_e692b7a3a1f6f397 | 1 |
 | T62 | Publish the report card | 2026-12-18 07:26:52 | sess_1a1a969dda8127e4 | 1 |
 | T63 | Hostile drill | 2026-12-18 07:48:27 | sess_7895e1ba60329b18 | 1 |
+| T64 | Demo sample repository and report notice | 2026-12-18 08:10:41 | sess_f51bc3f3f946a1bb | 1 |

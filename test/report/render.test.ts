@@ -38,6 +38,29 @@ describe("the outputs", () => {
     }
   });
 
+  it("show a notice under the title and in the card, escaped, also on a quiet night", () => {
+    const notice = "A demo <b>& no</b> account.";
+    for (const report of [buildReport(busyNight(), NIGHT), buildReport([], NIGHT)]) {
+      const md = renderMarkdown(report, { notice, card: "2026-12-18.png" }).split("\n");
+      expect(md.slice(0, 4)).toEqual(["# Night Audit, night of 2026-12-18", "", `> ${notice}`, ""]);
+      expect(md[4]).toMatch(/^!\[/);
+      const html = renderHtml(report, { notice });
+      const card = html.slice(html.indexOf('<section class="card">'), html.indexOf("</section>"));
+      expect(card).toContain(">A demo &lt;b&gt;&amp; no&lt;/b&gt; account.</p>");
+      expect(html).not.toContain("<b>&");
+    }
+    expect(renderMarkdown(buildReport([], NIGHT), { notice: "one\n\ntwo" })).toContain("> one\n>\n> two\n");
+  });
+
+  it("stay the same without a notice", () => {
+    for (const report of [buildReport(busyNight(), NIGHT), buildReport([], NIGHT)]) {
+      expect(renderMarkdown(report, {})).toBe(renderMarkdown(report));
+      expect(renderHtml(report, { trends: [] })).toBe(renderHtml(report));
+      expect(renderHtml(report)).not.toContain('class="notice"');
+      expect(renderMarkdown(report)).not.toContain("\n> ");
+    }
+  });
+
   it("open with the headline and what needs a person, each problem once", () => {
     const { md, html } = render(busyNight());
     const lines = md.split("\n");

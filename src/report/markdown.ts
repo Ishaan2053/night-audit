@@ -67,10 +67,16 @@ function cardLine(report: NightReport, file: string): string {
   return `![${alt}](${encodeURI(file)})`;
 }
 
+/** The notice as a quote, every line of it. */
+function noticeQuote(notice: string | undefined): string[] {
+  if (notice === undefined) return [];
+  return [notice.trimEnd().split("\n").map((line) => (line.trim() === "" ? ">" : `> ${line}`)).join("\n")];
+}
+
 /** The report as a Markdown file. It has no time of writing, so the same night gives the same text. */
 export function renderMarkdown(report: NightReport, options: RenderOptions = {}): string {
   const card = options.card === undefined ? [] : [cardLine(report, options.card)];
-  const title = [`# Night Audit, night of ${report.night}`, ...card].join("\n\n");
+  const title = [`# Night Audit, night of ${report.night}`, ...noticeQuote(options.notice), ...card].join("\n\n");
   if (isQuiet(report)) return `${title}\n\n${QUIET}\n`;
   const rows = Object.values(facts(report)).map(({ label, value }) => `| ${label} | ${value} |`);
   const table = ["| | |", "|---|---|", ...rows].join("\n");

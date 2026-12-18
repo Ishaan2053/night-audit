@@ -212,6 +212,10 @@ export class World {
   visibility: string | Error = "PRIVATE";
   /** How often `gh repo view` was asked. */
   repoViews = 0;
+  /** Shown in the report. */
+  notice: string | undefined;
+  /** Where the report's links point. */
+  repoUrl: string | undefined;
   /** Called for every line of output and for some moments within a step. */
   onEvent: (event: string) => void = () => undefined;
   /** Does the work in the worktree. `call` counts from 1. An answer to an objection changes nothing. */
@@ -267,7 +271,15 @@ export class World {
       ...(this.reviewer && { reviewer: this.reviewer }),
       ...(this.sonarMcp && { sonarMcp: this.sonarMcp }),
     };
-    const overrides = { gh: this.#runGh, clock: this.clock, services, send: this.#send, toPng: this.toPng };
+    const overrides = {
+      gh: this.#runGh,
+      clock: this.clock,
+      services,
+      send: this.#send,
+      toPng: this.toPng,
+      ...(this.notice !== undefined && { notice: this.notice }),
+      ...(this.repoUrl !== undefined && { repoUrl: this.repoUrl }),
+    };
     const code = await runRun(this.clone, this.env, options, output, overrides);
     return { code, err };
   }

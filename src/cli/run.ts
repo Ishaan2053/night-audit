@@ -62,6 +62,10 @@ export interface RunOverrides {
   clock?: Clock;
   /** Draws the card of the night. */
   toPng?: SvgToPng;
+  /** Shown in the report, such as that this is a demo. */
+  notice?: string;
+  /** Where the report's links to the repository point. `https://github.com/<repo>` by default. */
+  repoUrl?: string;
   services?: Partial<Pick<PipelineDeps, "sonar" | "tirion" | "adapters" | "agents" | "reviewer" | "sonarMcp">>;
 }
 
@@ -169,7 +173,8 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
     // Not a step of the workflow: one night can have many workflows, but has one report.
     // The finished commits can also be those of a run that was killed before it reported them.
     if (isQuiet || unreportedNights(ledger.entries()).length > 0) {
-      await publishReports({ config, secrets, git, ledger, clock, log, send: overrides.send, toPng: overrides.toPng, gh });
+      const { send, toPng, notice } = overrides;
+      await publishReports({ config, secrets, git, ledger, clock, log, send, toPng, gh, notice, repoUrl: overrides.repoUrl });
     }
     if (problem !== undefined) throw problem;
   };
@@ -182,7 +187,7 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
     } finally {
       // Only now the log has its last line. A plain run with nothing to do leaves no commit.
       const hasWorked = ledger.entries().slice(known).some(({ type }) => type === "step");
-      if (limit !== undefined || hasWorked) await publishRunLogs({ config, git, ledger, clock, log }, [...nights, nightOf(now())]);
+      if (limit !== undefined || hasWorked) await publishRunLogs({ config, git, ledger, clock, log, repoUrl: overrides.repoUrl }, [...nights, nightOf(now())]);
     }
   } finally {
     await closeTrace();

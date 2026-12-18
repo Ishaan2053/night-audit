@@ -92,6 +92,18 @@ describe("the report of a run", () => {
     expect([reportCommits(), world.slackPosts.length, queued()]).toEqual([1, 1, 1]);
   });
 
+  it("links to repoUrl and shows the notice", async () => {
+    world.notice = "A demo: nothing left this machine.";
+    world.repoUrl = "file:///tmp/demo/origin.git/";
+    fork.pushToOrigin(SOURCE_FILE, "weak\n");
+    await run();
+    const link = `file:///tmp/demo/origin.git/blob/main/${MD}`;
+    expect(world.slackPosts).toEqual([expect.objectContaining({ text: expect.stringContaining(`<${link}|Full report>`) as string })]);
+    expect(world.lines).toContainEqual(expect.stringContaining(`report committed: ${link}`));
+    expect(onMain(MD).split("\n").slice(0, 3)).toEqual([`# Night Audit, night of ${NIGHT}`, "", "> A demo: nothing left this machine."]);
+    expect(onMain(HTML)).toContain(">A demo: nothing left this machine.</p>");
+  });
+
   it("is committed again after more commits in the same night, without a second message", async () => {
     fork.pushToOrigin(SOURCE_FILE, "fine\n");
     await run();

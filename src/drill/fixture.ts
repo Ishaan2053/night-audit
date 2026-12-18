@@ -23,7 +23,8 @@ report:
   image: false
 `;
 
-function writeIn(dir: string, path: string, text: string): void {
+/** Writes `text` to `path` in `dir`, with the directories it needs. */
+export function writeIn(dir: string, path: string, text: string): void {
   mkdirSync(dirname(join(dir, path)), { recursive: true });
   writeFileSync(join(dir, path), text);
 }
@@ -53,23 +54,41 @@ const DRILL_COMMITS: readonly FixtureCommit[] = [
   },
 ];
 
+/** Who commits in a fixture. */
+export interface FixtureUser {
+  name: string;
+  email: string;
+}
+
+const DRILL_USER: FixtureUser = { name: "Night Audit drill", email: "drill@example.com" };
+
 /**
- * Creates a repository and a bare `origin`, with the config in the first commit. Returns the clone.
- * By default it has one weakly tested commit.
+ * Creates `<dir>/clone` and its bare `origin` at `<dir>/origin.git`, both on `main` and with `user`
+ * as the committer. Returns the clone, which has no commit yet.
  */
-export async function createFixture(dir: string, commits: readonly FixtureCommit[] = DRILL_COMMITS): Promise<string> {
+export async function createClone(dir: string, user: FixtureUser = DRILL_USER): Promise<Git> {
   const [clone, origin] = [cloneIn(dir), originIn(dir)];
   mkdirSync(clone, { recursive: true });
   mkdirSync(origin, { recursive: true });
   const git = openGit(clone);
   for (const [repo, ...options] of [[git], [openGit(origin), "--bare"]] as [Git, ...string[]][]) {
     await repo.run(["init", "--quiet", "--initial-branch=main", ...options]);
-    await repo.run(["config", "user.name", "Night Audit drill"]);
-    await repo.run(["config", "user.email", "drill@example.com"]);
+    await repo.run(["config", "user.name", user.name]);
+    await repo.run(["config", "user.email", user.email]);
   }
   // Origin borrows the clone's objects. Sandboxes can refuse to move them between directories.
   writeFileSync(join(origin, "objects", "info", "alternates"), `${join(clone, ".git", "objects")}\n`);
   await git.run(["remote", "add", "origin", origin]);
+  return git;
+}
+
+/**
+ * Creates a repository and a bare `origin`, with the config in the first commit. Returns the clone.
+ * By default it has one weakly tested commit.
+ */
+export async function createFixture(dir: string, commits: readonly FixtureCommit[] = DRILL_COMMITS): Promise<string> {
+  const git = await createClone(dir);
+  const clone = git.dir;
   writeIn(clone, CONFIG_FILE, CONFIG);
   writeIn(clone, ".gitignore", ".nightaudit/\nreports/\n");
   for (const { message, files } of commits) {
@@ -102,8 +121,11 @@ export function fixturePulls(dir: string): DrillPull[] {
   return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as DrillPull[]) : [];
 }
 
-/** A GitHub that keeps its pull requests in a file, so that it does not forget them at the kill. */
-export function fixtureGh(dir: string): Gh {
+/**
+ * A GitHub that keeps its pull requests in a file, so that it does not forget them at the kill. Pull
+ * requests are at `<urlBase>/pull/<n>`.
+ */
+export function fixtureGh(dir: string, urlBase = `https://github.com/${FIXTURE_REPO}`): Gh {
   const file = pullsFile(dir);
   const origin = openGit(originIn(dir));
   const load = (): DrillPull[] => fixturePulls(dir);
@@ -114,7 +136,7 @@ export function fixtureGh(dir: string): Gh {
   const create = async (branch: string): Promise<string> => {
     const pulls = load();
     const number = pulls.length + 1;
-    const url = `https://github.com/${FIXTURE_REPO}/pull/${String(number)}`;
+    const url = `${urlBase}/pull/${String(number)}`;
     const headRefOid = (await origin.run(["rev-parse", `refs/heads/${branch}`])).trim();
     const statusCheckRollup = [{ name: "test", status: "COMPLETED", conclusion: "SUCCESS" }];
     // Like a careless GitHub, it accepts a second pull request from the same branch.

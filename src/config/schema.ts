@@ -48,6 +48,15 @@ export interface NightAuditConfig {
     /** Not used yet. */
     remember: boolean;
   };
+  /** Property tests that Tirion writes for changed functions. Not used yet. */
+  fuzz: {
+    enabled: boolean;
+    /** Most functions to write properties for, per commit. */
+    maxFunctions: number;
+    /** Inputs per property. */
+    runsPerProperty: number;
+    minutesPerCommit: number;
+  };
 }
 
 export interface ConfigIssue {
@@ -184,9 +193,10 @@ class Section {
   }
 }
 
-const ROOT_KEYS = ["repo", "mainBranch", "language", "merge", "repair", "scope", "sonar", "budgets", "report", "agents"];
+const ROOT_KEYS = ["repo", "mainBranch", "language", "merge", "repair", "scope", "sonar", "budgets", "report", "agents", "fuzz"];
 const BUDGET_KEYS = ["minutesPerCommit", "mutantsPerCommit", "maxAttemptsPerMutant", "mutationWorkers", "planWaitHours"];
 const AGENT_KEYS = ["model", "claudeModel", "timeoutSec", "maxCallsPerCommit", "review", "remember"];
+const FUZZ_KEYS = ["enabled", "maxFunctions", "runsPerProperty", "minutesPerCommit"];
 
 /** Validates parsed YAML and fills in defaults. Throws a `ConfigError` listing every problem. */
 export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAuditConfig {
@@ -197,6 +207,7 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
   const budgets = root.section("budgets", BUDGET_KEYS);
   const report = root.section("report", ["markdownDir", "slackWebhookEnv", "html", "image"]);
   const agents = root.section("agents", AGENT_KEYS);
+  const fuzz = root.section("fuzz", FUZZ_KEYS);
 
   const config: NightAuditConfig = {
     repo: root.required("repo", REPO),
@@ -232,6 +243,12 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
       maxCallsPerCommit: agents.optional("maxCallsPerCommit", POSITIVE_INTEGER, 12),
       review: agents.optional("review", BOOLEAN, true),
       remember: agents.optional("remember", BOOLEAN, true),
+    },
+    fuzz: {
+      enabled: fuzz.optional("enabled", BOOLEAN, false),
+      maxFunctions: fuzz.optional("maxFunctions", POSITIVE_INTEGER, 3),
+      runsPerProperty: fuzz.optional("runsPerProperty", POSITIVE_INTEGER, 1000),
+      minutesPerCommit: fuzz.optional("minutesPerCommit", POSITIVE_INTEGER, 5),
     },
   };
   if (issues.length > 0) throw new ConfigError(source, issues);

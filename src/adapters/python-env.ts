@@ -63,7 +63,12 @@ export async function installVenv(
   await mkdir(venv, { recursive: true });
   await writeFile(join(venv, ".gitignore"), "*\n");
   // `--group` needs a newer pip than some Python versions bring.
-  for (const args of ["--upgrade pip", ...installs]) {
+  await pipInstall(repo, ["--upgrade pip", ...installs], env);
+}
+
+/** Installs every entry of `installs` with pip, into the environment that `installVenv` created. */
+export async function pipInstall(repo: string, installs: readonly string[], env: NodeJS.ProcessEnv): Promise<void> {
+  for (const args of installs) {
     await runCommand(venvPython(repo), ["-m", "pip", "install", "--no-input", ...splitArgs(args)], {
       label: `pip install ${args}`,
       timeoutMs: INSTALL_TIMEOUT_MS,

@@ -24,6 +24,7 @@ describe("parseConfig", () => {
     budgets: { minutesPerCommit: 25, mutantsPerCommit: 80, maxAttemptsPerMutant: 2, mutationWorkers: 2, planWaitHours: 6 },
     report: { markdownDir: "reports", slackWebhookEnv: "NIGHTAUDIT_SLACK_WEBHOOK", html: true, image: true },
     agents: { model: "none", claudeModel: "sonnet", timeoutSec: 120, maxCallsPerCommit: 12, review: true, remember: true },
+    fuzz: { enabled: false, maxFunctions: 3, runsPerProperty: 1000, minutesPerCommit: 5 },
   };
 
   it("fills in defaults", () => {
@@ -48,6 +49,7 @@ describe("parseConfig", () => {
       budgets: { minutesPerCommit: 1, mutantsPerCommit: 2, maxAttemptsPerMutant: 3, mutationWorkers: 4, planWaitHours: 0 },
       report: { markdownDir: "docs/audit", slackWebhookEnv: "MY_HOOK", html: false, image: false },
       agents: { model: "claude-plan", claudeModel: "claude-opus-4-5[1m]", timeoutSec: 60, maxCallsPerCommit: 3, review: false, remember: false },
+      fuzz: { enabled: true, maxFunctions: 1, runsPerProperty: 50, minutesPerCommit: 2 },
     };
     expect(parseConfig(full)).toEqual(full);
   });
@@ -93,6 +95,12 @@ describe("parseConfig", () => {
     ["agents.remember", { agents: { remember: 1 } }, "true or false"],
     ["agents.apiKey", { agents: { apiKey: "x" } }, "unknown key"],
     ["token", { token: "x" }, "unknown key"],
+    ["fuzz", { fuzz: true }, "mapping"],
+    ["fuzz.enabled", { fuzz: { enabled: "yes" } }, "true or false"],
+    ["fuzz.maxFunctions", { fuzz: { maxFunctions: 0 } }, "1 or more"],
+    ["fuzz.runsPerProperty", { fuzz: { runsPerProperty: 0 } }, "1 or more"],
+    ["fuzz.minutesPerCommit", { fuzz: { minutesPerCommit: 0 } }, "1 or more"],
+    ["fuzz.seed", { fuzz: { seed: 1 } }, "unknown key"],
     ["budgets.minutes", { budgets: { minutes: 5 } }, "unknown key"],
   ])("reports %s for %j", (path, change, reason) => {
     expect(issuesOf({ ...minimal, ...change })).toEqual([{ path, reason: expect.stringContaining(reason) as string }]);

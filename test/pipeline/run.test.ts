@@ -74,6 +74,15 @@ describe("nightaudit run", () => {
     expect(first).toMatchObject({ result: { commits: 1, merged: 1, parked: 0 } });
   });
 
+  it("runs the same with property tests turned on, which no stage uses yet", async () => {
+    fork.clone.write("nightaudit.yml", `${CONFIG}fuzz:\n  enabled: true\n`);
+    const sha = merge("weak\nfine smell\n");
+    await run();
+    expect(reasons()).toEqual([]);
+    expect(world.ledger.status(`${sha}:mutator`)).toMatchObject({ result: { counts: { killed: 1, survived: 1 } } });
+    expect(world.gh.pulls.map(({ state }) => state)).toEqual(["MERGED", "OPEN"]);
+  });
+
   it("does not audit its own merge, and says so when nothing was merged", async () => {
     merge("weak\n");
     await run();

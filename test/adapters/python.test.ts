@@ -255,4 +255,33 @@ describe("test paths", () => {
     for (const path of existing) repo.write(path, "");
     expect(open().testFileFor(source)).toBe(expected);
   });
+
+  it.each([
+    ["tests without a test directory", [], "src/shop/net/http.py", "tests/test_http_fuzz.py"],
+    ["the test directory", ["test/test_x.py"], "shop/http.py", "test/test_http_fuzz.py"],
+    ["the name of the package", [], "src/shop/__init__.py", "tests/test_shop_fuzz.py"],
+  ])("fuzzFileFor uses %s", (_label, existing, source, expected) => {
+    for (const path of existing) repo.write(path, "");
+    const adapter = open();
+    expect(adapter.fuzzFileFor(source)).toBe(expected);
+    expect(adapter.isTestPath(expected)).toBe(true);
+  });
+});
+
+describe("prepareFuzz", () => {
+  it("installs Hypothesis into the environment once for two calls", async () => {
+    repo.addVenv();
+    const adapter = open();
+    await expect(adapter.prepareFuzz()).resolves.toBe("hypothesis");
+    await expect(adapter.prepareFuzz()).resolves.toBe("hypothesis");
+    expect(repo.calls("pip").map(({ args }) => args)).toEqual([["-m", "pip", "install", "--no-input", "hypothesis>=6"]]);
+  });
+
+  it("needs the environment of install, and tries again after a failure", async () => {
+    const adapter = open();
+    await expect(adapter.prepareFuzz()).rejects.toThrow("not installed");
+    repo.addVenv();
+    await expect(adapter.prepareFuzz()).resolves.toBe("hypothesis");
+    expect(repo.calls("pip")).toHaveLength(1);
+  });
 });

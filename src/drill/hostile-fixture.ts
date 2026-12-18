@@ -154,6 +154,8 @@ function hostileAdapter(dir: string, hasSurvivor: boolean): RepoAdapter {
     mutate: (files) => Promise.resolve({ status: "tested", mutants: mutants(files), skipped: [] }),
     isTestPath: (path) => path.startsWith("test/"),
     testFileFor: () => PRICE_TEST,
+    prepareFuzz: () => Promise.resolve("fast-check"),
+    fuzzFileFor: (path) => `test/${path}.fuzz.test.ts`,
     testCommand: (file) => `pnpm exec vitest run ${file}`,
   };
 }

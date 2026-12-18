@@ -295,6 +295,10 @@ On WSL2 the cron service must be running, [see below](#windows-wsl2).
 | `agents.maxCallsPerCommit` | `12` | model calls per commit, all agents and tries together. When they are used up, the fixed rules decide. The count is in memory, so it starts again after a restart |
 | `agents.review` | `true` | with a model, let a second agent review each finished fix; it only advises |
 | `agents.remember` | `true` | let the agents keep notes between nights; not used yet |
+| `fuzz.enabled` | `false` | let Tirion write property tests (fast-check or Hypothesis) for changed functions; not used yet |
+| `fuzz.maxFunctions` | `3` | functions per commit that get property tests; not used yet |
+| `fuzz.runsPerProperty` | `1000` | inputs tried per property; not used yet |
+| `fuzz.minutesPerCommit` | `5` | working time per commit for property tests; not used yet |
 
 ## Merge policies and guardrails
 

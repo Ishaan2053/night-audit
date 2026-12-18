@@ -2,7 +2,8 @@ import { realpathSync } from "node:fs";
 import { delimiter, dirname } from "node:path";
 import { detectNode, type NodeProject } from "../init/detect.ts";
 import { installArgs, runPackageManager } from "./node-install.ts";
-import { isMutable, isNodeTestPath, nodeTestFile } from "./node-paths.ts";
+import { ensureFastCheck } from "./fuzz.ts";
+import { isMutable, isNodeTestPath, nodeFuzzFile, nodeTestFile } from "./node-paths.ts";
 import { findNodeTestFiles, NO_NODE_TESTS } from "./node-test-runner.ts";
 import { runNodeTests } from "./node-tests.ts";
 import { runBaseline, withoutSecrets, withTempDir } from "./shared.ts";
@@ -86,6 +87,17 @@ class NodeRepoAdapter implements RepoAdapter {
 
   testFileFor(sourcePath: string): string {
     return nodeTestFile(this.#repo, this.#project.testDirs, sourcePath);
+  }
+
+  /** The `.nightaudit` directory of the audited repository holds `toolDir`. */
+  async prepareFuzz(): Promise<"fast-check"> {
+    const install = (args: readonly string[], cwd: string) => runPackageManager("npm", args, cwd, this.#env);
+    await ensureFastCheck(dirname(this.#options.toolDir), install);
+    return "fast-check";
+  }
+
+  fuzzFileFor(sourcePath: string): string {
+    return nodeFuzzFile(this.#project.testDirs, sourcePath);
   }
 
   testCommand(file: string): string | undefined {

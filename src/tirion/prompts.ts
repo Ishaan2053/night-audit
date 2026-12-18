@@ -1,4 +1,5 @@
-import type { Mutant, RepoAdapter } from "../adapters/types.ts";
+import type { FuzzLibrary } from "../adapters/fuzz.ts";
+import type { FileRanges, Mutant, RepoAdapter } from "../adapters/types.ts";
 import type { AnalystBrief } from "../agents/analyst-brief.ts";
 import { modelTriage, triageOf, type Triage } from "../agents/triage.ts";
 import type { LineRange } from "../git/diff.ts";
@@ -139,6 +140,65 @@ export function killMutantsPrompt(job: KillMutantsJob): string {
       ["Parts that must never break", mustNeverBreak],
       mutantNotes(job),
       ["Rules", MUTANT_RULES],
+    ],
+  );
+}
+
+export interface FuzzJob {
+  /** Changed lines of source files. */
+  files: readonly FileRanges[];
+  adapter: Pick<RepoAdapter, "fuzzFileFor">;
+  library: FuzzLibrary;
+  /** `fuzz.maxFunctions` */
+  maxFunctions: number;
+  /** `fuzz.runsPerProperty` */
+  runs: number;
+  /** Fixes the inputs, so that a run can be repeated. */
+  seed: number;
+  mustNeverBreak?: readonly string[];
+}
+
+const FUZZ_RULES = [
+  "Write only the files listed above. Never change source code.",
+  "Every property must be one of: no exception for any input that the types allow, a round trip, idempotence, bounds of the result, or behaviour that the documentation states. Never repeat the implementation in a property.",
+  "Run the new properties. If a property fails on the current code, that is a suspected bug: never edit a failing property to make it pass; leave it as it is and report the failing input.",
+  ...COMMON_RULES,
+];
+
+function functionRules(maxFunctions: number): string[] {
+  return [
+    `Take at most ${String(maxFunctions)} exported, pure functions among the changed lines above. Pure means no I/O, time, randomness or network.`,
+    "If no function fits, write nothing and say so.",
+  ];
+}
+
+function libraryRules(library: FuzzLibrary, runs: number, seed: number): string[] {
+  if (library === "fast-check") {
+    return [
+      'Use fast-check: `import * as fc from "fast-check"`.',
+      `Check every property with \`await fc.assert(fc.property(...), { seed: ${String(seed)}, numRuns: ${String(runs)} })\`.`,
+    ];
+  }
+  return [
+    "Use Hypothesis: `from hypothesis import given, settings, strategies as st`.",
+    `Give every property \`@settings(max_examples=${String(runs)}, deadline=None, derandomize=True, database=None)\`.`,
+  ];
+}
+
+/** The job "write property tests for the changed functions". */
+export function fuzzPrompt(job: FuzzJob): string {
+  const { adapter, library, maxFunctions, runs, seed, mustNeverBreak = [] } = job;
+  const files = job.files.filter(({ ranges }) => ranges.length > 0);
+  if (files.length === 0) throw new RangeError("There are no changed lines");
+  const targets = new Set(files.map(({ path }) => adapter.fuzzFileFor(path)));
+  return buildPrompt(
+    "Write property tests for changed functions. A property is a statement that must hold for every input; " +
+      "the library tries many generated inputs and reports one that breaks it.",
+    [
+      ["Changed lines", describeAllowed(files)],
+      ["Files you may write", [...targets].map((file) => JSON.stringify(file))],
+      ["Parts that must never break", mustNeverBreak],
+      ["Rules", [...functionRules(maxFunctions), ...libraryRules(library, runs, seed), ...FUZZ_RULES]],
     ],
   );
 }

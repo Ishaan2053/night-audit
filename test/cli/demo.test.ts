@@ -56,6 +56,8 @@ function fakeAdapter(repo: string): RepoAdapter {
     mutate: (files) => Promise.resolve({ status: "tested", mutants: mutants(files), skipped: [] }),
     isTestPath: (path) => path.startsWith("test/"),
     testFileFor,
+    prepareFuzz: () => Promise.resolve("fast-check"),
+    fuzzFileFor: (source) => source.replace(/^src\/(.*)\.ts$/, "test/$1.fuzz.test.ts"),
     testCommand: (file) => `npx vitest run ${file}`,
   };
 }

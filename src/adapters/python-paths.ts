@@ -21,6 +21,13 @@ export function isPythonMutable(path: string): boolean {
   return path.endsWith(".py") && !BUILD_FILE.test(path) && !isPythonTestPath(path);
 }
 
+/** The file for the property tests of a source file: `test_<name>_fuzz.py` in the test directory. */
+export function pythonFuzzFile(testDirs: readonly string[], sourcePath: string): string {
+  const { dir, name } = posix.parse(sourcePath);
+  const subject = name === "__init__" ? (dir.split("/").at(-1) ?? name) : name;
+  return posix.join(testDirs[0] ?? "tests", `test_${subject || name}_fuzz.py`);
+}
+
 /**
  * The existing test file for a source file, or else the path for a new one. The tests of
  * `src/pkg/net/http.py` can be in `tests/pkg/net`, `tests/net` or `tests`.

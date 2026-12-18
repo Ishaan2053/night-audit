@@ -32,12 +32,32 @@ function cloneIn(dir: string): string {
   return join(dir, "clone");
 }
 
-function originIn(dir: string): string {
+/** The bare repository that the fixture pushes to, which stands in for GitHub's. */
+export function originIn(dir: string): string {
   return join(dir, "origin.git");
 }
 
-/** Creates a repository with one weakly tested commit and a bare `origin`. Returns the clone. */
-export async function createFixture(dir: string): Promise<string> {
+/** One commit of a fixture: its message and the files it writes, by path. */
+export interface FixtureCommit {
+  message: string;
+  files: Readonly<Record<string, string>>;
+}
+
+const DRILL_COMMITS: readonly FixtureCommit[] = [
+  {
+    message: "feat: free articles",
+    files: {
+      [OLD_TEST]: "// tests nothing about the price\n",
+      [SOURCE_FILE]: "export const isFree = (price: number): boolean => price <= 0;\n",
+    },
+  },
+];
+
+/**
+ * Creates a repository and a bare `origin`, with the config in the first commit. Returns the clone.
+ * By default it has one weakly tested commit.
+ */
+export async function createFixture(dir: string, commits: readonly FixtureCommit[] = DRILL_COMMITS): Promise<string> {
   const [clone, origin] = [cloneIn(dir), originIn(dir)];
   mkdirSync(clone, { recursive: true });
   mkdirSync(origin, { recursive: true });
@@ -52,15 +72,16 @@ export async function createFixture(dir: string): Promise<string> {
   await git.run(["remote", "add", "origin", origin]);
   writeIn(clone, CONFIG_FILE, CONFIG);
   writeIn(clone, ".gitignore", ".nightaudit/\nreports/\n");
-  writeIn(clone, OLD_TEST, "// tests nothing about the price\n");
-  writeIn(clone, SOURCE_FILE, "export const isFree = (price: number): boolean => price <= 0;\n");
-  await git.run(["add", "--all"]);
-  await git.run(["commit", "--quiet", "--no-gpg-sign", "--message", "feat: free articles"]);
+  for (const { message, files } of commits) {
+    for (const [path, text] of Object.entries(files)) writeIn(clone, path, text);
+    await git.run(["add", "--all"]);
+    await git.run(["commit", "--quiet", "--no-gpg-sign", "--message", message]);
+  }
   await git.run(["push", "--quiet", "origin", "main"]);
   return clone;
 }
 
-interface DrillPull {
+export interface DrillPull {
   number: number;
   url: string;
   state: "OPEN" | "MERGED";
@@ -71,11 +92,21 @@ interface DrillPull {
   statusCheckRollup: { name: string; status: string; conclusion: string }[];
 }
 
+function pullsFile(dir: string): string {
+  return join(dir, "github.json");
+}
+
+/** Every pull request that the fake GitHub of the fixture in `dir` has. */
+export function fixturePulls(dir: string): DrillPull[] {
+  const file = pullsFile(dir);
+  return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as DrillPull[]) : [];
+}
+
 /** A GitHub that keeps its pull requests in a file, so that it does not forget them at the kill. */
 export function fixtureGh(dir: string): Gh {
-  const file = join(dir, "github.json");
+  const file = pullsFile(dir);
   const origin = openGit(originIn(dir));
-  const load = (): DrillPull[] => (existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as DrillPull[]) : []);
+  const load = (): DrillPull[] => fixturePulls(dir);
   const save = (pulls: readonly DrillPull[]): void => {
     writeFileSync(file, JSON.stringify(pulls, null, 2));
   };

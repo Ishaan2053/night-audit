@@ -28,7 +28,11 @@ export const COMMANDS = {
     options: ["upstream", "from", "count", "interval"],
     flags: ["once", "plan"],
   },
-  drill: { summary: "pull-the-plug drill: kill mid-step, restart, check for duplicates", options: ["repo"] },
+  drill: {
+    summary: "pull-the-plug drill: kill mid-step, restart, check for duplicates; --hostile: a cheating Tirion",
+    options: ["repo"],
+    flags: ["hostile"],
+  },
   schedule: {
     summary: "start a run every night from cron, which calls 'tick'",
     options: ["at", "hours"],

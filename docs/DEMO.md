@@ -15,6 +15,9 @@ Three minutes or less. The outline is that of `PLAN.md` section 11.
 
 - Say that the commits are replayed. The README promises it.
 - The drill without `--repo` uses a fake GitHub, SonarQube and Tirion. Say so, or record it with `--repo`.
+- `nightaudit drill --hostile` (about 15 s) fits after the pull-the-plug drill: each row is a fake Tirion
+  that cheats once, and each is parked without a pull request. Say that Tirion, GitHub, SonarQube and the
+  test tools are fakes there; the guardrails and git are real.
 - Show a suspected bug only if a run really found one. Otherwise say what would happen and leave it out.
 - CI and SonarQube take minutes. Cut the waiting, and show that it was cut.
 - No secrets on screen: no `env`, no `~/.nightaudit.env`, no Slack webhook settings.

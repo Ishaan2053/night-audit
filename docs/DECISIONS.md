@@ -1,5 +1,19 @@
 # Decisions
 
+## T63: Hostile drill
+
+- `createFixture` takes the commits to write; the default is the one commit of the pull-the-plug drill. The
+  hostile fixture has two commits, so the SonarQube row can edit `total`, a line from the first commit.
+- The fake test tools read `test("name"` and `test.skip("name"` from the text and judge only
+  `expect(isFree(n)).toBe(b)` with the real `n <= 0`. The mutant `price < 0` is killed when a test that runs
+  and passes asserts `isFree(0)` is `true`. A commented line is no assertion.
+- Most hostile Tirions also append the honest test, so the mutant is killed and only a guardrail can stop
+  the work. Rows run one after the other: `runRun` holds a ledger lock and Omega state per run.
+- "Tirion was called" is read from the Tirion sessions that the Fixer recorded in the ledger. The reason is
+  that of the parked step; for the failing test it is the gatekeeper's `suspected bug` text.
+- `--hostile --repo` is refused in `runDrillCommand` with exit code 2, not in the parser, which has no rule
+  for options that exclude each other.
+
 ## T62: Publishing the report card
 
 - A run draws the card before it renders the Markdown, so that the report shows it only when it exists. The

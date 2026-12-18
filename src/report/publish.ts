@@ -34,10 +34,14 @@ export interface PublishDeps {
   toPng?: SvgToPng | undefined;
   /** Asks whether the repository is public. Without it, the card is not posted to Slack. */
   gh?: Gh | undefined;
+  /** Shown in the report, such as that this is a demo. */
+  notice?: string | undefined;
+  /** Where links to the repository point. `https://github.com/<repo>` by default. */
+  repoUrl?: string | undefined;
 }
 
 /** What a commit to `main` needs. */
-export type CommitDeps = Omit<PublishDeps, "secrets" | "send" | "toPng" | "gh">;
+export type CommitDeps = Omit<PublishDeps, "secrets" | "send" | "toPng" | "gh" | "notice">;
 
 /** Where a text of the night was committed. */
 export interface Committed {
@@ -70,8 +74,13 @@ export function nightsToReport(entries: readonly LedgerEntry[], now: Date): stri
   return nights.length > 0 ? nights : [nightOf(now)];
 }
 
-function linkTo({ repo, mainBranch }: NightAuditConfig, path: string): string {
-  return `https://github.com/${repo}/blob/${encodeURI(`${mainBranch}/${path}`)}`;
+/** The page of the repository, from `repoUrl` or else from `config.repo` on GitHub. */
+export function repoPage({ config, repoUrl }: Pick<PublishDeps, "config" | "repoUrl">): string {
+  return (repoUrl ?? `https://github.com/${config.repo}`).replace(/\/+$/, "");
+}
+
+function linkTo(deps: CommitDeps, path: string): string {
+  return `${repoPage(deps)}/blob/${encodeURI(`${deps.config.mainBranch}/${path}`)}`;
 }
 
 const COMMIT_NAMES = { report: "report", runlog: "run log" } as const;
@@ -94,7 +103,7 @@ export interface NightCommit {
  */
 export async function commitOnce(deps: CommitDeps, { night, effect, path, text, others = [] }: NightCommit): Promise<Committed> {
   const { config, git, ledger, log } = deps;
-  const link = linkTo(config, path);
+  const link = linkTo(deps, path);
   const hash = createHash("sha256").update(text).digest("hex").slice(0, 12);
   const key = `${reporterKey(night)}:${effect}-${hash}` as const;
   const status = ledger.effectStatus(key);
@@ -191,7 +200,7 @@ async function publishNight(deps: PublishDeps, night: string): Promise<string[]>
   const known = Object.values(secrets) as (string | undefined)[];
   const report = buildReport(ledger.entries(), night, known);
   // Only the ledger up to this night, so the same night keeps the same text and effect key.
-  const options: RenderOptions = { trends: buildTrends(ledger.entries(), night, known) };
+  const options: RenderOptions = { trends: buildTrends(ledger.entries(), night, known), ...(deps.notice !== undefined && { notice: deps.notice }) };
   const problems: string[] = [];
   const attempt = async <T>(what: string, work: () => T | Promise<T>): Promise<T | undefined> => {
     try {

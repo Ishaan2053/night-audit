@@ -40,6 +40,9 @@ code { padding: 1px 5px; overflow-wrap: anywhere; }
 pre { padding: 12px; overflow-x: auto; }
 `;
 
+// Not in `STYLE`: without a notice, the page must not change by a byte.
+const NOTICE_STYLE = "margin-top: 12px; font-size: 22px; color: #ffd479;";
+
 function escape(text: string): string {
   return text
     .replaceAll("&", "&amp;")
@@ -98,6 +101,7 @@ export function renderHtml(report: NightReport, options: RenderOptions = {}): st
   const quiet = isQuiet(report);
   const { budget } = facts(report);
   const footer = quiet ? "" : `<p>Budget used: ${escape(budget.value)}</p>\n`;
+  const notice = options.notice === undefined ? "" : `<p class="notice" style="${NOTICE_STYLE}">${escape(options.notice)}</p>`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -110,7 +114,7 @@ export function renderHtml(report: NightReport, options: RenderOptions = {}): st
 </head>
 <body>
 <section class="card">
-<header><h1>Night Audit</h1><p>Night of ${escape(report.night)}</p>${quiet ? "" : `<p class="headline">${escape(headline(report))}</p>`}</header>
+<header><h1>Night Audit</h1><p>Night of ${escape(report.night)}</p>${notice}${quiet ? "" : `<p class="headline">${escape(headline(report))}</p>`}</header>
 ${quiet ? `<p class="quiet">${QUIET}</p>` : tiles(report)}
 <footer>${footer}<p>${PITCH}</p></footer>
 </section>

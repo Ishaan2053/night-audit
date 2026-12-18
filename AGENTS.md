@@ -67,6 +67,7 @@ src/pipeline/       Omega workflow and stages
 src/report/         markdown, slack, html
 src/heartbeat/      heartbeat log, run log
 src/drill/          pull-the-plug drill and its fixture
+src/demo/           nightaudit demo: the sample repository
 src/doctor/         doctor: checks of the machine and the repository
 scripts/            spikes, drills
 test/fixtures/      tiny sample repos

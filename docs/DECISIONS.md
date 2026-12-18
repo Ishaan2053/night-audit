@@ -1,5 +1,19 @@
 # Decisions
 
+## T64: Demo sample repository and report notice
+
+- `src/drill/fixture.ts` exports `writeIn` and `createClone(dir, user?)`, which makes the clone and its bare
+  `origin` (alternates line, user name and email in both); `createFixture` and `createDemoRepo` both use them.
+  The drill's user and commits are unchanged.
+- The sample's `package.json` names the `vitest` range of Night Audit itself, since the demo links its
+  `node_modules`. Commit 1 is by a person; commits 2 and 3 carry a `Co-authored-by: Claude Code` trailer.
+- The HTML notice is a `<p class="notice">` in the card's header with an inline `style`, not a rule in
+  `STYLE`, so a page without a notice keeps every byte. The Markdown shows it as a `>` quote right under the
+  title, before the card line.
+- `repoUrl` changes the report and run log links (`<repoUrl>/blob/<branch>/<path>`). The Slack image URL on
+  `raw.githubusercontent.com` and the `gh repo view` visibility check still use `config.repo`: they only
+  apply to a public GitHub repository.
+
 ## T63: Hostile drill
 
 - `createFixture` takes the commits to write; the default is the one commit of the pull-the-plug drill. The

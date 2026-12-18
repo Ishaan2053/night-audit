@@ -11,6 +11,8 @@ export interface RenderOptions {
   trends?: readonly NightPoint[];
   /** The file name of the card of the night, next to the report. Shown right below the title. */
   card?: string;
+  /** A note for the reader, such as that this is a demo. Shown near the title, also on a quiet night. */
+  notice?: string | undefined;
 }
 
 export const QUIET = "Nothing merged. Nothing to audit.";

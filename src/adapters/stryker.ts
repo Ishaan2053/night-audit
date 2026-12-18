@@ -13,6 +13,9 @@ import type { FileRanges, MutationBudget, MutationResult } from "./types.ts";
 export const STRYKER_VERSION = "10.1.1";
 /** Stryker needs it to read a tsconfig.json, but does not depend on it. 7 has another API. */
 export const TYPESCRIPT_VERSION = "6.0.3";
+/** The Mocha runner of StrykerJS 10.1.1 fails with Mocha 12, although its peer range allows it. */
+export const MOCHA_VERSION = "11.8.0";
+const MOCHA_MAJORS = new Set(["10", "11"]);
 
 const CORE = "@stryker-mutator/core";
 const DISCOVER_TIMEOUT_MS = 2 * 60_000;
@@ -30,9 +33,39 @@ function toolAt(core: string, plugin: string): StrykerTool {
   return { bin: join(core, "bin/stryker.js"), plugin: join(plugin, "dist/src/index.js") };
 }
 
-function majorVersion(packageDir: string): string | undefined {
+function versionOf(packageDir: string): string | undefined {
   const { version } = asRecord(JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8")));
-  return typeof version === "string" ? version.split(".")[0] : undefined;
+  return typeof version === "string" ? version : undefined;
+}
+
+function majorVersion(packageDir: string): string | undefined {
+  return versionOf(packageDir)?.split(".")[0];
+}
+
+/** Throws unless the repository has a Mocha that StrykerJS can run. */
+export function checkMochaVersion(repo: string): void {
+  const dir = findPackage(repo, "mocha");
+  if (dir === undefined) throw new Error("mocha is not installed in the repository");
+  const version = versionOf(dir) ?? "of an unknown version";
+  if (!MOCHA_MAJORS.has(version.split(".")[0] ?? "")) {
+    throw new Error(`Mocha ${version} is not supported by StrykerJS ${STRYKER_VERSION}; use 10 or 11`);
+  }
+}
+
+/** Mocha has no option to run only the tests that import a file. */
+function findsRelatedTests(runner: NodeRunner): boolean {
+  return runner !== "mocha";
+}
+
+function runnerOptions(runner: NodeRunner, related: boolean) {
+  switch (runner) {
+    case "vitest":
+      return { vitest: { related } };
+    case "jest":
+      return { jest: { enableFindRelatedTests: related } };
+    case "mocha":
+      return {};
+  }
 }
 
 /** The repository's own Stryker, if it has the plugin too and works like the one we know. */
@@ -42,6 +75,15 @@ function findInstalled(repo: string, plugin: string): StrykerTool | undefined {
   if (coreDir === undefined || pluginDir === undefined) return undefined;
   const major = STRYKER_VERSION.split(".")[0];
   return majorVersion(coreDir) === major && majorVersion(pluginDir) === major ? toolAt(coreDir, pluginDir) : undefined;
+}
+
+/** What `ensureStryker` installs for a runner. */
+export function strykerPackages(runner: NodeRunner): string[] {
+  const packages = [CORE, `@stryker-mutator/${runner}-runner`].map((name) => `${name}@${STRYKER_VERSION}`);
+  packages.push(`typescript@${TYPESCRIPT_VERSION}`);
+  // npm would otherwise add Mocha 12 for the plugin's peer dependency.
+  if (runner === "mocha") packages.push(`mocha@${MOCHA_VERSION}`);
+  return packages;
 }
 
 /**
@@ -66,9 +108,8 @@ export async function ensureStryker(
     const staging = await mkdtemp(join(toolDir, "installing-"));
     try {
       await writeFile(join(staging, "package.json"), '{ "private": true }\n');
-      const packages = [CORE, plugin].map((name) => `${name}@${STRYKER_VERSION}`);
       const flags = ["--save-exact", "--ignore-scripts", "--no-audit", "--no-fund"];
-      await runPackageManager("npm", ["install", ...flags, ...packages, `typescript@${TYPESCRIPT_VERSION}`], staging, env);
+      await runPackageManager("npm", ["install", ...flags, ...strykerPackages(runner)], staging, env);
       await rename(staging, target);
     } finally {
       await rm(staging, { recursive: true, force: true });
@@ -99,7 +140,7 @@ export interface StrykerRun {
 }
 
 export interface StrykerLimits {
-  /** Run only tests that import a mutated file. */
+  /** Run only tests that import a mutated file. Ignored for Mocha. */
   related: boolean;
   /** Time for the whole run. */
   timeoutMs: number;
@@ -108,8 +149,9 @@ export interface StrykerLimits {
 export function strykerConfig(
   run: Omit<StrykerRun, "repo" | "env">,
   files: readonly FileRanges[],
-  { related, timeoutMs }: StrykerLimits,
+  limits: StrykerLimits,
 ) {
+  const related = limits.related && findsRelatedTests(run.runner);
   return {
     testRunner: run.runner,
     plugins: [run.tool.plugin],
@@ -122,8 +164,8 @@ export function strykerConfig(
     // Holds our worktrees and tools; Stryker would copy them.
     ignorePatterns: ["/.nightaudit"],
     // The first test run uses one worker. Stryker's own limit of 5 minutes is too short for a slow suite.
-    dryRunTimeoutMinutes: Math.max(MIN_DRY_RUN_MINUTES, Math.ceil(timeoutMs / 60_000)),
-    ...(run.runner === "vitest" ? { vitest: { related } } : { jest: { enableFindRelatedTests: related } }),
+    dryRunTimeoutMinutes: Math.max(MIN_DRY_RUN_MINUTES, Math.ceil(limits.timeoutMs / 60_000)),
+    ...runnerOptions(run.runner, related),
     // Without related tests Stryker then ends without a report instead of failing; see runStryker.
     ...(related ? { allowEmpty: true } : {}),
     allowConsoleColors: false,
@@ -161,7 +203,8 @@ async function runOnce(run: StrykerRun, files: readonly FileRanges[], limits: St
 
 /**
  * Tests the mutants in the given lines, as many as the budget allows. Only related tests run. When
- * there are none, all tests run, so that the mutants in an untested file are reported too.
+ * there are none, all tests run, so that the mutants in an untested file are reported too. Mocha
+ * always runs all tests, in one run.
  */
 export async function runStryker(
   run: StrykerRun,
@@ -169,7 +212,8 @@ export async function runStryker(
   budget: MutationBudget,
 ): Promise<MutationResult> {
   const { repo: cwd, env, tool } = run;
-  const configFile = await configure(run, files, { related: true, timeoutMs: budget.timeoutMs });
+  const related = findsRelatedTests(run.runner);
+  const configFile = await configure(run, files, { related, timeoutMs: budget.timeoutMs });
   const timeoutMs = Math.min(DISCOVER_TIMEOUT_MS, budget.timeoutMs);
   const planned = await discoverMutants({ bin: tool.bin, configFile, cwd, env, timeoutMs });
   const trimmed = trimToBudget(files, planned, budget.mutants);
@@ -177,8 +221,8 @@ export async function runStryker(
   if (trimmed.mutants === 0) return { status: "tested", mutants: [], skipped };
 
   const started = performance.now();
-  let report = await runOnce(run, trimmed.files, { related: true, timeoutMs: budget.timeoutMs });
-  if (report === undefined) {
+  let report = await runOnce(run, trimmed.files, { related, timeoutMs: budget.timeoutMs });
+  if (report === undefined && related) {
     const left = Math.ceil(budget.timeoutMs - (performance.now() - started));
     report = await runOnce(run, trimmed.files, { related: false, timeoutMs: Math.max(1, left) });
   }

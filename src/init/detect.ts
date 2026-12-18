@@ -11,7 +11,7 @@ interface ProjectLayout {
 
 export interface NodeProject extends ProjectLayout {
   language: "typescript";
-  testRunner: "vitest" | "jest";
+  testRunner: "vitest" | "jest" | "mocha";
   packageManager: PackageManager;
   /** package.json names the package manager version. */
   pinsPackageManager: boolean;
@@ -91,12 +91,14 @@ function detectNodeRunner(
   dependencies: Record<string, unknown>,
 ): NodeProject["testRunner"] | undefined {
   const script = asRecord(manifest["scripts"])["test"];
-  const named = typeof script === "string" ? /\b(vitest|jest)\b/.exec(script)?.[1] : undefined;
-  if (named === "vitest" || named === "jest") return named;
+  const named = typeof script === "string" ? /\b(vitest|jest|mocha)\b/.exec(script)?.[1] : undefined;
+  if (named === "vitest" || named === "jest" || named === "mocha") return named;
   const files = readdirSync(dir);
   if ("vitest" in dependencies || files.some((name) => name.startsWith("vitest.config."))) return "vitest";
   const hasJest = "jest" in dependencies || "jest" in manifest || files.some((name) => name.startsWith("jest.config."));
-  return hasJest ? "jest" : undefined;
+  if (hasJest) return "jest";
+  const hasMocha = "mocha" in dependencies || files.some((name) => name.startsWith(".mocharc."));
+  return hasMocha ? "mocha" : undefined;
 }
 
 function detectPackageManager(dir: string, manifest: Record<string, unknown>) {
@@ -234,7 +236,7 @@ export function detectProject(dir: string): DetectedProject {
   const project = detectNode(dir) ?? detectPython(dir);
   if (project !== undefined) return project;
   if (existsSync(join(dir, "package.json"))) {
-    throw new DetectionError("Found package.json but no supported test runner (Vitest or Jest)");
+    throw new DetectionError("Found package.json but no supported test runner (Vitest, Jest or Mocha)");
   }
   if (PYTHON_MARKERS.some((name) => existsSync(join(dir, name)))) {
     throw new DetectionError("Found a Python project but no supported test runner (pytest or unittest)");

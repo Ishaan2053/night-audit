@@ -97,11 +97,19 @@ export const NODE_EXEC = { npm: "npx --no-install", pnpm: "pnpm exec", yarn: "ya
   string
 >;
 
+/** Runs the suite in the workflow. Mocha has no coverage of its own; the person adds it. */
+const NODE_TEST = {
+  vitest:
+    "vitest run --coverage.enabled --coverage.reporter=text --coverage.reporter=lcov --coverage.reportsDirectory=coverage",
+  jest: "jest --coverage --coverageReporters=text --coverageReporters=lcov --coverageDirectory=coverage",
+  mocha: "mocha",
+} as const satisfies Record<NodeProject["testRunner"], string>;
+
 function nodeSteps(project: NodeProject): string[] {
   const { packageManager } = project;
   const exec = NODE_EXEC[packageManager];
   const steps = [...nodeSetup(project), `- run: ${nodeInstall(project)}`];
-  if (!project.hasCoverageProvider) {
+  if (project.testRunner === "vitest" && !project.hasCoverageProvider) {
     const add = { npm: "npm install --no-save", pnpm: "pnpm add -D", yarn: "yarn add -D" }[packageManager];
     steps.push(
       "# Vitest needs a coverage provider of its own version. Add it to package.json to drop this step.",
@@ -110,11 +118,7 @@ function nodeSteps(project: NodeProject): string[] {
       `    ${add} "@vitest/coverage-v8@$version"`,
     );
   }
-  const test =
-    project.testRunner === "vitest"
-      ? "vitest run --coverage.enabled --coverage.reporter=text --coverage.reporter=lcov --coverage.reportsDirectory=coverage"
-      : "jest --coverage --coverageReporters=text --coverageReporters=lcov --coverageDirectory=coverage";
-  return [...steps, `- run: ${exec} ${test}`];
+  return [...steps, `- run: ${exec} ${NODE_TEST[project.testRunner]}`];
 }
 
 function pythonSteps(project: PythonProject): string[] {

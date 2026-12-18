@@ -28,6 +28,8 @@ function nodeRunner(runner: NodeProject["testRunner"], file: string): string {
       return `vitest run ${file}`;
     case "jest":
       return `jest --runTestsByPath ${file}`;
+    case "mocha":
+      return `mocha ${file}`;
     default: {
       const unknown: never = runner;
       throw new Error(`Unknown test runner ${String(unknown)}`);

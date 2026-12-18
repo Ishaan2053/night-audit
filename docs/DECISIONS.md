@@ -1,5 +1,19 @@
 # Decisions
 
+## T72: Mocha up to version 11
+
+- StrykerJS 10.1.1 fails with Mocha 12, although the peer range of its Mocha runner allows it. `mutate()`
+  refuses a repository whose Mocha is not 10 or 11, and the Stryker install in the tool directory pins
+  `mocha@11.8.0`; otherwise npm adds 12 for the peer dependency.
+- Mocha is detected from the test script, a dependency or a `.mocharc.*` file; in the last two cases Vitest
+  and Jest win.
+- Mocha has no related-tests option, so the Stryker config has no runner block and no `allowEmpty`, and
+  there is one run with all tests.
+- Mocha's JSON reporter marks a skipped test only by its entry in `pending`. A failed hook is only in
+  `failures` and counts as a failed test; a test listed twice (retries) counts by its last entry.
+- The `init` workflow runs `mocha` without coverage and says so; the Vitest coverage-provider step and note
+  are limited to Vitest.
+
 ## T71: Replay can skip unscoped commits
 
 - The rule "a changed file that is not deleted and matches `scope.include`" was written out in both

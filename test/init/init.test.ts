@@ -164,6 +164,19 @@ describe("initRepo", () => {
     expect(steps[1]?.with).toEqual({ version: "latest" });
     expect(runs[1]).toContain('pnpm add -D "@vitest/coverage-v8@$version"');
   });
+
+  it("runs Mocha without coverage and says so", () => {
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ devDependencies: { mocha: "11" } }));
+    writeFileSync(join(dir, "package-lock.json"), "{}");
+    const result = initRepo(dir, {}, git);
+    expect(result.project).toMatchObject({ testRunner: "mocha", hasCoverageProvider: false });
+    const notes = result.notes.join("\n");
+    expect(notes).toContain("without coverage");
+    expect(notes).not.toContain("@vitest/coverage-v8");
+    const { runs } = workflow();
+    expect(runs).toEqual(["npm ci", "npx --no-install mocha"]);
+    expect(read(WORKFLOW)).not.toContain("vitest");
+  });
 });
 
 describe("parseGitHubRemote", () => {

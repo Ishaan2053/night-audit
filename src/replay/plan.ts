@@ -1,4 +1,4 @@
-import { isInScope } from "../config/scope.ts";
+import { scopedFiles } from "../config/scope.ts";
 import { cherryPick, findCherryPick } from "../git/cherry-pick.ts";
 import type { Git } from "../git/command.ts";
 import { changedFiles, readCommit } from "../git/history.ts";
@@ -72,8 +72,7 @@ async function tryPick(worktree: Git, sha: string): Promise<string> {
 
 async function planCommit(worktree: Git, include: readonly string[], sha: string): Promise<PlannedCommit> {
   const { subject } = await readCommit(worktree, sha);
-  const changed = await changedFiles(worktree, sha);
-  const files = changed.filter(({ path, status }) => status !== "deleted" && isInScope(include, path));
+  const files = scopedFiles(include, await changedFiles(worktree, sha));
   const lines = files.flatMap(({ ranges }) => ranges).reduce((sum, { start, end }) => sum + end - start + 1, 0);
   return { sha, subject, files: files.length, lines, pick: await tryPick(worktree, sha) };
 }

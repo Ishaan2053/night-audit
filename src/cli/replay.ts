@@ -4,7 +4,7 @@ import { CONFIG_FILE, loadConfig, type Env } from "../config/load.ts";
 import { openGit } from "../git/command.ts";
 import { openLedger } from "../ledger/ledger.ts";
 import { planReplay } from "../replay/plan.ts";
-import { replay, REPLAY_LEDGER_FILE, type ReplayOptions } from "../replay/replay.ts";
+import { replay, REPLAY_LEDGER_FILE, type ReplayOptions, type ReplaySummary } from "../replay/replay.ts";
 import type { ReplaySource } from "../replay/source.ts";
 import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
 import type { CliOptions } from "./parser.ts";
@@ -44,12 +44,17 @@ export function parsePlanOptions(options: CliOptions): { interval: Interval; sou
   if ((options["once"] ?? options["count"]) !== undefined) {
     throw new Error("--plan cannot be combined with --once or --count");
   }
+  if (options["skip-unscoped"] !== undefined) {
+    throw new Error("--plan cannot be combined with --skip-unscoped: the plan already marks commits without code in scope");
+  }
   const text = textOption(options, "interval") ?? DEFAULT_INTERVAL;
   return { interval: { text, ms: parseInterval(text) }, source: parseSource(options) };
 }
 
+export type ParsedReplayOptions = Pick<ReplayOptions, "count" | "intervalMs" | "source"> & { skipUnscoped?: true };
+
 /** Reads the options of `nightaudit replay`. Throws when they make no sense. */
-export function parseReplayOptions(options: CliOptions): Pick<ReplayOptions, "count" | "intervalMs" | "source"> {
+export function parseReplayOptions(options: CliOptions): ParsedReplayOptions {
   const [count, interval] = [textOption(options, "count"), textOption(options, "interval")];
   const once = options["once"] === true;
   if (once && (count ?? interval) !== undefined) {
@@ -59,7 +64,13 @@ export function parseReplayOptions(options: CliOptions): Pick<ReplayOptions, "co
     count: once ? 1 : parseCount(count),
     intervalMs: parseInterval(interval ?? DEFAULT_INTERVAL),
     source: parseSource(options),
+    ...(options["skip-unscoped"] === true && { skipUnscoped: true as const }),
   };
+}
+
+function summaryLine({ applied, skipped, unscoped }: ReplaySummary, skipUnscoped: boolean): string {
+  const line = `done: ${String(applied)} replayed, ${String(skipped)} skipped`;
+  return skipUnscoped ? `${line}, ${String(unscoped)} left out (no code in scope)` : line;
 }
 
 function message(error: unknown): string {
@@ -69,20 +80,22 @@ function message(error: unknown): string {
 async function replayIn(
   cwd: string,
   env: Env,
-  parsed: ReturnType<typeof parseReplayOptions>,
+  parsed: ParsedReplayOptions,
   output: CliOutput,
   clock: Clock,
 ): Promise<void> {
-  const { mainBranch } = loadConfig(join(cwd, CONFIG_FILE), env).config;
+  const { mainBranch, scope } = loadConfig(join(cwd, CONFIG_FILE), env).config;
+  const { skipUnscoped = false, ...rest } = parsed;
   const now = (): Date => clock.now();
   const log = (line: string): void => {
     output.out(`${now().toISOString()} ${line}`);
   };
   const ledger = openLedger(join(cwd, REPLAY_LEDGER_FILE), { now });
   try {
-    const { applied, skipped } = await replay({ ...parsed, git: openGit(cwd), ledger, clock, log, mainBranch });
-    if (applied < parsed.count) log("upstream has no more commits to replay");
-    log(`done: ${String(applied)} replayed, ${String(skipped)} skipped`);
+    const skip = skipUnscoped ? { skipUnscoped: { include: scope.include } } : {};
+    const summary = await replay({ ...rest, ...skip, git: openGit(cwd), ledger, clock, log, mainBranch });
+    if (summary.applied < parsed.count) log("upstream has no more commits to replay");
+    log(summaryLine(summary, skipUnscoped));
   } finally {
     ledger.close();
   }

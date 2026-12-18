@@ -70,3 +70,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T67 | Start with npx from GitHub | 2026-12-18 09:23:25 | sess_d6c4292a21a8d286 | 1 |
 | T69 | Python unittest projects | 2026-12-18 09:59:56 | sess_8ff6de1ef984fdf1 | 1 |
 | T68 | GitHub Action for the demo | 2026-12-18 11:07:20 | sess_bbb1ea1449a567dc | 1 |
+| T71 | Replay can skip unscoped commits | 2026-12-18 11:34:02 | sess_2548cd2a202b8178 | 1 |

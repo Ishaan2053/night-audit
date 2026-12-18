@@ -62,7 +62,7 @@ describe("replay", () => {
     for (const name of ["b", "c", "d", "e"]) fork.addUpstream(name);
     const seen: number[] = [];
     clock.onSleep = () => seen.push(fork.subjects().length);
-    expect(await run({ count: 3 })).toEqual({ applied: 3, skipped: 0 });
+    expect(await run({ count: 3 })).toEqual({ applied: 3, skipped: 0, unscoped: 0 });
     expect(fork.subjects()).toEqual(["base", "add b", "add c", "add d"]);
     expect(clock.sleeps).toEqual([20 * MINUTE, 20 * MINUTE]);
     expect(seen).toEqual([2, 3]);
@@ -81,8 +81,8 @@ describe("replay", () => {
     fork.addUpstream("b");
     await run();
     fork.addUpstream("c");
-    expect(await run({ source: {} })).toEqual({ applied: 1, skipped: 0 });
-    expect(await run({ source: {} })).toEqual({ applied: 0, skipped: 0 });
+    expect(await run({ source: {} })).toEqual({ applied: 1, skipped: 0, unscoped: 0 });
+    expect(await run({ source: {} })).toEqual({ applied: 0, skipped: 0, unscoped: 0 });
     expect(fork.subjects()).toEqual(["base", "add b", "add c"]);
   });
 
@@ -93,14 +93,14 @@ describe("replay", () => {
     const conflict = fork.upstream.commit("conflict");
     const present = fork.addUpstream("b");
     fork.addUpstream("c");
-    expect(await run({ count: 1 })).toEqual({ applied: 1, skipped: 2 });
+    expect(await run({ count: 1 })).toEqual({ applied: 1, skipped: 2, unscoped: 0 });
     expect(clock.sleeps).toEqual([]);
     expect(fork.subjects().at(-1)).toBe("add c");
     expect(readLedger(ledgerPath()).parked()).toMatchObject([
       { sha: conflict, reason: "does not apply cleanly: a.txt" },
       { sha: present, reason: "changes nothing on this branch" },
     ]);
-    expect(await run()).toEqual({ applied: 0, skipped: 0 });
+    expect(await run()).toEqual({ applied: 0, skipped: 0, unscoped: 0 });
   });
 
   it("replays a merge as one commit", async () => {
@@ -109,7 +109,7 @@ describe("replay", () => {
     fork.addUpstream("c");
     fork.upstream.run("switch", "--quiet", "main");
     fork.upstream.run("merge", "--quiet", "--no-ff", "-m", "Merge feature", "feature");
-    expect(await run()).toEqual({ applied: 1, skipped: 0 });
+    expect(await run()).toEqual({ applied: 1, skipped: 0, unscoped: 0 });
     expect(fork.subjects()).toEqual(["base", "Merge feature"]);
     expect(fork.clone.run("ls-tree", "--name-only", "origin/main")).toBe("a.txt\nb\nc");
   });
@@ -129,7 +129,7 @@ describe("replay", () => {
     });
     await expect(run({ git: dying })).rejects.toThrow("killed");
     expect(fork.subjects()).toEqual(["base", "add b"]);
-    expect(await run()).toEqual({ applied: 1, skipped: 0 });
+    expect(await run()).toEqual({ applied: 1, skipped: 0, unscoped: 0 });
     expect(fork.subjects()).toEqual(["base", "add b"]);
   });
 
@@ -140,7 +140,7 @@ describe("replay", () => {
     clock.onSleep = () => {
       if (clock.sleeps.length === 2) renameSync(away, fork.origin);
     };
-    expect(await run()).toEqual({ applied: 1, skipped: 0 });
+    expect(await run()).toEqual({ applied: 1, skipped: 0, unscoped: 0 });
     expect(clock.sleeps).toEqual([15_000, 60_000]);
     expect(log[0]).toContain("trying again in 15 s");
     expect(fork.subjects()).toEqual(["base", "add b"]);
@@ -154,7 +154,46 @@ describe("replay", () => {
     await expect(run()).rejects.toThrow("git push failed");
     expect(clock.sleeps).toHaveLength(3);
     writeFileSync(hook, "#!/bin/sh\nexit 0\n");
-    expect(await run()).toEqual({ applied: 1, skipped: 0 });
+    expect(await run()).toEqual({ applied: 1, skipped: 0, unscoped: 0 });
+  });
+
+  describe("with skipUnscoped", () => {
+    const skipUnscoped = { include: ["src/**"] };
+    let docs: string;
+    beforeEach(() => {
+      docs = fork.addUpstream("README.md");
+      fork.addUpstream("src/a.ts");
+    });
+    const records = (sha: string): number =>
+      readLedger(ledgerPath())
+        .entries()
+        .filter((entry) => entry.type === "step" && entry.key === `${sha}:replay`).length;
+
+    it("leaves out a commit without code in scope, without waiting and without counting it", async () => {
+      expect(await run({ count: 1, skipUnscoped })).toEqual({ applied: 1, skipped: 0, unscoped: 1 });
+      expect(fork.subjects()).toEqual(["base", "add src/a.ts"]);
+      expect(clock.sleeps).toEqual([]);
+      expect(log[0]).toBe(`left out ${docs.slice(0, 7)} (no code in scope): add README.md`);
+      expect(readLedger(ledgerPath()).parked()).toMatchObject([{ sha: docs, reason: "no code in scope" }]);
+      const before = records(docs);
+      expect(await run({ skipUnscoped })).toEqual({ applied: 0, skipped: 0, unscoped: 0 });
+      expect(await run()).toEqual({ applied: 0, skipped: 0, unscoped: 0 });
+      expect(records(docs)).toBe(before);
+      expect(fork.subjects()).toEqual(["base", "add src/a.ts"]);
+    });
+
+    it("leaves out a commit that only deletes a file in scope", async () => {
+      await run({ skipUnscoped });
+      fork.upstream.run("rm", "--quiet", "src/a.ts");
+      const deletion = fork.upstream.commit("delete src/a.ts");
+      expect(await run({ source: {}, skipUnscoped })).toEqual({ applied: 0, skipped: 0, unscoped: 1 });
+      expect(readLedger(ledgerPath()).status(`${deletion}:replay`)).toMatchObject({ state: "parked" });
+    });
+
+    it("replays both without the option", async () => {
+      expect(await run()).toEqual({ applied: 2, skipped: 0, unscoped: 0 });
+      expect(fork.subjects()).toEqual(["base", "add README.md", "add src/a.ts"]);
+    });
   });
 
   it("refuses a source that makes no sense, without remembering it", async () => {

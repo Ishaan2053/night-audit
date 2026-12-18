@@ -26,7 +26,7 @@ export const COMMANDS = {
   replay: {
     summary: "feed upstream commits onto main",
     options: ["upstream", "from", "count", "interval"],
-    flags: ["once", "plan"],
+    flags: ["once", "plan", "skip-unscoped"],
   },
   drill: {
     summary: "pull-the-plug drill: kill mid-step, restart, check for duplicates; --hostile: a cheating Tirion",

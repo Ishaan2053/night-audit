@@ -12,7 +12,7 @@ import type { FileRanges, MutationBudget, MutationResult } from "./types.ts";
 
 export const STRYKER_VERSION = "10.1.1";
 /** Stryker needs it to read a tsconfig.json, but does not depend on it. 7 has another API. */
-const TYPESCRIPT_VERSION = "6.0.3";
+export const TYPESCRIPT_VERSION = "6.0.3";
 
 const CORE = "@stryker-mutator/core";
 const DISCOVER_TIMEOUT_MS = 2 * 60_000;

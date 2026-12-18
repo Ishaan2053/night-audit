@@ -559,7 +559,9 @@ nightaudit replay --once                    # one more commit, then stop
 ## AI tools used
 
 - **Tirion** is the build tool: `autobuild.sh` runs it headless, one ticket of `TICKETS.md` at a time.
-  [docs/BUILD_LOG.md](docs/BUILD_LOG.md) has the session of each ticket.
+  [docs/BUILD_LOG.md](docs/BUILD_LOG.md) has the session of each ticket. [docs/EVIDENCE.md](docs/EVIDENCE.md), made
+  from GitHub's own data by `pnpm evidence`, shows each ticket's pull request with its CI and SonarQube checks, and
+  the commits the quality gate stopped and Tirion repaired.
 - **Omega** is the agent runtime inside the product. It is not used to write code for this repository.
 - **Claude**: the product can call it through the `claude` command, on your Claude plan, when `agents.model` is
   `claude-plan`. This is off by default, and no stage uses it yet. It gets no tools, no API key and an empty

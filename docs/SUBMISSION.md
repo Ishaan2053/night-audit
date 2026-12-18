@@ -9,7 +9,8 @@ State on 2026-12-17. A box is ticked only when the point is done, not when it is
 
 - [x] **Public GitHub repository**: https://github.com/Ishaan2053/night-audit. The README explains the
       agents and how to run them.
-- [x] **Built with Tirion as the main tool**: one Tirion session per ticket in [BUILD_LOG.md](BUILD_LOG.md).
+- [x] **Built with Tirion as the main tool**: one Tirion session per ticket in [BUILD_LOG.md](BUILD_LOG.md);
+      [EVIDENCE.md](EVIDENCE.md) shows from GitHub's data each pull request's checks and what the quality gate stopped.
 - [ ] **Every other AI tool is listed** in the README, section "AI tools used". Check this last, when
       nothing is added any more.
 - [x] **Agents run on Omega**: `src/pipeline/workflow.ts` is the workflow, `src/tirion/process.ts` starts

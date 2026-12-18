@@ -69,7 +69,11 @@ describe("the report of a run", () => {
     expect(readFileSync(join(fork.clone.dir, HTML), "utf8").trim()).toBe(onMain(HTML));
     expect(existsSync(join(fork.clone.dir, MD))).toBe(false);
     expect(world.slackPosts).toEqual([
-      { url: WEBHOOK, text: expect.stringContaining("<https://github.com/acme/shop/blob/main/reports/2026-12-18.md|Full report>") as string },
+      {
+        url: WEBHOOK,
+        text: expect.stringContaining("<https://github.com/acme/shop/blob/main/reports/2026-12-18.md|Full report>") as string,
+        blocks: expect.arrayContaining([{ type: "header", text: { type: "plain_text", text: `Night Audit, night of ${NIGHT}` } }]) as unknown[],
+      },
     ]);
     await run();
     expect([reportCommits(), world.slackPosts.length, queued()]).toEqual([1, 1, 1]);
@@ -164,6 +168,37 @@ describe("the report of a run", () => {
     expect(world.slackPosts).toHaveLength(3);
   });
 
+  it("sends the text alone, in the same effect, when Slack refuses the blocks", async () => {
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    const answers = [() => new Response("invalid_blocks", { status: 400 }), () => new Response("ok")];
+    world.slack = () => (answers.shift() ?? (() => new Response("ok")))();
+    await run();
+    expect(world.slackPosts).toHaveLength(2);
+    expect(world.slackPosts[0]?.blocks).toBeDefined();
+    expect(Object.keys(world.slackPosts[1] ?? {})).toEqual(["url", "text"]);
+    const effects = world.ledger.entries().filter((entry) => entry.type === "effect" && entry.key.includes(":slack-"));
+    expect(effects).toMatchObject([
+      { key: expect.stringMatching(/:slack-1$/) as string, state: "started" },
+      { key: expect.stringMatching(/:slack-1$/) as string, state: "done", result: { posted: true } },
+    ]);
+  });
+
+  it("sends the text alone after a refusal of the blocks, also when Slack is busy", async () => {
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    const answers = [() => new Response("", { status: 400 }), () => new Response("", { status: 429 }), () => new Response("ok")];
+    world.slack = () => (answers.shift() ?? (() => new Response("ok")))();
+    await run();
+    expect(world.slackPosts.map(({ blocks }) => blocks !== undefined)).toEqual([true, false, false]);
+  });
+
+  it("gives up when Slack refuses the text alone too", async () => {
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    world.slack = () => new Response("", { status: 400 });
+    const { code, err } = await world.run();
+    expect([code, err]).toEqual([1, [expect.stringContaining("HTTP 400")]]);
+    expect(world.slackPosts.map(({ blocks }) => blocks !== undefined)).toEqual([true, false]);
+  });
+
   it.each([
     ["a server error", () => new Response("", { status: 500 })],
     ["a lost connection", () => Promise.reject(new TypeError(`fetch failed for ${WEBHOOK}`))],
@@ -174,6 +209,7 @@ describe("the report of a run", () => {
     expect([code, err]).toEqual([1, [expect.stringContaining("may have been posted")]]);
     expect((await world.run()).code).toBe(1);
     expect(world.slackPosts).toHaveLength(1);
+    expect(world.slackPosts[0]?.blocks).toBeDefined();
     const ledger = readFileSync(join(fork.clone.dir, LEDGER_FILE), "utf8");
     expect([...world.lines, ...err, ledger].join("\n")).not.toContain("very-secret-path");
   });

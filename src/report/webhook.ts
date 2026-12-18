@@ -1,5 +1,6 @@
 import type { Clock } from "../clock.ts";
 import { withRetry } from "../retry.ts";
+import type { SlackMessage } from "./slack.ts";
 
 const TIMEOUT_MS = 15_000;
 
@@ -12,10 +13,13 @@ export type SlackResult = { posted: true } | { posted: false; problem: string };
 class NotPostedError extends Error {
   override readonly name = "NotPostedError";
   readonly temporary: boolean;
+  /** The HTTP status of Slack's answer, 0 without one. */
+  readonly status: number;
 
-  constructor(problem: string, temporary: boolean) {
+  constructor(problem: string, temporary: boolean, status = 0) {
     super(problem);
     this.temporary = temporary;
+    this.status = status;
   }
 }
 
@@ -25,13 +29,13 @@ function errorCode(error: unknown): string {
 }
 
 // No message contains the webhook: whoever has it can post.
-async function post(webhook: string, text: string, send: typeof fetch): Promise<void> {
+async function post(webhook: string, payload: Payload, send: typeof fetch): Promise<void> {
   let response: Response;
   try {
     response = await send(webhook, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify(payload),
       redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -43,13 +47,33 @@ async function post(webhook: string, text: string, send: typeof fetch): Promise<
   if (response.ok) return;
   const problem = `Slack answered with HTTP ${String(response.status)}`;
   if (response.status >= 500) throw new Error(`${problem}, so the message may have been posted`);
-  throw new NotPostedError(problem, response.status === 429);
+  throw new NotPostedError(problem, response.status === 429, response.status);
+}
+
+type Payload = { text: string; blocks?: SlackMessage["blocks"] };
+
+/**
+ * Sends the blocks, and the text alone once when Slack refuses them with a 400: a certain refusal, so nothing was
+ * posted. Every later try, such as after a 429, sends the text alone too.
+ */
+function poster(webhook: string, { text, blocks }: SlackMessage, send: typeof fetch, log: (line: string) => void) {
+  let payload: Payload = { text, blocks };
+  return async (): Promise<void> => {
+    try {
+      await post(webhook, payload, send);
+    } catch (error) {
+      if (!(error instanceof NotPostedError) || error.status !== 400 || payload.blocks === undefined) throw error;
+      log(`${error.message} to the blocks; sending the text alone`);
+      payload = { text };
+      await post(webhook, payload, send);
+    }
+  };
 }
 
 /** Posts a message to an incoming webhook, with retries only when it was certainly not posted. */
 export async function postToSlack(
   webhook: string,
-  text: string,
+  message: SlackMessage,
   { clock, log, send = fetch }: { clock: Clock; log: (line: string) => void; send?: typeof fetch | undefined },
 ): Promise<SlackResult> {
   if (!URL.canParse(webhook) || new URL(webhook).protocol !== "https:") {
@@ -57,7 +81,7 @@ export async function postToSlack(
   }
   const isTemporary = (error: unknown): boolean => error instanceof NotPostedError && error.temporary;
   try {
-    await withRetry(() => post(webhook, text, send), { clock, log, isTemporary });
+    await withRetry(poster(webhook, message, send, log), { clock, log, isTemporary });
     return { posted: true };
   } catch (error) {
     if (error instanceof NotPostedError) return { posted: false, problem: error.message };

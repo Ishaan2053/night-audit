@@ -1,5 +1,19 @@
 # Decisions
 
+## T60: Slack message with blocks
+
+- `renderSlack` returns `{ text, blocks }`. `text` is the former short text with the headline as a new first line
+  (a quiet night keeps its two lines, which already open with the headline), at most 4000 characters.
+- The "Needs you" section shows at most 5 items plus `+N more in the report`; whole items are dropped from the end
+  until the section fits 3000 characters after escaping. Each item has the same parts as in the report, with text
+  from outside in code, collapsed, backticks made `'`, cut to 150 code points and then escaped. A waiting pull
+  request also shows why its commit was parked, as in the report.
+- The quiet night's context has only the link; a busy night's context has `Time used: ...` and the link.
+- `postToSlack` takes the message. A 400 to a body with blocks is posted again at once with `{ text }` only, inside
+  the same retry and the same effect; from then on every try, also after a 429, sends the text alone. A 400 to the
+  text alone is a refusal, as before. Effect keys are unchanged.
+- The snapshots are JSON (`*.slack.json`), also for the evidence night, and one for a night without a link.
+
 ## T59: Trends across nights
 
 - `buildTrends` in `src/report/trends.ts` takes the entries up to the night, the nights that `finishedCommits`

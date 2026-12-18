@@ -1,0 +1,68 @@
+{
+  "text": "5 items need you: 3 pull requests, 2 parked commits.\n*Night Audit, night of 2026-12-18*: commits audited: 8 (1 agent-written, 7 human)\nMutants: 8 generated, 3 killed, 5 survived. New tests: 2 pull requests, 1 merged, killing 1 surviving mutant\nSonarQube issues: 6 found, 0 with a fix merged, 5 with a fix waiting\nNeeds you: suspected bugs: 0, pull requests waiting: 3, commits parked: 4\nBudget used: 12 minutes, 8 mutants, 8 Tirion runs\n<https://github.com/acme/shop/blob/main/reports/2026-12-18.md|Full report>",
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "Night Audit, night of 2026-12-18"
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "*5 items need you: 3 pull requests, 2 parked commits.*",
+        "verbatim": true
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "*Needs you*\n• Pull request waiting: <https://github.com/acme/shop/pull/12|#12> SonarQube fix for `5555555`: `sources changed`\n• Pull request waiting: <https://github.com/acme/shop/pull/14|#14> SonarQube fix for `8888888`: `the commit is parked`; parked: `the SonarQube quality gate did not pass`\n• Pull request waiting: <https://github.com/acme/shop/pull/15|#15> tests for `9999999`: `the commit is parked`; parked: `CI is not green`\n• Parked: `6666666` gatekeeper: `https://github.com/acme/shop/pull/13: suspected bug`\n• Parked: `ddddddd` mutator: `the baseline tests fail`",
+        "verbatim": true
+      }
+    },
+    {
+      "type": "section",
+      "fields": [
+        {
+          "type": "mrkdwn",
+          "text": "*Commits audited*\n8 (1 agent-written, 7 human)",
+          "verbatim": true
+        },
+        {
+          "type": "mrkdwn",
+          "text": "*Mutants*\n8 generated, 3 killed, 5 survived",
+          "verbatim": true
+        },
+        {
+          "type": "mrkdwn",
+          "text": "*New tests*\n2 pull requests, 1 merged, killing 1 surviving mutant",
+          "verbatim": true
+        },
+        {
+          "type": "mrkdwn",
+          "text": "*SonarQube issues*\n6 found, 0 with a fix merged, 5 with a fix waiting",
+          "verbatim": true
+        }
+      ]
+    },
+    {
+      "type": "context",
+      "elements": [
+        {
+          "type": "mrkdwn",
+          "text": "Time used: working 12 min, waiting 0 s",
+          "verbatim": true
+        },
+        {
+          "type": "mrkdwn",
+          "text": "<https://github.com/acme/shop/blob/main/reports/2026-12-18.md|Full report>",
+          "verbatim": true
+        }
+      ]
+    }
+  ]
+}

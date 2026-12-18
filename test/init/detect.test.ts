@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -85,6 +85,55 @@ describe("detectProject", () => {
     expect(detect(files)).toMatchObject({ sourceDirs: ["shop"], testDirs: ["tests"] });
   });
 
+  const testCase = "import unittest\n\nclass PriceTest(unittest.TestCase):\n    pass\n";
+
+  it.each([
+    ["setup.py and tests/test_price.py", { "setup.py": "", "tests/test_price.py": testCase }, ["-e .", "pytest pytest-cov"]],
+    ["a *_test.py in the root", { "requirements.txt": "", "price_test.py": testCase }, ["-r requirements.txt", "pytest pytest-cov"]],
+    ["a nested file under tests/", { "setup.cfg": "", "tests/unit/shop/test_cart.py": testCase }, ["pytest pytest-cov"]],
+    ["test/ with a TestCase import", { "tox.ini": "", "test/test_a.py": "from unittest import TestCase\n" }, ["pytest pytest-cov"]],
+  ])("finds unittest from %s", (_label, files, pipInstalls) => {
+    expect(detect(files)).toMatchObject({ language: "python", testRunner: "pytest", pipInstalls });
+  });
+
+  it.each([
+    ["unittest.mock only in the sources", { "setup.py": "", "shop/test_price.py": testCase, "shop/a.py": "import unittest.mock" }],
+    ["only tests/tests.py", { "setup.py": "", "tests/tests.py": testCase, "tests/testfoo.py": testCase }],
+    ["a Django TestCase", { "setup.py": "", "tests/test_a.py": "from django.test import TestCase\n" }],
+    ["a dot directory", { "setup.py": "", "tests/.cache/test_a.py": testCase }],
+  ])("does not find unittest from %s", (_label, files) => {
+    expect(() => detect(files)).toThrow("(pytest or unittest)");
+  });
+
+  it("needs a marker file for unittest", () => {
+    expect(() => detect({ "tests/test_price.py": testCase })).toThrow("No supported project");
+  });
+
+  it("does not follow a symlink to a directory", () => {
+    const outside = mkdtempSync(join(tmpdir(), "nightaudit-outside-"));
+    try {
+      writeFileSync(join(outside, "test_price.py"), testCase);
+      mkdirSync(join(dir, "tests"));
+      symlinkSync(outside, join(dir, "tests", "linked"), "dir");
+      symlinkSync(outside, join(dir, "test"), "dir");
+      expect(() => detect({ "setup.py": "" })).toThrow("(pytest or unittest)");
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("reads at most 300 test files", () => {
+    const files: Record<string, string> = { "setup.py": "", "tests/test_zzz.py": testCase };
+    for (let i = 0; i < 300; i++) files[`tests/test_${String(i).padStart(3, "0")}.py`] = "";
+    expect(() => detect(files)).toThrow("(pytest or unittest)");
+    rmSync(join(dir, "tests/test_000.py"));
+    expect(detectProject(dir).language).toBe("python");
+  });
+
+  it("prefers TypeScript over unittest", () => {
+    expect(detect({ "package.json": jest, "setup.py": "", "tests/test_a.py": testCase }).language).toBe("typescript");
+  });
+
   it("prefers pytest when package.json has no test runner", () => {
     expect(detect({ "package.json": {}, "pytest.ini": "" }).language).toBe("python");
   });
@@ -92,7 +141,7 @@ describe("detectProject", () => {
   it.each([
     ["an empty directory", {}, "No supported project"],
     ["an unsupported Node runner", { "package.json": { devDependencies: { mocha: "11" } } }, "Vitest or Jest"],
-    ["Python without pytest", { "setup.py": "" }, "pytest"],
+    ["Python without pytest", { "setup.py": "" }, "(pytest or unittest)"],
     ["a broken package.json", { "package.json": "{" }, "not valid JSON"],
   ])("rejects %s", (_label, files, message) => {
     expect(() => detect(files)).toThrow(message);

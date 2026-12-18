@@ -81,6 +81,19 @@ describe("initRepo", () => {
     ]);
   });
 
+  it("sets up a unittest-only project with pytest", () => {
+    writeFileSync(join(dir, "setup.py"), "from setuptools import setup\nsetup()\n");
+    mkdirSync(join(dir, "tests"));
+    writeFileSync(join(dir, "tests/test_price.py"), "import unittest\n\nclass T(unittest.TestCase):\n    pass\n");
+    expect(initRepo(dir, {}, git).project).toMatchObject({ language: "python", testRunner: "pytest" });
+    expect(workflow().runs).toEqual([
+      "python -m pip install --upgrade pip",
+      "python -m pip install -e .",
+      "python -m pip install pytest pytest-cov",
+      expect.stringMatching(/^python -m pytest /),
+    ]);
+  });
+
   it("never overwrites existing files", () => {
     useFixture("ts-sample");
     mkdirSync(join(dir, ".github/workflows"), { recursive: true });

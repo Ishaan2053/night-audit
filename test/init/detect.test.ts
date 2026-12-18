@@ -39,6 +39,9 @@ describe("detectProject", () => {
     ["the test script", { "package.json": { scripts: { test: "mocha 'test/**/*.js'" }, devDependencies: { vitest: "5" } } }, "mocha"],
     ["Vitest next to a Mocha dependency", { "package.json": { devDependencies: { mocha: "11", vitest: "5" } } }, "vitest"],
     ["Jest next to a .mocharc file", { "package.json": jest, ".mocharc.json": "{}" }, "jest"],
+    ["node --test", { "package.json": { scripts: { test: "node --test" } } }, "node"],
+    ["node with options", { "package.json": { scripts: { test: "tsc && node --test-reporter=spec --test test/" } } }, "node"],
+    ["a Jest dependency next to node --test", { "package.json": { ...jest, scripts: { test: "node --test" } } }, "jest"],
   ])("finds the runner from %s", (_label, files, testRunner) => {
     expect(detect(files)).toMatchObject({ language: "typescript", testRunner });
   });
@@ -145,7 +148,11 @@ describe("detectProject", () => {
 
   it.each([
     ["an empty directory", {}, "No supported project"],
-    ["an unsupported Node runner", { "package.json": { devDependencies: { ava: "6" } } }, "(Vitest, Jest or Mocha)"],
+    ["an unsupported Node runner", { "package.json": { devDependencies: { ava: "6" } } }, "(Vitest, Jest, Mocha or node --test)"],
+    ["node --test with a loader", { "package.json": { scripts: { test: "node --import tsx --test" } } }, "node --test)"],
+    ["node --test with -r", { "package.json": { scripts: { test: "node -r ts-node/register --test" } } }, "node --test)"],
+    ["node --test with --loader=", { "package.json": { scripts: { test: "node --loader=tsx --test" } } }, "node --test)"],
+    ["node without --test", { "package.json": { scripts: { test: "node --test-reporter=spec run.js" } } }, "node --test)"],
     ["Python without pytest", { "setup.py": "" }, "(pytest or unittest)"],
     ["a broken package.json", { "package.json": "{" }, "not valid JSON"],
   ])("rejects %s", (_label, files, message) => {

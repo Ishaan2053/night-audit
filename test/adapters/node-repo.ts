@@ -101,9 +101,9 @@ export class NodeRepo {
     else this.write("node_modules/vitest/vitest.mjs", `import { createRequire } from "node:module";\nconst require = createRequire(import.meta.url);${FAKE_RUNNER}`);
   }
 
-  /** Adds Stryker and its Vitest and Mocha plugins to `root`, a directory with a node_modules. */
+  /** Adds Stryker and its Vitest, Mocha and TAP plugins to `root`, a directory with a node_modules. */
   addStryker(version: string, root = "."): void {
-    for (const name of ["core", "vitest-runner", "mocha-runner"]) {
+    for (const name of ["core", "vitest-runner", "mocha-runner", "tap-runner"]) {
       this.write(`${root}/node_modules/@stryker-mutator/${name}/package.json`, JSON.stringify({ version }));
     }
     this.write(`${root}/node_modules/@stryker-mutator/core/bin/stryker.js`, FAKE_STRYKER);

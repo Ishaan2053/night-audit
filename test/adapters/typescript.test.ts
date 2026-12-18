@@ -360,6 +360,100 @@ describe("Mocha", () => {
   });
 });
 
+describe("node --test", () => {
+  const files = [{ path: "src/a.js", ranges: [{ start: 1, end: 2 }] }];
+  const budget = { mutants: 80, timeoutMs: 20_000 };
+  const imports = 'import { describe, it } from "node:test";\nimport assert from "node:assert";\n';
+
+  beforeEach(() => {
+    repo.write("package.json", JSON.stringify({ type: "module", scripts: { test: "node --test" } }));
+  });
+
+  it("runs the test files with Node and reads every kind of result", async () => {
+    repo.write(
+      "test/a.test.mjs",
+      `${imports}describe("outer", () => {\n  describe("inner", () => {\n    it("works", () => {});\n    it("fails", () => assert.equal(1, 2));\n  });\n  it.skip("skipped", () => {});\n});\n`,
+    );
+    repo.write("test/[id].test.mjs", `${imports}it("has a glob in its path", () => {});\n`);
+    repo.write("test/broken.test.mjs", 'import "node:test";\nthrow new Error("cannot load");\n');
+    repo.write("src/helper.mjs", 'import "node:test";\nthrow new Error("not a test path");\n');
+    repo.write("test/README.md", "Uses node:test.\n");
+    repo.write("test/plain.test.mjs", 'throw new Error("not a test of Node");\n');
+    repo.write("node_modules/x/test/x.test.mjs", `${imports}it("is a dependency", () => assert.fail());\n`);
+    repo.write(".cache/test/x.test.mjs", `${imports}it("is hidden", () => assert.fail());\n`);
+    const { passed, tests } = await open().runTests();
+    expect(passed).toBe(false);
+    const assertion: unknown = expect.stringContaining("1 == 2");
+    const anyText: unknown = expect.any(String);
+    expect(tests).toEqual([
+      { file: "test/[id].test.mjs", name: "has a glob in its path", status: "passed" },
+      { file: "test/a.test.mjs", name: "outer inner works", status: "passed" },
+      { file: "test/a.test.mjs", name: "outer inner fails", status: "failed", failure: assertion },
+      { file: "test/a.test.mjs", name: "outer skipped", status: "skipped" },
+      { file: "test/broken.test.mjs", name: "", status: "failed", failure: anyText },
+    ]);
+  });
+
+  it("passes when every test passes", async () => {
+    repo.write("src/a.test.js", `${imports}it("adds", () => assert.equal(1 + 1, 2));\n`);
+    await expect(open().runTests()).resolves.toEqual({
+      passed: true,
+      tests: [{ file: "src/a.test.js", name: "adds", status: "passed" }],
+    });
+  });
+
+  it("needs test files", async () => {
+    repo.write("test/a.test.mjs", 'import { it } from "vitest";\n');
+    await expect(open().runTests()).rejects.toThrow("No test files for node --test found");
+    repo.addStryker(STRYKER_VERSION);
+    const reason: unknown = expect.stringContaining("No test files for node --test found");
+    await expect(open().mutate(files, budget)).resolves.toEqual({
+      status: "unsupported",
+      reason,
+      mutants: [],
+      skipped: [],
+    });
+    expect(existsSync(join(repo.dir, "used-config.json"))).toBe(false);
+  });
+
+  it("runs Stryker's TAP runner once on the test files", async () => {
+    repo.write("test/a.test.mjs", `${imports}it("adds", () => {});\n`);
+    repo.write("test/(b).test.mjs", `${imports}it("adds", () => {});\n`);
+    repo.addStryker(STRYKER_VERSION);
+    const { mutants } = await open().mutate(files, budget);
+    expect(mutants.map(({ line }) => line)).toEqual([1, 2]);
+    const config = repo.read("used-config.json");
+    expect(config).toMatchObject({
+      testRunner: "tap",
+      plugins: [join(repo.dir, "node_modules/@stryker-mutator/tap-runner/dist/src/index.js")],
+      mutate: ["src/a.js:1-2"],
+      tap: { testFiles: ["test/[(]b[)].test.mjs", "test/a.test.mjs"] },
+    });
+    for (const key of ["vitest", "jest", "allowEmpty"]) expect(config).not.toHaveProperty(key);
+    expect(config).not.toHaveProperty("tap.nodeArgs");
+    expect(repo.strykerRuns()).toHaveLength(1);
+  });
+
+  it("asks for no related tests, even when told to", () => {
+    const run = { runner: "node", tool: { bin: "bin", plugin: "plugin" }, workDir: "work", workers: 1 } as const;
+    const config = strykerConfig(run, [], { related: true, timeoutMs: 1000 });
+    expect(config).toMatchObject({ testRunner: "tap", tap: { testFiles: [] } });
+    for (const key of ["vitest", "jest", "allowEmpty"]) expect(config).not.toHaveProperty(key);
+  });
+
+  it("installs the TAP runner", () => {
+    expect(strykerPackages("node")).toEqual([
+      `@stryker-mutator/core@${STRYKER_VERSION}`,
+      "@stryker-mutator/tap-runner@10.1.1",
+      `typescript@${TYPESCRIPT_VERSION}`,
+    ]);
+  });
+
+  it("gives a test command without an exec prefix", () => {
+    expect(open().testCommand("test/a.test.mjs")).toBe("npm install && node --test test/a.test.mjs");
+  });
+});
+
 describe("test paths", () => {
   it.each([
     ["test/a.ts", true],

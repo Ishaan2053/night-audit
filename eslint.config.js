@@ -12,7 +12,7 @@ export default defineConfig(
     },
   },
   // Plain JS (this file) is not part of the TypeScript project.
-  { files: ["**/*.js"], extends: [tseslint.configs.disableTypeChecked] },
+  { files: ["**/*.js", "**/*.mjs"], extends: [tseslint.configs.disableTypeChecked] },
   {
     // Tool config files must use a default export; project code must not.
     files: ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts"],

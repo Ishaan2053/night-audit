@@ -177,6 +177,21 @@ describe("initRepo", () => {
     expect(runs).toEqual(["npm ci", "npx --no-install mocha"]);
     expect(read(WORKFLOW)).not.toContain("vitest");
   });
+
+  it("runs node --test with its own coverage", () => {
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ scripts: { test: "node --test" } }));
+    writeFileSync(join(dir, "package-lock.json"), "{}");
+    const result = initRepo(dir, {}, git);
+    expect(result.project).toMatchObject({ testRunner: "node" });
+    expect(result.notes.join("\n")).not.toContain("coverage");
+    const { runs } = workflow();
+    expect(runs).toEqual([
+      "npm ci",
+      "mkdir -p coverage",
+      "node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=coverage/lcov.info",
+    ]);
+    expect(read(WORKFLOW)).not.toContain("vitest");
+  });
 });
 
 describe("parseGitHubRemote", () => {

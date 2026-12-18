@@ -175,8 +175,11 @@ export interface KillAccount {
 export function accountKills(mutants: readonly Mutant[], flaky: readonly TestRef[]): KillAccount {
   const account: KillAccount = { killed: [], survived: [], flakyKills: [], errors: [], unattributed: [] };
   const unstable = new Set(flaky.map(testKey));
-  const isFlakyKill = ({ killedBy }: Mutant): boolean =>
-    killedBy.length > 0 && killedBy.every((test) => unstable.has(testKey(test)));
+  const unstableFiles = new Set(flaky.map(({ file }) => file));
+  // A kill known only by its file, as with Node's test runner, may come from any test in it.
+  const isUnstable = (test: TestRef): boolean =>
+    unstable.has(testKey(test)) || (test.name === "" && unstableFiles.has(test.file));
+  const isFlakyKill = ({ killedBy }: Mutant): boolean => killedBy.length > 0 && killedBy.every(isUnstable);
   for (const mutant of mutants) {
     switch (mutant.status) {
       case "killed":

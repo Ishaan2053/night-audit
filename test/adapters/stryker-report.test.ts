@@ -48,6 +48,19 @@ describe("parseStrykerReport", () => {
     ]);
   });
 
+  it("names no test when the runner names a test by its file", () => {
+    const mutant = { mutatorName: "M", status: "Killed", killedBy: ["1", "2"], location: { start: { line: 3 } } };
+    const tests = [
+      { id: "1", name: "test/a.test.mjs" },
+      { id: "2", name: "test/a.test.mjs adds" },
+    ];
+    const report = { files: { "a.js": { mutants: [mutant] } }, testFiles: { "test/a.test.mjs": { tests } } };
+    expect(parseStrykerReport(report)[0]?.killedBy).toEqual([
+      { file: "test/a.test.mjs", name: "" },
+      { file: "test/a.test.mjs", name: "test/a.test.mjs adds" },
+    ]);
+  });
+
   it("leaves out mutants that the source turns off", () => {
     expect(parseStrykerReport(report("Ignored"))).toEqual([]);
   });

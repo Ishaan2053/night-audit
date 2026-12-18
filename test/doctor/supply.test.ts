@@ -109,6 +109,7 @@ describe("nightaudit doctor on a demo fork", () => {
     isIgnored: () => Promise.resolve(true),
     isAlive: () => false,
     nodeVersion: "22.18.0",
+    readText: () => undefined,
   };
   let tirion: FakeTirion;
   beforeEach(() => {

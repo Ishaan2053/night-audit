@@ -53,7 +53,7 @@ export async function runDoctor(cwd: string, env: Env, output: CliOutput, deps: 
   const state = readDoctorConfig(cwd, env);
   const remoteDeps = state.config === undefined ? undefined : remote(cwd, env);
   const remoteList = state.config === undefined || remoteDeps === undefined ? [] : remoteChecks(state.config, remoteDeps);
-  const checks = [...localChecks(cwd, env, state, probes), ...remoteList, ...extraChecks(cwd, env, state, tirion(), parsed)];
+  const checks = [...localChecks(cwd, env, state, probes, parsed.hours), ...remoteList, ...extraChecks(cwd, env, state, tirion(), parsed)];
   const findings = await runChecks(checks);
   const redact = createRedactor(secretValues(env, state.config));
   for (const line of renderFindings(findings)) output.out(redact(line));

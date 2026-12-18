@@ -1,5 +1,20 @@
 # Decisions
 
+## T84: Doctor checks WSL
+
+- `LocalProbes` gained `readText(path)`, synchronous and undefined for a missing or unreadable file, so
+  `localChecks` can decide whether to list `wsl` and the tests need no WSL. `localChecks` takes `--hours` as an
+  optional fifth argument.
+- The Windows user is the last segment of `USERPROFILE`, in either form WSL passes it (`USERPROFILE/p` gives
+  `/mnt/c/Users/<user>`, plain `USERPROFILE` gives `C:\Users\<user>`). Doctor does not parse `WSLENV` itself:
+  in WSL, `USERPROFILE` only exists when `WSLENV` passed it. Without it, or when `/mnt/c` is missing, the
+  `.wslconfig` part is skipped.
+- `vmIdleTimeout` is read only from the `[wsl2]` section, in milliseconds as WSL takes it; comments after `#`
+  or `;` are ignored and a negative value (no timeout) never fails. The value is compared with `--hours`
+  whenever hours are given, so a short timeout fails even with `--hours 1`; the warning itself needs more than 1.
+- The test that counts doctor's lines now gives `localChecks` the fake probes, since the system probes add
+  `wsl` on a WSL machine.
+
 ## T83: A retried fix is pushed
 
 - The push effects carry the short SHA of the pushed head: `<sha>:<source>:push:<short head>` and

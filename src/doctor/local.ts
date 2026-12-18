@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rename, rm, statfs, writeFile } from "node:fs/promises";
 import { freemem, platform, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
@@ -27,6 +28,8 @@ export interface LocalProbes {
   isIgnored: (cwd: string, path: string) => Promise<boolean>;
   isAlive: (pid: number) => boolean;
   nodeVersion: string;
+  /** The text of a file; undefined when it is missing or cannot be read. */
+  readText: (path: string) => string | undefined;
 }
 
 const GB = 1024 ** 3;
@@ -82,6 +85,13 @@ export const systemProbes: LocalProbes = {
   isIgnored: gitIgnores,
   isAlive: isProcessAlive,
   nodeVersion: process.versions.node,
+  readText: (path) => {
+    try {
+      return readFileSync(path, "utf8");
+    } catch {
+      return undefined;
+    }
+  },
 };
 
 function gigabytes(bytes: number): string {
@@ -296,6 +306,63 @@ function reportsIgnoredCheck(cwd: string, config: NightAuditConfig, probes: Loca
   };
 }
 
+const OSRELEASE = "/proc/sys/kernel/osrelease";
+const HOUR_MS = 3_600_000;
+const WSL_ADVICE = [
+  "keep a WSL terminal open for the whole run",
+  "switch off sleep on mains power ('powercfg /change standby-timeout-ac 0' in Windows)",
+  "do not set a short vmIdleTimeout in %UserProfile%\\.wslconfig",
+].join("; ");
+
+/** The path of `.wslconfig` under `/mnt/c`, from the Windows user in `USERPROFILE`; undefined without one. */
+function wslConfigPath(env: Env): string | undefined {
+  const user = (env["USERPROFILE"] ?? "").split(/[\\/]/).findLast((part) => part.trim() !== "");
+  return user === undefined ? undefined : `/mnt/c/Users/${user}/.wslconfig`;
+}
+
+/** `vmIdleTimeout` in milliseconds from the `[wsl2]` section of a `.wslconfig`; undefined when it is not set. */
+function vmIdleTimeout(text: string): number | undefined {
+  let section = "";
+  let found: number | undefined;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/[#;].*$/, "").trim();
+    const header = /^\[(.+)\]$/.exec(line);
+    if (header?.[1] !== undefined) section = header[1].trim().toLowerCase();
+    const value = /^vmIdleTimeout\s*=\s*(-?\d+)$/i.exec(line)?.[1];
+    if (section === "wsl2" && value !== undefined) found = Number(value);
+  }
+  return found;
+}
+
+function shortIdleTimeout(env: Env, hours: number, probes: LocalProbes): CheckResult | undefined {
+  const path = wslConfigPath(env);
+  const text = path === undefined ? undefined : probes.readText(path);
+  const timeout = text === undefined ? undefined : vmIdleTimeout(text);
+  if (path === undefined || timeout === undefined || timeout < 0 || timeout >= hours * HOUR_MS) return undefined;
+  const detail = `vmIdleTimeout=${String(timeout)} in ${path} stops WSL within the ${String(hours)} hours asked for`;
+  return { status: "fail", detail, fix: `remove vmIdleTimeout from ${path} or set it above the run, then run 'wsl --shutdown'; ${WSL_ADVICE}` };
+}
+
+/** WSL stops when Windows sleeps or goes idle; only listed in WSL. */
+function wslCheck(env: Env, hours: number | undefined, probes: LocalProbes, kernel: string): Check {
+  return {
+    name: "wsl",
+    run: () => {
+      if (hours === undefined) return { status: "ok", detail: `WSL kernel ${kernel}` };
+      const failed = shortIdleTimeout(env, hours, probes);
+      if (failed !== undefined) return failed;
+      if (hours <= 1) return { status: "ok", detail: `WSL kernel ${kernel}` };
+      return { status: "warn", detail: `WSL kernel ${kernel}: WSL stops when Windows sleeps or the last terminal closes`, fix: WSL_ADVICE };
+    },
+  };
+}
+
+/** The `wsl` check in WSL, else none. */
+function wslChecks(env: Env, hours: number | undefined, probes: LocalProbes): Check[] {
+  const kernel = probes.readText(OSRELEASE)?.trim();
+  return kernel !== undefined && /microsoft/i.test(kernel) ? [wslCheck(env, hours, probes, kernel)] : [];
+}
+
 function configChecks(cwd: string, env: Env, config: NightAuditConfig, probes: LocalProbes): Check[] {
   return [
     languageToolCheck(cwd, config, probes),
@@ -305,8 +372,11 @@ function configChecks(cwd: string, env: Env, config: NightAuditConfig, probes: L
   ];
 }
 
-/** The checks of the machine and the repository. Those that need the config are left out when it is invalid. */
-export function localChecks(cwd: string, env: Env, state: ConfigState, probes: LocalProbes = systemProbes): Check[] {
+/**
+ * The checks of the machine and the repository. Those that need the config are left out when it is invalid;
+ * `wsl` is listed only in WSL. `hours` is the `--hours` of doctor.
+ */
+export function localChecks(cwd: string, env: Env, state: ConfigState, probes: LocalProbes = systemProbes, hours?: number): Check[] {
   return [
     configCheck(state),
     sonarTokenCheck(env),
@@ -317,6 +387,7 @@ export function localChecks(cwd: string, env: Env, state: ConfigState, probes: L
     memoryCheck(probes),
     ledgerCheck(cwd),
     runAliveCheck(cwd, probes),
+    ...wslChecks(env, hours, probes),
     ...(state.config === undefined ? [] : configChecks(cwd, env, state.config, probes)),
   ];
 }

@@ -340,6 +340,7 @@ describe("runDoctor with remote checks", () => {
     isIgnored: () => Promise.resolve(true),
     isAlive: () => false,
     nodeVersion: "22.18.0",
+    readText: () => undefined,
   };
 
   async function doctor(remote: RemoteDeps) {

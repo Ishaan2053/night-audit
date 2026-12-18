@@ -340,7 +340,7 @@ describe("runDoctor with remote checks", () => {
   async function doctor(remote: RemoteDeps) {
     const out: string[] = [];
     const output = { out: (line: string) => out.push(line), err: (line: string) => out.push(line) };
-    const code = await runDoctor(dir, { SONAR_TOKEN: TOKEN }, output, probes, () => remote);
+    const code = await runDoctor(dir, { SONAR_TOKEN: TOKEN }, output, { probes, remote: () => remote, tirion: () => undefined });
     return { code, out };
   }
 

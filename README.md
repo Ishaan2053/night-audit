@@ -143,7 +143,7 @@ alias nightaudit="node $PWD/src/cli/index.ts"
 |---|---|
 | `nightaudit init` | writes the config, the SonarQube properties and a CI workflow |
 | `nightaudit run [--hours N] [--since <sha>] [--fresh]` | audits the queue; `--since` adds every commit of `main` after the given one; after a kill, the same `--hours` keep the planned end, unless `--fresh` is given |
-| `nightaudit doctor` | checks the config, secrets, Node, git, gh, Tirion, the language's tool, disk, memory, the ledger and whether a run is alive, then reads GitHub and SonarQube; exit 1 on a failure. See [Doctor](#doctor) |
+| `nightaudit doctor [--probe] [--hours N]` | checks the config, secrets, Node, git, gh, Tirion, the language's tool, disk, memory, the ledger and whether a run is alive, then reads GitHub and SonarQube, asks Tirion about its provider and, on a demo fork, counts the commits left to replay; exit 1 on a failure, 2 on a wrong option. See [Doctor](#doctor) |
 | `nightaudit status` | shows whether a run is alive, its last heartbeat, the step in progress, the queue and what was parked |
 | `nightaudit retry <sha>` | puts a parked commit back in the queue; the next `run` audits it. At least 7 characters of the SHA |
 | `nightaudit retry --machine` | the same for every commit that was parked because the machine or a service failed |
@@ -172,10 +172,23 @@ own checks, and the others are still printed.
 | SonarQube project | the project is missing, or Automatic Analysis is on | any other answer of the internal API |
 | SonarQube analysis | | the head of the main branch on `origin` has no analysis |
 | quality gate | | the gate of the main branch failed, or there is none |
+| Tirion provider | a check of `tirion doctor --only provider` failed, or it exited with another code than 0 (for example when Tirion is signed out) | the reply is not the expected JSON |
+| replay supply | | no commit is left, none has code in scope, or the clean ones last less than `--hours` at one per 20 minutes |
 
 The SonarQube checks are left out when `SONAR_TOKEN` is missing; the local `SONAR_TOKEN` check already
 fails then. Doctor never prints the GitHub or SonarQube user, the project's badge token or the URL of
 `origin`.
+
+Tirion runs `tirion doctor --json --only provider` without any GitHub, SonarQube or Slack secret. That
+does not show an exhausted plan limit. `--probe` adds Tirion's `--probe`, which sends a small request to
+the model and starts the enabled MCP servers, with 120 s for it. It uses your plan, so it is off by
+default and the line says `not probed`.
+
+The replay supply line appears only when `.nightaudit/replay.jsonl` exists, which means a demo fork. It
+runs `replay --plan` (up to 120 s): it fetches, but writes no ledger entry and pushes nothing. It shows how
+many commits are left, how many pick cleanly and have code in scope, and how long the clean ones last at
+the default `--interval` of 20 minutes. With `--hours N` it warns when that is less than N hours; replay
+with a shorter `--interval`, or reset the fork.
 
 ## Every night
 

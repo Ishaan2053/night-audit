@@ -1,5 +1,22 @@
 # Decisions
 
+## T53: Doctor for Tirion and replay supply
+
+- `runDoctor(cwd, env, output, deps, options)` now takes a `DoctorDeps` object (`probes`, `remote`, `tirion`)
+  instead of positional fakes; `tirion` returning undefined leaves the Tirion check out. Without a Tirion
+  executable the check is left out, since the local `tirion` check already fails.
+- The Tirion check gives Tirion 25 s (115 s with `--probe`) through `spawnTirion`, and the check 5 s more,
+  so a hanging Tirion is stopped by Omega (exit 143) and fails with that code.
+- Tirion's check statuses besides `ok` are not documented: `ok`/`pass` count as ok, `warn`/`skip` as a
+  warning, anything else as a failure. Any exit code other than 0 fails, with a shortened standard error
+  when no check failed. The detail goes through `maskSecrets` and `createRedactor` in the check, and again
+  through doctor's redactor.
+- The replay supply check passes an empty source to `planReplay`, so the source saved in the replay ledger
+  is used; a ledger without one fails the check with `planReplay`'s message. Duration counts every clean
+  commit, as `replay --plan` does; "code in scope" counts the clean ones with files in scope.
+- Without `--hours` the supply is not compared with any duration; it still warns on no commits left or
+  none with code in scope. Doctor has no `--interval`: it always uses replay's default of 20 minutes.
+
 ## T52: Doctor for GitHub and SonarQube
 
 - `src/doctor/remote.ts` takes `Gh`, `Git` and a `SonarApi` (only `getOnce`) as `RemoteDeps`. `runDoctor`

@@ -1,5 +1,31 @@
 # Decisions
 
+## T52: Doctor for GitHub and SonarQube
+
+- `src/doctor/remote.ts` takes `Gh`, `Git` and a `SonarApi` (only `getOnce`) as `RemoteDeps`. `runDoctor`
+  gets a `RemoteFactory`; it returns undefined in tests that must not reach the network. The remote checks
+  need a valid config and are left out without one.
+- `gh` and git get 20 s per command and SonarQube 20 s per request, so each fits in a check's 30 s.
+  `getOnce` is used, never `get`, whose retries take minutes.
+- Without a usable `SONAR_TOKEN` the `SonarApi` constructor throws; then the SonarQube checks are left out.
+- GitHub sign-in: any failure of `gh api --include user` is one fixed message; neither the reply nor
+  gh's error is printed. The `X-Oauth-Scopes` header is read from the header block only; when it is
+  absent (a fine-grained token) the scopes are not checked.
+- origin: a missing `origin`, a non-GitHub URL and another repository each fail with a fixed text; the
+  URL is never printed. Compared without case.
+- The two workflow checks share one `gh workflow list` call. A workflow is Night Audit's when the file
+  name of its path is `nightaudit.yml`. "Failed" for another workflow means completed with `failure`,
+  `timed_out` or `startup_failure`; `cancelled` and running runs do not count. Disabled workflows are
+  ignored. The config has no `requiredChecks` key, so the fix names only fixing or disabling the workflow
+  (`gh workflow disable <id>`).
+- SonarQube token: only `users/current` with `isLoggedIn: true` is ok; HTTP 401 and `isLoggedIn: false`
+  fail. Other errors are a plain fail of the check.
+- SonarQube project: `navigation/component` with HTTP 404 fails as missing; `autoscanEnabled: true` fails;
+  any other reply or error is a warning, because the API is internal. Only `autoscanEnabled` is read.
+- Analysis of main: `git ls-remote origin refs/heads/<main>` against the `revision`s of the latest 100
+  analyses from `project_analyses/search`. No such branch on origin is a warning.
+- Quality gate: `OK` is ok; `ERROR` and `NONE` (or anything else) warn.
+
 ## T51: Doctor with local checks
 
 - `nightaudit doctor` runs every `Check` of `src/doctor/local.ts` at once through `runChecks`. Each has its own

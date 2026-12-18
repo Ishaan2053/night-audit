@@ -33,6 +33,10 @@ export class FakeSonar {
   readonly pulls = new Map<number, string>();
   issues: Record<string, unknown>[] = [];
   gate: unknown = { status: "OK", conditions: [] };
+  /** The reply of `users/current`. */
+  user: unknown = { isLoggedIn: true, login: "night-owl", name: "Night Owl" };
+  /** The reply of `navigation/component` for the project, an internal API. */
+  component: unknown = { key: PROJECT, autoscanEnabled: false, badgeToken: "badge-token" };
   /** Answers for the next requests, used up one by one. `hang` never answers, `drop` hangs up. */
   readonly failures: (Failure | "hang" | "drop")[] = [];
   readonly requests: URL[] = [];
@@ -79,6 +83,8 @@ export class FakeSonar {
     const endpoint = pathname.replace("/api/", "");
     const replaced = this.replies.get(endpoint);
     if (replaced !== undefined) return replaced;
+    if (endpoint === "users/current") return this.user;
+    if (endpoint === "navigation/component") return searchParams.get("component") === PROJECT ? this.component : undefined;
     const project = searchParams.get("project") ?? searchParams.get("projectKey") ?? searchParams.get("componentKeys");
     if (project !== PROJECT) return undefined;
     const pull = searchParams.get("pullRequest");

@@ -143,7 +143,7 @@ alias nightaudit="node $PWD/src/cli/index.ts"
 |---|---|
 | `nightaudit init` | writes the config, the SonarQube properties and a CI workflow |
 | `nightaudit run [--hours N] [--since <sha>] [--fresh]` | audits the queue; `--since` adds every commit of `main` after the given one; after a kill, the same `--hours` keep the planned end, unless `--fresh` is given |
-| `nightaudit doctor` | checks the config, secrets, Node, git, gh, Tirion, the language's tool, disk, memory, the ledger and whether a run is alive; exit 1 on a failure |
+| `nightaudit doctor` | checks the config, secrets, Node, git, gh, Tirion, the language's tool, disk, memory, the ledger and whether a run is alive, then reads GitHub and SonarQube; exit 1 on a failure. See [Doctor](#doctor) |
 | `nightaudit status` | shows whether a run is alive, its last heartbeat, the step in progress, the queue and what was parked |
 | `nightaudit retry <sha>` | puts a parked commit back in the queue; the next `run` audits it. At least 7 characters of the SHA |
 | `nightaudit retry --machine` | the same for every commit that was parked because the machine or a service failed |
@@ -154,6 +154,28 @@ alias nightaudit="node $PWD/src/cli/index.ts"
 | `nightaudit schedule install --at 23:00 --hours 7` | starts a run every night, [see below](#every-night) |
 | `nightaudit schedule status` | shows the schedule, the last night and whether cron runs |
 | `nightaudit schedule remove` | removes the schedule |
+
+## Doctor
+
+`nightaudit doctor` checks the machine first, then, with a valid `nightaudit.yml`, reads GitHub and
+SonarQube. It changes nothing on either. Each check has 30 s; one service that is down fails only its
+own checks, and the others are still printed.
+
+| Check | Fail | Warn |
+|---|---|---|
+| GitHub sign-in | `gh` is not signed in, or a classic token lacks the `repo` scope (fine-grained tokens have no scopes to read) | |
+| GitHub push | no push permission on `repo` | |
+| origin | `origin` is not the configured `repo` (the URL itself is never printed) | |
+| Night Audit workflow | | the last run of `nightaudit.yml` on the main branch did not succeed, is running or never ran; skipped when the repository has no `nightaudit.yml` |
+| other workflows | | another active workflow's last run on the main branch failed; its failing check would block every fix |
+| SonarQube token | SonarQube does not log in with `SONAR_TOKEN` | |
+| SonarQube project | the project is missing, or Automatic Analysis is on | any other answer of the internal API |
+| SonarQube analysis | | the head of the main branch on `origin` has no analysis |
+| quality gate | | the gate of the main branch failed, or there is none |
+
+The SonarQube checks are left out when `SONAR_TOKEN` is missing; the local `SONAR_TOKEN` check already
+fails then. Doctor never prints the GitHub or SonarQube user, the project's badge token or the URL of
+`origin`.
 
 ## Every night
 

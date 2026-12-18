@@ -200,7 +200,8 @@ export class World {
   env: Record<string, string> = {};
   /** What Slack answers. */
   slack: () => Response | Promise<Response> = () => new Response("ok");
-  readonly slackPosts: { url: string; text: string }[] = [];
+  /** What was posted to Slack: the text, and the blocks unless they were left out. */
+  readonly slackPosts: { url: string; text: string; blocks?: unknown[] }[] = [];
   /** Called for every line of output and for some moments within a step. */
   onEvent: (event: string) => void = () => undefined;
   /** Does the work in the worktree. `call` counts from 1. An answer to an objection changes nothing. */
@@ -261,7 +262,7 @@ export class World {
   }
 
   readonly #send = (async (url: string, { body }: { body: string }) => {
-    this.slackPosts.push({ url, ...(JSON.parse(body) as { text: string }) });
+    this.slackPosts.push({ url, ...(JSON.parse(body) as { text: string; blocks?: unknown[] }) });
     return this.slack();
   }) as unknown as typeof fetch;
 

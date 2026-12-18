@@ -338,7 +338,12 @@ With every policy, also `none`, Night Audit pushes its report and its run log st
 - `reports/YYYY-MM-DD.html`, in the same commit and also in your checkout: one file that loads nothing. Its
   first 1200x630 pixels are a card for a screenshot. GitHub shows HTML as source, not as a page, so open the
   file in your checkout. Its card shows the same first sentence.
-- One Slack message per night, if a webhook is set.
+- One Slack message per night, if a webhook is set: a header `Night Audit, night of 2026-12-18`, the first
+  sentence in bold, **Needs you** with links (at most 5 lines: suspected bugs, then pull requests, then parked
+  commits, then `+N more in the report`), the numbers (commits, mutants, new tests, SonarQube issues), and the time
+  used with a link to the report. A quiet night gets the header, one sentence and the link. There are no buttons:
+  a webhook has nobody to answer a click. Notifications show a short text that starts with the same sentence;
+  if Slack refuses the blocks (HTTP 400), that text is posted alone instead.
 - A line **Omega** in the report and the run log, when an agent ran, such as `3 agent runs, 7 model calls, 41k
   tokens, 2 used fixed rules`: the agent runs of the Analyst and the Fixer of the commits finished that night, how often
   they started `claude`, the tokens that it reported, and how many runs ended with the fixed rules (no answer, or the

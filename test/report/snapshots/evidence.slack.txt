@@ -1,6 +1,0 @@
-*Night Audit, night of 2026-12-18*: commits audited: 8 (1 agent-written, 7 human)
-Mutants: 8 generated, 3 killed, 5 survived. New tests: 2 pull requests, 1 merged, killing 1 surviving mutant
-SonarQube issues: 6 found, 0 with a fix merged, 5 with a fix waiting
-Needs you: suspected bugs: 0, pull requests waiting: 3, commits parked: 4
-Budget used: 12 minutes, 8 mutants, 8 Tirion runs
-<https://github.com/acme/shop/blob/main/reports/2026-12-18.md|Full report>

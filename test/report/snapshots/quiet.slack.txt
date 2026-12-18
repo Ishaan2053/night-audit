@@ -1,2 +1,0 @@
-*Night Audit, night of 2026-12-18*: Nothing merged. Nothing to audit.
-<https://github.com/acme/shop/blob/main/reports/2026-12-18.md|Full report>

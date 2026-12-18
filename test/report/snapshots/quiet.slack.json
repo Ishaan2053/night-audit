@@ -1,0 +1,30 @@
+{
+  "text": "*Night Audit, night of 2026-12-18*: Nothing merged. Nothing to audit.\n<https://github.com/acme/shop/blob/main/reports/2026-12-18.md|Full report>",
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "Night Audit, night of 2026-12-18"
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "*Nothing merged. Nothing to audit.*",
+        "verbatim": true
+      }
+    },
+    {
+      "type": "context",
+      "elements": [
+        {
+          "type": "mrkdwn",
+          "text": "<https://github.com/acme/shop/blob/main/reports/2026-12-18.md|Full report>",
+          "verbatim": true
+        }
+      ]
+    }
+  ]
+}

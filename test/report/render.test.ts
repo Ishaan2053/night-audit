@@ -3,14 +3,19 @@ import type { LedgerEntry } from "../../src/ledger/entries.ts";
 import { buildReport } from "../../src/report/build.ts";
 import { renderHtml } from "../../src/report/html.ts";
 import { renderMarkdown } from "../../src/report/markdown.ts";
-import { renderSlack } from "../../src/report/slack.ts";
+import { renderSlack, type SlackMessage } from "../../src/report/slack.ts";
 import { agentNight, BUG_COMMAND, busyNight, busyNightWithAgents, evidenceNight, NIGHT, nightWithCounts, PLAIN_SECRET, TOKENS } from "./night-ledger.ts";
 
 const LINK = "https://github.com/acme/shop/blob/main/reports/2026-12-18.md";
 
+/** The JSON that the webhook gets, so that every test of the text also covers the blocks. */
+function slackJson(message: SlackMessage): string {
+  return JSON.stringify(message, null, 2);
+}
+
 function render(entries: readonly LedgerEntry[], secrets: string[] = []) {
   const report = buildReport(entries, NIGHT, secrets);
-  return { md: renderMarkdown(report), slack: renderSlack(report, LINK), html: renderHtml(report) };
+  return { md: renderMarkdown(report), slack: slackJson(renderSlack(report, LINK)), html: renderHtml(report) };
 }
 
 describe("the outputs", () => {
@@ -21,7 +26,7 @@ describe("the outputs", () => {
   ])("match the snapshots of a %s night", async (name, entries) => {
     const { md, slack, html } = render(entries);
     await expect(md).toMatchFileSnapshot(`snapshots/${name}.md`);
-    await expect(`${slack}\n`).toMatchFileSnapshot(`snapshots/${name}.slack.txt`);
+    await expect(`${slack}\n`).toMatchFileSnapshot(`snapshots/${name}.slack.json`);
     await expect(html).toMatchFileSnapshot(`snapshots/${name}.html`);
   });
 
@@ -184,10 +189,14 @@ describe("the outputs", () => {
     expect(html).toContain("width: 1200px; height: 630px");
   });
 
-  it("tell in Slack when there is no link", () => {
-    const lines = renderSlack(buildReport(busyNight(), NIGHT), undefined).split("\n");
-    expect(lines).toHaveLength(6);
+  it("tell in Slack when there is no link", async () => {
+    const message = renderSlack(buildReport(busyNight(), NIGHT), undefined);
+    await expect(`${slackJson(message)}\n`).toMatchFileSnapshot("snapshots/no-link.slack.json");
+    const lines = message.text.split("\n");
+    expect(lines).toHaveLength(7);
+    expect(lines[0]).toBe("1 suspected bug and 2 more items need you. 3 commits audited, 1 fix merged. 1 commit is not finished yet.");
     expect(lines.at(-1)).toContain("could not be committed");
+    expect(JSON.stringify(message.blocks.at(-1))).toContain("could not be committed");
   });
 
   it("show the reproduce line below a suspected bug", () => {

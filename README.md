@@ -101,7 +101,18 @@ alias nightaudit="node $PWD/src/cli/index.ts"
 
    Without both `FI_` keys, no trace is sent anywhere.
 
-4. Run it:
+4. Check the machine and the repository:
+
+   ```sh
+   nightaudit doctor
+   ```
+
+   It prints one line per check, failures first, each with a `fix:` line where it knows one, and exits 1
+   when a check fails. Warnings alone exit 0. Secrets show only as `set` or `missing`. It writes nothing
+   but a temporary directory. `run` does not call it. Run it from a normal terminal: inside a sandboxed
+   shell, such as that of a coding agent, its rename check fails with `EXDEV`, and so would installs.
+
+5. Run it:
 
    ```sh
    nightaudit run               # until no commit is left
@@ -132,6 +143,7 @@ alias nightaudit="node $PWD/src/cli/index.ts"
 |---|---|
 | `nightaudit init` | writes the config, the SonarQube properties and a CI workflow |
 | `nightaudit run [--hours N] [--since <sha>] [--fresh]` | audits the queue; `--since` adds every commit of `main` after the given one; after a kill, the same `--hours` keep the planned end, unless `--fresh` is given |
+| `nightaudit doctor` | checks the config, secrets, Node, git, gh, Tirion, the language's tool, disk, memory, the ledger and whether a run is alive; exit 1 on a failure |
 | `nightaudit status` | shows whether a run is alive, its last heartbeat, the step in progress, the queue and what was parked |
 | `nightaudit retry <sha>` | puts a parked commit back in the queue; the next `run` audits it. At least 7 characters of the SHA |
 | `nightaudit retry --machine` | the same for every commit that was parked because the machine or a service failed |

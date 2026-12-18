@@ -340,6 +340,10 @@ Every policy needs green CI **and** a passed SonarQube quality gate. These rules
   repeat it. A required check that GitHub does not show is pending, never passed: after the normal 30
   minutes the commit is parked and the reason names the missing checks. The quality gate is needed with
   every setting, and only a failed required check can start a repair.
+- **A check must really run.** A merge needs at least one check that ran and passed. A skipped or
+  neutral check (for example a job whose `if:` was false) is no pass: when every check that counts was
+  skipped, the Gatekeeper waits the normal 30 minutes, then parks the commit with the reason
+  `CI ran no check: every check was skipped`. It never merges then, under any policy.
 
 - Under `tests-only`, the paths in the git diff decide. One path outside the tests, and the pull request
   waits for you. New tests and SonarQube fixes get a pull request each, so one does not hold up the other.

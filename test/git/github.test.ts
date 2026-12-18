@@ -92,7 +92,12 @@ describe("readChecks", () => {
   it.each([
     ["none", null],
     ["none", []],
-    ["passed", [passed, run("COMPLETED", "SKIPPED"), { context: "ci", state: "SUCCESS" }]],
+    ["passed", [passed, { context: "ci", state: "SUCCESS" }]],
+    ["passed", [passed, run("COMPLETED", "SKIPPED"), run("COMPLETED", "NEUTRAL")]],
+    ["no-run", [run("COMPLETED", "SKIPPED"), run("COMPLETED", "SKIPPED")]],
+    ["no-run", [run("COMPLETED", "NEUTRAL")]],
+    ["failed", [run("COMPLETED", "SKIPPED"), run("COMPLETED", "FAILURE")]],
+    ["pending", [run("COMPLETED", "SKIPPED"), run("IN_PROGRESS", "")]],
     ["pending", [passed, run("IN_PROGRESS", "")]],
     ["pending", [passed, { context: "ci", state: "PENDING" }]],
     ["failed", [run("QUEUED", ""), run("COMPLETED", "CANCELLED")]],
@@ -104,9 +109,10 @@ describe("readChecks", () => {
   });
 
   it("names each check", async () => {
-    gh.add({ statusCheckRollup: [passed, { context: "ci", state: "FAILURE" }, {}] });
+    gh.add({ statusCheckRollup: [passed, run("COMPLETED", "SKIPPED"), { context: "ci", state: "FAILURE" }, {}] });
     expect((await pulls.readChecks(1)).checks).toEqual([
       { name: "check", state: "passed" },
+      { name: "check", state: "skipped" },
       { name: "ci", state: "failed" },
       { name: "unknown", state: "failed" },
     ]);

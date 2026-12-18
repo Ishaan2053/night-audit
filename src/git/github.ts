@@ -24,13 +24,17 @@ export interface PullRequest extends PullRequestRef {
   state: "OPEN" | "CLOSED" | "MERGED";
 }
 
-export type CheckState = "passed" | "pending" | "failed";
+/** `skipped` is a check that did not run (`SKIPPED`, `NEUTRAL`): it neither passes nor fails. */
+export type CheckState = "passed" | "skipped" | "pending" | "failed";
 
 export interface PullRequestChecks {
   /** The commit the checks ran on; pass it to `merge`. */
   headSha: string;
-  /** `none` when no check has been reported, which is normal just after a push. */
-  state: CheckState | "none";
+  /**
+   * `none` when no check has been reported, which is normal just after a push; `no-run` when every
+   * check was skipped, so none ran. Only `passed` lets a pull request merge.
+   */
+  state: Exclude<CheckState, "skipped"> | "none" | "no-run";
   checks: { name: string; state: CheckState; url?: string }[];
 }
 
@@ -60,23 +64,26 @@ interface RollupItem {
   targetUrl?: string;
 }
 
-const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"];
+const SKIPPED = ["NEUTRAL", "SKIPPED"];
 const PENDING = ["PENDING", "EXPECTED"];
 
 /** Anything not known to be good counts as failed. */
 function checkState(item: RollupItem): CheckState {
   if (item.status !== undefined && item.status !== "COMPLETED") return "pending";
   const outcome = item.conclusion ?? item.state ?? "";
-  if (PASSED.includes(outcome)) return "passed";
+  if (outcome === "SUCCESS") return "passed";
+  if (SKIPPED.includes(outcome)) return "skipped";
   return PENDING.includes(outcome) ? "pending" : "failed";
 }
 
-/** `failed` wins over `pending`, which wins over `passed`; `none` without checks. */
+/**
+ * `failed` wins over `pending`, which wins over `passed`; `none` without checks, `no-run` when every
+ * check was skipped. `passed` needs at least one check that passed.
+ */
 export function overallState(states: readonly CheckState[]): PullRequestChecks["state"] {
   if (states.length === 0) return "none";
-  return (
-    (["failed", "pending"] as const).find((state) => states.includes(state)) ?? "passed"
-  );
+  const worst = (["failed", "pending", "passed"] as const).find((state) => states.includes(state));
+  return worst ?? "no-run";
 }
 
 /**

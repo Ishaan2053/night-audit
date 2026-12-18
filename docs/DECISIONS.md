@@ -1,5 +1,20 @@
 # Decisions
 
+## T81: Skipped checks are no pass
+
+- A check is a new per-check state `skipped` (conclusion `SKIPPED` or `NEUTRAL`), next to `passed`, `pending`
+  and `failed`; only `SUCCESS` is `passed`. The ticket named only the overall state; a per-check state is
+  needed so that `overallState` can tell a skip from a pass.
+- `overallState`: `failed` wins over `pending`, which wins over `passed`; without any of them, the checks were
+  all skipped and the state is `no-run`. `none` without checks is unchanged.
+- `relevantChecks` keeps a skipped required check `skipped`, so required checks that were all skipped are
+  `no-run` too.
+- The Gatekeeper waits on `no-run` like on `pending`. When the 30 minutes end with `no-run`, it parks with the
+  reason `CI ran no check: every check was skipped`, cause `commit`, no retry: the workflow's `if:` decided
+  that, not the machine. A missing check still ends with the machine's CI timeout.
+- The evidence chain of the report reads `CI ran no check` instead of `CI passed` when no check passed.
+- The quality gate rule is unchanged.
+
 ## T80: A lost connection waits instead of parking
 
 - `classifyTirion` returns a temporary failure for `connection-lost`, so the step's waits (1, 5, 15 minutes)

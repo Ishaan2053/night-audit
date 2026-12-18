@@ -778,6 +778,21 @@ describe("the Gatekeeper", () => {
     expect(world.gh.pulls).toMatchObject([{ state: "OPEN" }]);
   });
 
+  it("parks, never merges, a pull request whose checks were all skipped", async () => {
+    const sha = merge("weak\n");
+    world.checks = [
+      { name: "test", status: "COMPLETED", conclusion: "SKIPPED" },
+      { name: "lint", status: "COMPLETED", conclusion: "NEUTRAL" },
+    ];
+    await run();
+    expect(world.ledger.parked()).toMatchObject([
+      { sha, stage: "gatekeeper", cause: "commit", reason: expect.stringContaining("CI ran no check: every check was skipped") as string },
+    ]);
+    expect(world.clock.sleeps.reduce((total, ms) => total + ms, 0)).toBe(30 * MINUTE);
+    expect(world.state.merges).toBe(0);
+    expect(world.gh.pulls).toMatchObject([{ state: "OPEN" }]);
+  });
+
   it("waits for checks that are still running", async () => {
     merge("weak\n");
     const check = { name: "test", status: "IN_PROGRESS", conclusion: "" };

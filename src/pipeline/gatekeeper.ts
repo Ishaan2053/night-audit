@@ -60,8 +60,15 @@ async function readRelevantChecks(deps: PipelineDeps, number: number): Promise<P
   return relevantChecks(checks, deps.config.requiredChecks);
 }
 
-/** Why waiting for the checks of `head` ended; names the required checks that GitHub did not show last. */
-function ciTimeout(deps: PipelineDeps, head: string, last: PullRequestChecks | undefined): StepFailure {
+/** Why the checks of `head` cannot pass although they finished: every one was skipped. */
+const NO_RUN_REASON = "CI ran no check: every check was skipped";
+
+/**
+ * Why waiting for the checks of `head` ended; names the required checks that GitHub did not show last.
+ * `relevant` is what counted last; when every check was skipped, that is the reason.
+ */
+function ciTimeout(deps: PipelineDeps, head: string, last: PullRequestChecks | undefined, relevant: PullRequestChecks | undefined): StepFailure {
+  if (relevant?.state === "no-run") return new StepFailure(NO_RUN_REASON, { cause: "commit", retry: false });
   const minutes = String(CI_TIMEOUT_MS / 60_000);
   const missing = missingChecks(last ?? { headSha: head, state: "none", checks: [] }, deps.config.requiredChecks);
   const why = missing.length === 0 ? "" : `; GitHub does not show the required checks ${missing.join(", ")}`;
@@ -70,21 +77,25 @@ function ciTimeout(deps: PipelineDeps, head: string, last: PullRequestChecks | u
 
 /**
  * Waits until the checks on this commit that count have finished, and returns whether all passed.
- * Throws when they take too long. `evidence` gets the checks that were read last, also then.
+ * Throws when they take too long, and when, at the end of that wait, every check was skipped: a check
+ * that did not run is waited for like a missing one, and never merges. `evidence` gets the checks that
+ * were read last, also then.
  */
 async function isCiGreen(deps: PipelineDeps, number: number, head: string, evidence: PullEvidence): Promise<boolean> {
   const deadline = deps.clock.now().getTime() + CI_TIMEOUT_MS;
   let last: PullRequestChecks | undefined;
+  let relevant: PullRequestChecks | undefined;
   for (;;) {
     const shown = await retryRemote(deps, () => deps.pulls.readChecks(number));
     const checks = relevantChecks(shown, deps.config.requiredChecks);
     // Just after a push, GitHub can still show the checks of nothing or of the commit before.
     if (checks.headSha === head) {
       last = shown;
+      relevant = checks;
       evidence.checks = checks.checks.map(({ name, state }) => ({ name, state }));
       if (checks.state === "passed" || checks.state === "failed") return checks.state === "passed";
     }
-    if (deps.clock.now().getTime() >= deadline) throw ciTimeout(deps, head, last);
+    if (deps.clock.now().getTime() >= deadline) throw ciTimeout(deps, head, last, relevant);
     await deps.clock.sleep(POLL_MS);
   }
 }

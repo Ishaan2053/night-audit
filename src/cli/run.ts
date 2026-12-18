@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { createPythonAdapter } from "../adapters/python.ts";
 import type { LanguageAdapter } from "../adapters/types.ts";
 import { createTypeScriptAdapter } from "../adapters/typescript.ts";
+import { MEMORY_FILE, openMutantMemory } from "../agents/mutant-memory.ts";
 import { createAgents } from "../agents/run-agent.ts";
 import { systemClock, type Clock } from "../clock.ts";
 import { CONFIG_FILE, loadConfig, type Env } from "../config/load.ts";
@@ -148,6 +149,7 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
   const sonarMcp = services.sonarMcp ?? mcpOpener(config, secrets.sonarToken);
   const ledger = openLedger(join(cwd, LEDGER_FILE), { now });
   const git = openGit(cwd);
+  const memory = config.agents.remember ? openMutantMemory({ file: join(git.dir, MEMORY_FILE), repo: config.repo, clock, log }) : undefined;
   const work = async (limit: TimeLimit | undefined): Promise<void> => {
     const gh = overrides.gh ?? ghCli();
     const deps: PipelineDeps = {
@@ -163,6 +165,7 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
       ...(agents && { agents }),
       ...(reviewer && { reviewer }),
       ...(sonarMcp && { sonarMcp }),
+      ...(memory && { memory }),
       trace,
       redact,
       ...(settings.since !== undefined && { since: settings.since }),

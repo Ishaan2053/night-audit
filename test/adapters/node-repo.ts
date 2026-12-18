@@ -10,7 +10,8 @@ const FAKE_RUNNER = `
 const { appendFileSync, existsSync, readFileSync, writeFileSync } = require("node:fs");
 const calls = existsSync("calls.jsonl") ? readFileSync("calls.jsonl", "utf8").trim().split("\\n").length : 0;
 appendFileSync("calls.jsonl", JSON.stringify({ args: process.argv.slice(2), token: process.env.SONAR_TOKEN, own: process.env.MY_SECRET }) + "\\n");
-const output = process.argv.find((arg) => arg.startsWith("--outputFile=")).slice(13);
+const target = process.argv.find((arg) => arg.startsWith("--outputFile=") || arg.startsWith("output="));
+const output = target.slice(target.indexOf("=") + 1);
 const reports = JSON.parse(process.env.FAKE_REPORT ?? "null");
 const report = Array.isArray(reports) ? reports[calls] : reports;
 if (report) writeFileSync(output, JSON.stringify(report));
@@ -40,7 +41,7 @@ if (process.argv[2] === "run") {
   copyFileSync(process.argv[3], "used-config.json");
   appendFileSync("runs.jsonl", JSON.stringify(config) + "\\n");
   if (mode === "run-error") { console.log("ERROR the initial test run failed"); process.exit(1); }
-  const silent = mode === "run-silent" || (mode === "run-unrelated" && config.vitest.related);
+  const silent = mode === "run-silent" || (mode === "run-unrelated" && config.vitest?.related);
   if (!silent) writeFileSync(config.jsonReporter.fileName, JSON.stringify({ files: planned(config) }));
 } else {
   if (mode === "serve-exit") { console.error("no such channel"); process.exit(1); }
@@ -90,16 +91,19 @@ export class NodeRepo {
     return lines.map((line) => JSON.parse(line) as unknown);
   }
 
-  addRunner(runner: "vitest" | "jest"): void {
+  /** `version` is the one of Mocha, whose script is found through its `bin` entry. */
+  addRunner(runner: "vitest" | "jest" | "mocha", version = "11.8.0"): void {
     this.write("package.json", JSON.stringify({ devDependencies: { [runner]: "1" } }));
-    this.write(`node_modules/${runner}/package.json`, "{}");
+    const manifest = runner === "mocha" ? { version, bin: { mocha: "./bin/mocha.js", _mocha: "./bin/_mocha" } } : {};
+    this.write(`node_modules/${runner}/package.json`, JSON.stringify(manifest));
     if (runner === "jest") this.write("node_modules/jest/bin/jest.js", FAKE_RUNNER);
+    else if (runner === "mocha") this.write("node_modules/mocha/bin/mocha.js", FAKE_RUNNER);
     else this.write("node_modules/vitest/vitest.mjs", `import { createRequire } from "node:module";\nconst require = createRequire(import.meta.url);${FAKE_RUNNER}`);
   }
 
-  /** Adds Stryker and its Vitest plugin to `root`, a directory with a node_modules. */
+  /** Adds Stryker and its Vitest and Mocha plugins to `root`, a directory with a node_modules. */
   addStryker(version: string, root = "."): void {
-    for (const name of ["core", "vitest-runner"]) {
+    for (const name of ["core", "vitest-runner", "mocha-runner"]) {
       this.write(`${root}/node_modules/@stryker-mutator/${name}/package.json`, JSON.stringify({ version }));
     }
     this.write(`${root}/node_modules/@stryker-mutator/core/bin/stryker.js`, FAKE_STRYKER);

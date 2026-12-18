@@ -6,7 +6,7 @@ import { isMutable, isNodeTestPath, nodeTestFile } from "./node-paths.ts";
 import { runNodeTests } from "./node-tests.ts";
 import { runBaseline, withoutSecrets, withTempDir } from "./shared.ts";
 import { nodeTestCommand } from "./test-command.ts";
-import { ensureStryker, runStryker } from "./stryker.ts";
+import { checkMochaVersion, ensureStryker, runStryker } from "./stryker.ts";
 import type {
   Baseline,
   FileRanges,
@@ -69,6 +69,7 @@ class NodeRepoAdapter implements RepoAdapter {
     if (mutable.length === 0) return { status: "tested", mutants: [], skipped: [] };
     const { testRunner: runner } = this.#project;
     const { mutationWorkers: workers, toolDir } = this.#options;
+    if (runner === "mocha") checkMochaVersion(this.#repo);
     const tool = await ensureStryker(this.#repo, runner, toolDir, this.#env);
     return withTempDir((workDir) =>
       runStryker({ repo: this.#repo, runner, tool, workDir, workers, env: this.#env }, mutable, budget),
@@ -88,7 +89,7 @@ class NodeRepoAdapter implements RepoAdapter {
   }
 }
 
-/** TypeScript and JavaScript with Vitest or Jest, mutated by StrykerJS. */
+/** TypeScript and JavaScript with Vitest, Jest or Mocha, mutated by StrykerJS. */
 export function createTypeScriptAdapter(options: TypeScriptAdapterOptions): LanguageAdapter {
   return {
     language: "typescript",

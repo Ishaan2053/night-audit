@@ -1,7 +1,14 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mutatePatterns, STRYKER_VERSION, strykerConfig } from "../../src/adapters/stryker.ts";
+import {
+  MOCHA_VERSION,
+  mutatePatterns,
+  STRYKER_VERSION,
+  strykerConfig,
+  strykerPackages,
+  TYPESCRIPT_VERSION,
+} from "../../src/adapters/stryker.ts";
 import type { RepoAdapter } from "../../src/adapters/types.ts";
 import { createTypeScriptAdapter } from "../../src/adapters/typescript.ts";
 import { NodeRepo } from "./node-repo.ts";
@@ -238,6 +245,118 @@ describe("mutate", () => {
     expect(mutatePatterns([{ path: "src/[id]/(a).ts", ranges: [{ start: 1, end: 1 }] }])).toEqual([
       "src/[[]id[]]/[(]a[)].ts:1-1",
     ]);
+  });
+});
+
+describe("Mocha", () => {
+  const files = [{ path: "src/a.js", ranges: [{ start: 1, end: 2 }] }];
+  const budget = { mutants: 80, timeoutMs: 20_000 };
+  const file = (): string => join(repo.dir, "test/a.spec.js");
+  const entry = (title: string, err: object = {}) => ({ title, fullTitle: `outer ${title}`, file: file(), err });
+
+  it("reads passed, failed, skipped and retried tests and failed hooks", async () => {
+    repo.addRunner("mocha");
+    const failed = entry("b", { message: "expected 1", stack: "AssertionError: expected 1\n    at a.spec.js:3" });
+    const hook = entry('"before each" hook for "e"', { message: "hook broke" });
+    const report = {
+      tests: [entry("a"), failed, entry("c"), entry("d", { message: "flaky" }), entry("d")],
+      pending: [entry("c")],
+      failures: [failed, entry("d", { message: "flaky" }), hook],
+    };
+    vi.stubEnv("FAKE_REPORT", JSON.stringify(report));
+    vi.stubEnv("FAKE_EXIT", "2");
+    const ref = (name: string) => ({ file: "test/a.spec.js", name: `outer ${name}` });
+    await expect(open().runTests()).resolves.toEqual({
+      passed: false,
+      tests: [
+        { ...ref("a"), status: "passed" },
+        { ...ref("b"), status: "failed", failure: "AssertionError: expected 1\n    at a.spec.js:3" },
+        { ...ref("c"), status: "skipped" },
+        { ...ref("d"), status: "passed" },
+        { ...ref('"before each" hook for "e"'), status: "failed", failure: "hook broke" },
+      ],
+    });
+    const output: unknown = expect.stringMatching(/^output=.+tests\.json$/);
+    expect(repo.calls()).toEqual([{ args: ["--reporter", "json", "--reporter-option", output] }]);
+  });
+
+  it("fails when a file does not load and there is no report", async () => {
+    repo.addRunner("mocha");
+    vi.stubEnv("FAKE_EXIT", "1");
+    await expect(open().runTests()).rejects.toThrow("mocha failed (1): runner crashed");
+    vi.stubEnv("FAKE_EXIT", "");
+    vi.stubEnv("FAKE_REPORT", "{}");
+    await expect(open().runTests()).rejects.toThrow("The Mocha report has no tests");
+  });
+
+  it("needs a bin entry", async () => {
+    repo.addRunner("mocha");
+    repo.write("node_modules/mocha/package.json", JSON.stringify({ version: "11.8.0" }));
+    await expect(open().runTests()).rejects.toThrow("mocha has no bin entry");
+  });
+
+  it("runs Stryker once with all tests", async () => {
+    repo.addRunner("mocha");
+    repo.addStryker(STRYKER_VERSION);
+    const { mutants } = await open().mutate(files, budget);
+    expect(mutants.map(({ line }) => line)).toEqual([1, 2]);
+    const config = repo.read("used-config.json");
+    expect(config).toMatchObject({
+      testRunner: "mocha",
+      plugins: [join(repo.dir, "node_modules/@stryker-mutator/mocha-runner/dist/src/index.js")],
+      mutate: ["src/a.js:1-2"],
+    });
+    for (const key of ["vitest", "jest", "allowEmpty"]) expect(config).not.toHaveProperty(key);
+    expect(repo.strykerRuns()).toHaveLength(1);
+  });
+
+  it("does not run Stryker a second time without a report", async () => {
+    repo.addRunner("mocha", "10.2.0");
+    repo.addStryker(STRYKER_VERSION);
+    vi.stubEnv("FAKE_STRYKER", "run-silent");
+    await expect(open().mutate(files, budget)).rejects.toThrow("did not write a report");
+    expect(repo.strykerRuns()).toHaveLength(1);
+  });
+
+  it("refuses Mocha 12 before starting Stryker", async () => {
+    repo.addRunner("mocha", "12.0.0");
+    repo.addStryker(STRYKER_VERSION);
+    await expect(open().mutate(files, budget)).rejects.toThrow(
+      `Mocha 12.0.0 is not supported by StrykerJS ${STRYKER_VERSION}; use 10 or 11`,
+    );
+    expect(existsSync(join(repo.dir, "used-config.json"))).toBe(false);
+  });
+
+  it("needs Mocha in the repository to mutate", async () => {
+    repo.addRunner("mocha");
+    repo.write("node_modules/mocha/package.json", "{}");
+    await expect(open().mutate(files, budget)).rejects.toThrow("Mocha of an unknown version is not supported");
+    repo.remove();
+    repo = new NodeRepo();
+    repo.write("package.json", JSON.stringify({ devDependencies: { mocha: "11" } }));
+    await expect(open().mutate(files, budget)).rejects.toThrow("mocha is not installed");
+  });
+
+  it("asks for no related tests, even when told to", () => {
+    const run = { runner: "mocha", tool: { bin: "bin", plugin: "plugin" }, workDir: "work", workers: 1 } as const;
+    const config = strykerConfig(run, [], { related: true, timeoutMs: 1000 });
+    for (const key of ["vitest", "jest", "allowEmpty"]) expect(config).not.toHaveProperty(key);
+  });
+
+  it("installs Mocha 11 next to the plugin", () => {
+    expect(strykerPackages("mocha")).toEqual([
+      `@stryker-mutator/core@${STRYKER_VERSION}`,
+      `@stryker-mutator/mocha-runner@${STRYKER_VERSION}`,
+      `typescript@${TYPESCRIPT_VERSION}`,
+      `mocha@${MOCHA_VERSION}`,
+    ]);
+    expect(MOCHA_VERSION).toBe("11.8.0");
+    expect(strykerPackages("vitest").join()).not.toContain("mocha");
+  });
+
+  it("gives a test command", () => {
+    repo.addRunner("mocha");
+    expect(open().testCommand("test/a.spec.js")).toBe("npm install && npx --no-install mocha test/a.spec.js");
   });
 });
 

@@ -161,7 +161,7 @@ function programCheck(probes: LocalProbes, program: Program): Check {
 function languageTool(cwd: string, language: Language): Program {
   if (language === "python") return "python3";
   const project = language === "typescript" ? detectNode(cwd) : detectProject(cwd);
-  if (project === undefined) throw new Error("no Node project with Vitest or Jest found");
+  if (project === undefined) throw new Error("no Node project with Vitest, Jest or Mocha found");
   return project.language === "typescript" ? project.packageManager : "python3";
 }
 

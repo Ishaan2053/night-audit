@@ -105,8 +105,13 @@ function notesFor(identity: RepoIdentity, project: DetectedProject, written: rea
   }
   if (written.includes(WORKFLOW_FILE)) {
     notes.push("The scan runs once SONAR_TOKEN is set as a GitHub Actions secret.");
-    if (project.language === "typescript" && !project.hasCoverageProvider) {
+    if (project.testRunner === "vitest" && !project.hasCoverageProvider) {
       notes.push("@vitest/coverage-v8 is not a dependency; the workflow installs it on each run.");
+    }
+    if (project.testRunner === "mocha") {
+      notes.push(
+        "The workflow runs Mocha without coverage. For coverage in SonarQube, set it up by hand, such as with c8, to write coverage/lcov.info.",
+      );
     }
   }
   return notes;

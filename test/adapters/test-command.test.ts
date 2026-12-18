@@ -11,6 +11,7 @@ describe("nodeTestCommand", () => {
     ["npm", false, "vitest", `npm install && npx --no-install vitest run ${FILE}`],
     ["yarn", true, "vitest", `yarn install && yarn run vitest run ${FILE}`],
     ["yarn", false, "jest", `yarn install && yarn run jest --runTestsByPath ${FILE}`],
+    ["pnpm", true, "mocha", `pnpm install && pnpm exec mocha ${FILE}`],
   ] as const)("%s, lockfile %s, %s", (packageManager, hasLockfile, testRunner, expected) => {
     expect(nodeTestCommand({ packageManager, hasLockfile, testRunner }, FILE)).toBe(expected);
   });

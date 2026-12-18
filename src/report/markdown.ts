@@ -1,5 +1,5 @@
 import type { NightReport } from "./build.ts";
-import { facts, isQuiet, needsSection, QUIET, sections, type Inline, type Item, type Section } from "./content.ts";
+import { facts, isQuiet, needsSection, QUIET, sections, type Inline, type Item, type Section, type Table } from "./content.ts";
 import { headline } from "./headline.ts";
 
 const MAX_CODE_LENGTH = 500;
@@ -32,9 +32,21 @@ function item({ line, output = "", command }: Item): string {
   return rows.length === 1 ? rows[0] ?? "" : [...rows, ""].join("\n");
 }
 
-function section({ title, intro, items }: Section): string {
+/** A `|` in a cell would end it. */
+function cell(part: Inline): string {
+  return inline(part).replaceAll("|", String.raw`\|`);
+}
+
+/** A table as Markdown rows. */
+export function renderTable({ head, rows }: Table): string {
+  const line = (cells: readonly string[]): string => `| ${cells.join(" | ")} |`;
+  return [line(head.map(cell)), line(head.map(() => "---")), ...rows.map((row) => line(row.map(cell)))].join("\n");
+}
+
+function section({ title, intro, items, table }: Section): string {
   const list = items.map(item).join("\n").trimEnd();
-  return [`## ${title}`, ...(intro === undefined ? [] : [intro]), list].join("\n\n");
+  const blocks = [`## ${title}`, ...(intro === undefined ? [] : [intro]), ...(table === undefined ? [] : [renderTable(table)])];
+  return [...blocks, ...(list === "" ? [] : [list])].join("\n\n");
 }
 
 /** The report as a Markdown file. It has no time of writing, so the same night gives the same text. */

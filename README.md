@@ -31,6 +31,12 @@ objects or is unsure; that is shown on the pull request and in the report, and n
 and the lines that may change always come from fixed code, as do the decisions of the other agents, so they do not
 depend on a prompt.
 
+Three agents can ask a model: the Analyst's brief (`analyst`), the Fixer's `triage` and the second agent
+(`reviewer`). When the model fails, times out, gives no usable answer or the limit of `agents.maxCallsPerCommit` is reached, the
+fixed rules decide instead: no brief, the survivors in the Mutator's order without labels, and a fix that is marked
+`not reviewed`. The commit goes on; the reason is kept in the ledger and shown in the report's **Agents** table.
+With `agents.model: none` no agent is asked at all.
+
 | Agent | Job | Works with |
 |---|---|---|
 | Intake | Lists the commits on `main` since the last audited one and finds their lines in the current `main` | git |
@@ -331,6 +337,14 @@ With every policy, also `none`, Night Audit pushes its report and its run log st
   they started `claude`, the tokens that it reported, and how many runs ended with the fixed rules (no answer, or the
   limit of `agents.maxCallsPerCommit` reached). It shows no price: the amount that `claude` reports is only a list
   price, and the calls are on your plan.
+- When an agent ran, the report and the run log also have a table **Agents**: one row each for `analyst`,
+  `triage` and `reviewer`, with the commits it was asked for, how often a model or the fixed rules answered, the
+  calls, the tokens, and the last reason for the fixed rules. An agent that was not needed is not counted. The
+  report's **Analyst brief** lists each commit with a brief: `model` and its summary, or `fixed rules (<reason>)`.
+  With a triage of a model, **Surviving mutants** lists first those that may break a `scope.mustNeverBreak` item,
+  then by importance, with `may break: ...` or `likely equivalent (model's opinion): ...`. That is an opinion: a
+  mutant that Tirion failed to kill is not proven equivalent. Model text is shown as code, redacted and cut at
+  300 characters. With `agents.model: none` none of this appears.
 - `reports/runlog-YYYY-MM-DD.md`, in your checkout and, when the run has ended, in a commit of its own on
   `main`: start and end, every step with its times, restarts, and every **gap** of more than three minutes
   without a heartbeat, whether the process was dead or the computer slept. The log of a killed run is

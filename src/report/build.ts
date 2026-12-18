@@ -4,9 +4,11 @@ import type { PullRequestRef } from "../git/github.ts";
 import type { LedgerEntry } from "../ledger/entries.ts";
 import { LedgerView } from "../ledger/view.ts";
 import { mutantKey, NOTHING_USED, spend, type CommitBudget } from "../pipeline/guardrails.ts";
+import type { TriagedMutant } from "../agents/triage.ts";
 import type { RepairResult } from "../pipeline/repair.ts";
 import type { Review } from "../review/reviewer.ts";
 import { shortSha, type CommitStage, type Fix, type FixSource, type StageResults } from "../pipeline/types.ts";
+import { agentRows, type AgentRow } from "./agents.ts";
 import { buildChains, type Chains } from "./chain.ts";
 import { finishedCommits, nightOf } from "./night.ts";
 import { createRedactor, redactEntry } from "./redact.ts";
@@ -59,8 +61,15 @@ export interface NightReport {
     /** Survivors that the tests in a pull request kill. */
     killedByNewTests: number;
   };
-  /** Survivors that no new test kills. */
-  survivors: (Mutant & { commit: string })[];
+  /**
+   * Survivors that no new test kills. Those that may break a `mustNeverBreak` item come first, then by
+   * importance, as the triage of a model says. Without one, in the order of the Mutator.
+   */
+  survivors: ReportedSurvivor[];
+  /** The Analyst's briefs, for the commits that have one. */
+  briefs: ReportedBrief[];
+  /** One row per agent. Empty when no agent ran. */
+  agentRows: AgentRow[];
   /** Commits with mutants of which the tool could not test any. */
   untested: string[];
   /** Changed lines that were not mutated, because the budget was used up. */
@@ -77,6 +86,26 @@ export interface NightReport {
   agents: AgentsUsed;
   /** The evidence of each fix, from finding to decision. */
   chains: Chains;
+}
+
+/** A surviving mutant, with what the triage of a model says about it. */
+export type ReportedSurvivor = Mutant & {
+  commit: string;
+  /** `1` is the most important. Missing without a triage of a model. */
+  importance?: number;
+  /** The `mustNeverBreak` item that the mutant may break. */
+  mayBreak?: string;
+  /** Set when the model thinks that the mutant is likely equivalent: why. May be empty. */
+  equivalent?: string;
+};
+
+export interface ReportedBrief {
+  sha: string;
+  source: "model" | "rules";
+  /** Why the fixed rules decided. */
+  reason?: string;
+  /** What the model wrote. Missing with the fixed rules and when it is empty. */
+  summary?: string;
 }
 
 export interface AgentsUsed {
@@ -178,12 +207,40 @@ function killedByNewTests(audit: Audit): Mutant[] {
   return deliveredFix(audit, "mutator")?.fix.killed ?? [];
 }
 
-function remainingSurvivors(audit: Audit): NightReport["survivors"] {
+/** What the triage of a model says, by `mutantKey`. Empty without one: the fixed rules say nothing. */
+function triageByKey({ results: { fixer } }: Audit): Map<string, TriagedMutant> {
+  const triage = fixer?.triage;
+  if (triage?.use.source !== "model") return new Map();
+  return new Map(triage.mutants.map((triaged) => [triaged.key, triaged]));
+}
+
+function labelled(mutant: Mutant, commit: string, triaged: TriagedMutant | undefined): ReportedSurvivor {
+  if (triaged === undefined) return { ...mutant, commit };
+  const { importance, breaks, equivalent, reason } = triaged;
+  return { ...mutant, commit, importance, ...(breaks !== null && { mayBreak: breaks }), ...(equivalent === "likely" && { equivalent: reason }) };
+}
+
+function remainingSurvivors(audit: Audit): ReportedSurvivor[] {
   const killed = new Set(killedByNewTests(audit).map(mutantKey));
+  const triage = triageByKey(audit);
   const survivors = audit.results.mutator?.survivors ?? [];
   return survivors
     .filter((mutant) => !killed.has(mutantKey(mutant)))
-    .map((mutant) => ({ ...mutant, commit: shortSha(audit.sha) }));
+    .map((mutant) => labelled(mutant, shortSha(audit.sha), triage.get(mutantKey(mutant))));
+}
+
+/** A stable sort: without a triage, every survivor has the same rank and keeps its place. */
+function byTriage(survivors: readonly ReportedSurvivor[]): ReportedSurvivor[] {
+  const rank = ({ mayBreak, importance = 2 }: ReportedSurvivor): number => (mayBreak === undefined ? 10 : 0) + importance;
+  return survivors.toSorted((a, b) => rank(a) - rank(b));
+}
+
+function briefOf({ sha, results: { analyst } }: Audit): ReportedBrief[] {
+  const brief = analyst?.brief;
+  if (brief === undefined) return [];
+  const { source, reason } = brief.use;
+  const summary = source === "model" && brief.summary.trim() !== "" ? brief.summary : undefined;
+  return [{ sha: shortSha(sha), source, ...(source === "rules" && reason !== undefined && { reason }), ...(summary !== undefined && { summary }) }];
 }
 
 function isUntested({ results: { mutator } }: Audit): boolean {
@@ -252,7 +309,9 @@ export function buildReport(
       unattributed: countOf("unattributed"),
       killedByNewTests: sum((audit) => killedByNewTests(audit).length),
     },
-    survivors: audits.flatMap(remainingSurvivors),
+    survivors: byTriage(audits.flatMap(remainingSurvivors)),
+    briefs: audits.flatMap(briefOf),
+    agentRows: agentRows(audits.map(({ sha, results: { analyst, fixer } }) => ({ sha, analyst, fixer }))),
     untested: audits.filter(isUntested).map(({ sha }) => shortSha(sha)),
     skippedLines: sum(({ results }) =>
       (results.mutator?.skipped ?? []).reduce((lines, { start, end }) => lines + end - start + 1, 0),

@@ -1,5 +1,6 @@
 import type { Mutant } from "../../src/adapters/types.ts";
 import type { LedgerEntry, LedgerEvent, JsonValue } from "../../src/ledger/entries.ts";
+import { mutantKey } from "../../src/pipeline/guardrails.ts";
 import type { SonarIssue } from "../../src/sonar/issues.ts";
 
 export const NIGHT = "2026-12-18";
@@ -82,6 +83,43 @@ export function busyNightWithAgents(): LedgerEntry[] {
     const agents = AGENT_USES[entry.key];
     if (agents === undefined) return entry;
     return { ...entry, result: { ...(entry.result as object), agents } as JsonValue };
+  });
+}
+
+/** The `mustNeverBreak` item that the triage names. */
+export const MUST = "prices are never negative";
+
+/**
+ * The busy night with what the agents said: the Analyst's briefs, the triage of the survivors and the
+ * second agent. With `rules`, no model answered and each agent has a reason. `text` is added to all text
+ * that a model wrote, and to the reasons.
+ */
+export function agentNight(answer: "model" | "rules", text = ""): LedgerEntry[] {
+  const model = answer === "model";
+  const use = (name: string, calls: number, tokens: number): object =>
+    model ? { name, source: "model", calls, tokens } : { name, source: "rules", calls, tokens: 0, reason: `claude reported an error ${text}`.trim() };
+  const brief = (summary: string): object => ({ use: use("analyst", 2, 12_400), summary: model ? summary : "", priorities: [], testGaps: [], duplication: [] });
+  const triaged = (target: Mutant, importance: number, breaks: string | null, equivalent: string, reason: string): object =>
+    ({ key: mutantKey(target), importance, breaks, equivalent, reason });
+  const triage = (mutants: object[]): object => ({ use: use("triage", 1, 8000), mutants: model ? mutants : [] });
+  const [goodBrief, bugBrief] = [brief(`Fix the rounding first ${text}`.trim()), brief("")];
+  const goodTriage = triage([
+    triaged(mutant(3), 1, null, "no", ""),
+    // As in `busyNight("")`, with its space.
+    triaged(mutant(9, '"<i>" '), 3, null, "likely", `the regex matches the same strings ${text}`.trim()),
+  ]);
+  const bugTriage = triage([triaged(mutant(30), 1, MUST, "no", "a discount below zero")]);
+  const reviewer = use("reviewer", 1, 3000);
+  const extra: Record<string, object> = {
+    [`${GOOD}:analyst`]: { brief: goodBrief, agents: [(goodBrief as { use: object }).use] },
+    [`${GOOD}:fixer`]: { triage: goodTriage, agents: [(goodTriage as { use: object }).use, reviewer] },
+    [`${BUG}:analyst`]: { brief: bugBrief, agents: [(bugBrief as { use: object }).use] },
+    [`${BUG}:fixer`]: { triage: bugTriage, agents: [(bugTriage as { use: object }).use] },
+  };
+  return busyNight().map((entry) => {
+    if (entry.type !== "step" || entry.state !== "done") return entry;
+    const more = extra[entry.key];
+    return more === undefined ? entry : { ...entry, result: { ...(entry.result as object), ...more } as JsonValue };
   });
 }
 

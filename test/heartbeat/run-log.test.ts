@@ -4,7 +4,7 @@ import { duration } from "../../src/heartbeat/format.ts";
 import { renderRunLog } from "../../src/heartbeat/run-log.ts";
 import { openStep } from "../../src/heartbeat/steps.ts";
 import type { LedgerEntry } from "../../src/ledger/entries.ts";
-import { busyNight, busyNightWithAgents, NIGHT as REPORT_NIGHT } from "../report/night-ledger.ts";
+import { agentNight, busyNight, busyNightWithAgents, NIGHT as REPORT_NIGHT } from "../report/night-ledger.ts";
 
 const NIGHT = "2026-12-18";
 const SHA = "abc1234def";
@@ -125,6 +125,26 @@ No step was started.
       omega,
     ]);
     expect(runLog(busyNight())).not.toContain("Omega");
+  });
+
+  it("shows the table of agents under its own heading, redacted, and none without agent runs", () => {
+    const runLog = (entries: LedgerEntry[]): string =>
+      renderRunLog({ night: REPORT_NIGHT, beats: [], entries, redact: (text) => text.replaceAll("hunter22", "[redacted]") });
+    const text = runLog(agentNight("rules", "a | b hunter22"));
+    const agents = text.slice(text.indexOf("## Agents"));
+    expect(agents).toBe(
+      [
+        "## Agents",
+        "",
+        "| Agent | Commits | Model | Fixed rules | Calls | Tokens | Last reason for fixed rules |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+        String.raw`| analyst | 2 | 0 | 2 | 4 | 0 | ${"`"}claude reported an error a \| b [redacted]${"`"} |`,
+        String.raw`| triage | 2 | 0 | 2 | 2 | 0 | ${"`"}claude reported an error a \| b [redacted]${"`"} |`,
+        String.raw`| reviewer | 1 | 0 | 1 | 1 | 0 | ${"`"}claude reported an error a \| b [redacted]${"`"} |`,
+        "",
+      ].join("\n"),
+    );
+    expect(runLog(busyNight())).not.toContain("## Agents");
   });
 
   it("says why a run failed", () => {

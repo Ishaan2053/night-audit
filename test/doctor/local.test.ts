@@ -60,7 +60,7 @@ async function finding(name: string, probes?: LocalProbes, env?: Env): Promise<F
 async function doctor(probes: LocalProbes, env: Env = ENV) {
   const out: string[] = [];
   const output = { out: (line: string) => out.push(line), err: (line: string) => out.push(line) };
-  const code = await runDoctor(dir, env, output, probes, () => undefined);
+  const code = await runDoctor(dir, env, output, { probes, remote: () => undefined, tirion: () => undefined });
   return { code, out };
 }
 

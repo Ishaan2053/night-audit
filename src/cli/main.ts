@@ -31,7 +31,7 @@ async function runCommand({ name, options, action, argument }: Command, output: 
     case "status":
       return runStatus(cwd, env, output);
     case "doctor":
-      return runDoctor(cwd, env, output);
+      return runDoctor(cwd, env, output, {}, options);
     case "drill":
       return runDrillCommand(cwd, env, options, output);
     case "schedule":

@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { asRecord } from "../adapters/json.ts";
 import { nightOf } from "../report/night.ts";
+import type { LeftoverReport } from "./leftovers.ts";
 
 /** Relative to the audited repository. */
 const LOG_DIR = ".nightaudit";
@@ -27,6 +28,8 @@ export interface Beat {
   until?: string;
   /** Of a start: the planned end is that of the run before, which was killed. */
   isEndKept?: boolean;
+  /** Of a start: what was left of the run before and was cleaned up. Missing when nothing was. */
+  cleaned?: LeftoverReport;
   /** Of an end: why the run failed. */
   problem?: string;
 }

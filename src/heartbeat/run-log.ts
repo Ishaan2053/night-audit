@@ -5,6 +5,7 @@ import { inline, renderTable } from "../report/markdown.ts";
 import { nightOf } from "../report/night.ts";
 import { MAX_SILENCE_MS, type Beat } from "./beats.ts";
 import { clockTime, duration, localTime, utcOffset } from "./format.ts";
+import { cleanedText } from "./leftovers.ts";
 import { stepRuns, type StepRun } from "./steps.ts";
 
 export interface RunLogInput {
@@ -40,7 +41,7 @@ function limitText({ hours, until, isEndKept }: Beat): string {
 }
 
 function startText(beat: Beat, previous: Beat | undefined): string {
-  const limit = limitText(beat);
+  const limit = `${limitText(beat)}${beat.cleaned === undefined ? "" : `; ${cleanedText(beat.cleaned)}`}`;
   if (previous === undefined || previous.event === "end") return `run started, ${limit}`;
   return `**restart**, ${limit}: the run before did not end properly, its last sign of life was at ${localTime(previous.at)}`;
 }

@@ -487,7 +487,8 @@ scripts/pull-the-plug.sh --repo <dir>     # on a real repository
 The drill kills a run with `kill -9` while the Fixer works and starts it again. Then it checks in the
 ledger and on GitHub that no finished step ran twice and no pull request exists twice. It prints a
 PASS/FAIL table and ends with exit code 1 on a FAIL. The step that was killed does start again: that is
-how the work continues.
+how the work continues. A restart first stops what the killed run left running (Tirion, StrykerJS, mutmut)
+and removes its stale temp folders and worktrees, so two of them never work on one commit.
 
 Without `--repo` it uses a temporary repository and needs no accounts: git, Omega, the ledger and the
 kill are real; GitHub, SonarQube, Tirion and the test tools are fakes. With `--repo` everything is real,

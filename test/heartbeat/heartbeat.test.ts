@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync, renameSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runStatus } from "../../src/cli/status.ts";
@@ -41,6 +41,17 @@ function mergeAtSleep(merges: Readonly<Record<number, string>>): void {
 }
 
 describe("nightaudit run --hours", () => {
+  it("first cleans up what the run before left, and logs it", async () => {
+    const stale = join(fork.clone.dir, ".nightaudit/worktrees/abc1234-fixer");
+    mkdirSync(join(stale, "src"), { recursive: true });
+    expect(await world.run({ hours: "0.1" })).toEqual({ code: 0, err: [] });
+    const line = "cleaned up after the last run: 0 processes, 0 temp folders, 1 worktrees";
+    expect(linesWith(line)).toHaveLength(1);
+    expect(existsSync(stale)).toBe(false);
+    expect(runLog()).toContain(`run started, for 0.1 h, until 20:06; ${line}`);
+    expect(beats()[0]?.cleaned).toEqual({ processes: 0, tempDirs: 0, worktrees: 1 });
+  });
+
   it("looks for new commits until the time is up, then reports once", async () => {
     fork.pushToOrigin(SOURCE_FILE, "fine\n");
     mergeAtSleep({ 3: "fine\nalso fine\n" });

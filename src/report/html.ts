@@ -1,12 +1,12 @@
 import type { NightReport } from "./build.ts";
 import { trendChart } from "./chart.ts";
 import {
-  count,
   facts,
   isQuiet,
   needsSection,
-  pullsIn,
+  PITCH,
   QUIET,
+  reportTiles,
   sections,
   type Inline,
   type Item,
@@ -16,8 +16,6 @@ import {
 } from "./content.ts";
 import { headline } from "./headline.ts";
 import { trendSection, type NightPoint } from "./trends.ts";
-
-const PITCH = "Your agents ship all day. This checks their work all night.";
 
 const STYLE = `
 * { box-sizing: border-box; }
@@ -77,17 +75,7 @@ function section({ title, intro, items, table }: Section): string {
 }
 
 function tiles(report: NightReport): string {
-  const { commits, mutants, parked, bugs } = report;
-  const agents = commits.filter(({ author }) => author === "agent").length;
-  const waiting = count(pullsIn(report, "waiting").length, "PR");
-  const merged = pullsIn(report, "merged").length;
-  const shown: [number, string][] = [
-    [commits.length, `${commits.length === 1 ? "commit" : "commits"} audited, ${String(agents)} agent-written`],
-    [mutants.killed, `of ${count(mutants.generated, "mutant")} killed, ${String(mutants.killedByNewTests)} more by new tests`],
-    [merged, `${merged === 1 ? "fix" : "fixes"} merged`],
-    [bugs.length, `suspected ${bugs.length === 1 ? "bug" : "bugs"}, ${waiting} waiting, ${String(parked.length)} parked`],
-  ];
-  const html = shown.map(([value, label]) => `<div class="tile"><b>${String(value)}</b><span>${escape(label)}</span></div>`);
+  const html = reportTiles(report).map(({ value, label }) => `<div class="tile"><b>${String(value)}</b><span>${escape(label)}</span></div>`);
   return `<div class="tiles">\n${html.join("\n")}\n</div>`;
 }
 

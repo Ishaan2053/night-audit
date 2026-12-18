@@ -61,3 +61,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T58 | Triage, brief and agents table in the report | 2026-12-18 05:55:34 | sess_784e1042e92e5fd4 | 1 |
 | T59 | Trends across nights | 2026-12-18 06:12:21 | sess_ecbb7526090dac96 | 1 |
 | T60 | Slack message with blocks | 2026-12-18 06:30:55 | sess_b9eebf7bd4b46961 | 1 |
+| T61 | Draw the report card | 2026-12-18 06:49:02 | sess_e692b7a3a1f6f397 | 1 |

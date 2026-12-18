@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runReport } from "../../src/cli/report.ts";
 import { LEDGER_FILE } from "../../src/ledger/ledger.ts";
 import { renderHtml } from "../../src/report/html.ts";
+import { NO_FONT, type SvgToPng } from "../../src/report/png.ts";
 import { CONFIG, parked, SOURCE_FILE, World } from "../pipeline/world.ts";
 import { TempFork } from "../replay/fork.ts";
 
@@ -13,6 +14,7 @@ vi.mock(import("../../src/report/html.ts"), { spy: true });
 const NIGHT = "2026-12-18";
 const MD = `reports/${NIGHT}.md`;
 const HTML = `reports/${NIGHT}.html`;
+const PNG = `reports/${NIGHT}.png`;
 const WEBHOOK = "https://slack.test/hook/very-secret-path";
 const HOUR = 3_600_000;
 
@@ -251,29 +253,60 @@ describe("the report of a run", () => {
 });
 
 describe("nightaudit report", () => {
-  function report(options: Record<string, string> = {}) {
+  const PNG_BYTES = Uint8Array.of(0x89, 0x50, 0x4e, 0x47);
+  const drawn: string[] = [];
+  const fakePng: SvgToPng = (svg) => {
+    drawn.push(svg);
+    return Promise.resolve(PNG_BYTES);
+  };
+
+  async function report(options: Record<string, string> = {}, toPng: SvgToPng = fakePng) {
     const [out, err]: [string[], string[]] = [[], []];
     const output = { out: (line: string) => out.push(line), err: (line: string) => err.push(line) };
-    return { code: runReport(fork.clone.dir, {}, options, output, world.clock), out, err };
+    return { code: await runReport(fork.clone.dir, {}, options, output, world.clock, toPng), out, err };
   }
 
-  it("writes the files of the last night with a commit, and publishes nothing", async () => {
+  async function auditOneNight(): Promise<void> {
     fork.pushToOrigin(SOURCE_FILE, "weak\n");
     await run();
     await world.clock.sleep(24 * HOUR);
-    expect(report()).toEqual({ code: 0, out: [`wrote ${MD}`, `wrote ${HTML}`], err: [] });
+  }
+
+  it("writes the files of the last night with a commit, and publishes nothing", async () => {
+    await auditOneNight();
+    expect(await report()).toEqual({ code: 0, out: [`wrote ${MD}`, `wrote ${HTML}`, `wrote ${PNG}`], err: [] });
     expect(readFileSync(join(fork.clone.dir, MD), "utf8").trim()).toBe(onMain(MD));
-    expect(report({ date: "2026-12-19" }).out).toEqual(["wrote reports/2026-12-19.md", "wrote reports/2026-12-19.html"]);
+    expect(readFileSync(join(fork.clone.dir, PNG))).toEqual(Buffer.from(PNG_BYTES));
+    expect(drawn.at(-1)).toContain(`Night of ${NIGHT}`);
+    const next = ["wrote reports/2026-12-19.md", "wrote reports/2026-12-19.html", "wrote reports/2026-12-19.png"];
+    expect((await report({ date: "2026-12-19" })).out).toEqual(next);
     expect([reportCommits(), world.slackPosts.length]).toEqual([1, 1]);
   });
 
+  it.each([
+    ["finds no font", (_svg: string, log: (line: string) => void) => (log(NO_FONT), Promise.resolve(undefined)), NO_FONT],
+    ["throws", () => Promise.reject(new Error("cannot load the binding")), "no card was made: cannot load the binding"],
+  ])("still writes the page and exits with 0 when the converter %s", async (_name, toPng: SvgToPng, line) => {
+    await auditOneNight();
+    expect(await report({}, toPng)).toEqual({ code: 0, out: [`wrote ${MD}`, `wrote ${HTML}`, line], err: [] });
+    expect(existsSync(join(fork.clone.dir, PNG))).toBe(false);
+  });
+
+  it("draws no card with report.image: false", async () => {
+    await auditOneNight();
+    fork.clone.write("nightaudit.yml", `${CONFIG}report:\n  image: false\n`);
+    const count = drawn.length;
+    expect(await report()).toEqual({ code: 0, out: [`wrote ${MD}`, `wrote ${HTML}`], err: [] });
+    expect([existsSync(join(fork.clone.dir, PNG)), drawn.length]).toEqual([false, count]);
+  });
+
   it("refuses a night that the ledger does not cover", async () => {
-    expect(report()).toMatchObject({ code: 1, err: [expect.stringContaining("empty or missing") as string] });
+    expect(await report()).toMatchObject({ code: 1, err: [expect.stringContaining("empty or missing") as string] });
     fork.pushToOrigin(SOURCE_FILE, "fine\n");
     await run();
     for (const date of ["2026-12-17", "2026-12-19"]) {
-      expect(report({ date })).toMatchObject({ code: 1, err: [expect.stringContaining("covers the nights") as string] });
+      expect(await report({ date })).toMatchObject({ code: 1, err: [expect.stringContaining("covers the nights") as string] });
     }
-    expect(report({ date: "yesterday" })).toMatchObject({ code: 2, err: [expect.stringContaining("--date") as string] });
+    expect(await report({ date: "yesterday" })).toMatchObject({ code: 2, err: [expect.stringContaining("--date") as string] });
   });
 });

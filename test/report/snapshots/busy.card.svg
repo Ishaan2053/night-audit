@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="'DejaVu Sans', Helvetica, Arial, sans-serif">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#131a35"/><stop offset="0.7" stop-color="#0b1020"/></linearGradient></defs>
+<rect width="1200" height="630" fill="url(#bg)"/>
+<text x="64" y="116" font-size="56" font-weight="700" fill="#e6e9f5">Night Audit</text>
+<text x="64" y="160" font-size="26" font-weight="400" fill="#a9b2d3">Night of 2026-12-18</text>
+<text x="64" y="212" font-size="28" font-weight="600" fill="#e6e9f5">1 suspected bug and 2 more items need you. 3<tspan x="64" dy="36.4">commits audited, 1 fix merged. 1 commit is not…</tspan></text>
+<rect x="64" y="292" width="253" height="210" rx="16" fill="#161e3d" stroke="#2b3563"/>
+<text x="88" y="374" font-size="60" font-weight="700" fill="#ffd479">3</text>
+<text x="88" y="416" font-size="21" font-weight="400" fill="#c5cce6">commits audited, 1<tspan x="88" dy="27.3">agent-written</tspan></text>
+<rect x="337" y="292" width="253" height="210" rx="16" fill="#161e3d" stroke="#2b3563"/>
+<text x="361" y="374" font-size="60" font-weight="700" fill="#ffd479">18</text>
+<text x="361" y="416" font-size="21" font-weight="400" fill="#c5cce6">of 22 mutants<tspan x="361" dy="27.3">killed, 1 more by</tspan><tspan x="361" dy="27.3">new tests</tspan></text>
+<rect x="610" y="292" width="253" height="210" rx="16" fill="#161e3d" stroke="#2b3563"/>
+<text x="634" y="374" font-size="60" font-weight="700" fill="#ffd479">1</text>
+<text x="634" y="416" font-size="21" font-weight="400" fill="#c5cce6">fix merged</text>
+<rect x="883" y="292" width="253" height="210" rx="16" fill="#161e3d" stroke="#2b3563"/>
+<text x="907" y="374" font-size="60" font-weight="700" fill="#ffd479">1</text>
+<text x="907" y="416" font-size="21" font-weight="400" fill="#c5cce6">suspected bug, 1<tspan x="907" dy="27.3">PR waiting, 2</tspan><tspan x="907" dy="27.3">parked</tspan></text>
+<text x="64" y="574" font-size="26" font-weight="400" fill="#a9b2d3">Your agents ship all day. This checks their work all night.</text>
+</svg>

@@ -63,6 +63,29 @@ export function pullsIn({ pulls }: NightReport, state: ReportedPull["state"]): R
   return pulls.filter((pull) => pull.state === state);
 }
 
+/** A big number with a short label, on the card of the page and on the picture. */
+export interface Tile {
+  value: number;
+  label: string;
+}
+
+/** The four tiles of a night that is not quiet. One place, so that page and picture cannot disagree. */
+export function reportTiles(report: NightReport): Tile[] {
+  const { commits, mutants, parked, bugs } = report;
+  const agents = commits.filter(({ author }) => author === "agent").length;
+  const waiting = count(pullsIn(report, "waiting").length, "PR");
+  const merged = pullsIn(report, "merged").length;
+  return [
+    { value: commits.length, label: `${commits.length === 1 ? "commit" : "commits"} audited, ${String(agents)} agent-written` },
+    { value: mutants.killed, label: `of ${count(mutants.generated, "mutant")} killed, ${String(mutants.killedByNewTests)} more by new tests` },
+    { value: merged, label: `${merged === 1 ? "fix" : "fixes"} merged` },
+    { value: bugs.length, label: `suspected ${bugs.length === 1 ? "bug" : "bugs"}, ${waiting} waiting, ${String(parked.length)} parked` },
+  ];
+}
+
+/** The pitch line at the foot of the page and of the picture. */
+export const PITCH = "Your agents ship all day. This checks their work all night.";
+
 function commitsFact({ commits, queued }: NightReport): string {
   const by = (author: ReportedCommit["author"]): number => commits.filter((commit) => commit.author === author).length;
   const authors = [`${String(by("agent"))} agent-written`, `${String(by("human"))} human`];

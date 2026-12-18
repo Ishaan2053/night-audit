@@ -246,6 +246,7 @@ On WSL2 the cron service must be running, [see below](#windows-wsl2).
 | `report.markdownDir` | `reports` | where reports go |
 | `report.slackWebhookEnv` | `NIGHTAUDIT_SLACK_WEBHOOK` | **name** of the variable with the webhook, not the webhook |
 | `report.html` | `true` | also write and commit the HTML page |
+| `report.image` | `true` | `nightaudit report` also draws `reports/YYYY-MM-DD.png`, a 1200x630 picture of the night |
 | `agents.model` | `none` | `none` or `claude-plan`: ask Claude through the `claude` command, which must be installed and signed in to a Claude plan. No stage asks it yet |
 | `agents.claudeModel` | `sonnet` | the Claude model: an alias or a full name |
 | `agents.timeoutSec` | `120` | seconds for one call of `claude` |
@@ -338,6 +339,9 @@ With every policy, also `none`, Night Audit pushes its report and its run log st
 - `reports/YYYY-MM-DD.html`, in the same commit and also in your checkout: one file that loads nothing. Its
   first 1200x630 pixels are a card for a screenshot. GitHub shows HTML as source, not as a page, so open the
   file in your checkout. Its card shows the same first sentence.
+- `reports/YYYY-MM-DD.png` from `nightaudit report`, unless `report.image` is `false`: the same card as a 1200x630
+  picture, so nobody needs a screenshot. It shows the name and night, the first sentence (at most two lines), the
+  four numbers and the pitch line, and no text from your repository. It is not committed or posted yet.
 - One Slack message per night, if a webhook is set: a header `Night Audit, night of 2026-12-18`, the first
   sentence in bold, **Needs you** with links (at most 5 lines: suspected bugs, then pull requests, then parked
   commits, then `+N more in the report`), the numbers (commits, mutants, new tests, SonarQube issues), and the time
@@ -497,6 +501,9 @@ nightaudit replay --once                    # one more commit, then stop
   has changed, it is parked again.
 - Commits that were parked by a version without causes are not found by `--machine`; give their SHA.
 - On a protected `main` the report cannot be committed; Slack and the exit code then say so.
+- No font, no card: the picture needs a system font such as DejaVu Sans (`fonts-dejavu-core` on Debian and
+  Ubuntu). Without one, `nightaudit report` prints `no font found, so no card was made`, writes the other files
+  and exits with 0. The same holds when the picture cannot be drawn for another reason.
 
 ## Auditing this repository
 

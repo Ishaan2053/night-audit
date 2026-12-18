@@ -41,6 +41,7 @@ report:
   markdownDir: reports
   slackWebhookEnv: NIGHTAUDIT_SLACK_WEBHOOK # the variable's name, not the webhook
   html: true
+  image: true # a 1200x630 picture of the night, reports/<night>.png
 agents:
   model: none # none | claude-plan (asks Claude through the claude command, on your plan)
   claudeModel: sonnet

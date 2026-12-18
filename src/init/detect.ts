@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, type Dirent } from "node:fs";
 import { join } from "node:path";
 
 export type PackageManager = "pnpm" | "yarn" | "npm";
@@ -50,6 +50,8 @@ const REQUIREMENTS = [
   "test-requirements.txt",
 ];
 const TEST_EXTRAS = ["test", "tests", "testing", "dev"];
+const UNITTEST_DIRS = ["test", "tests"];
+const MAX_UNITTEST_FILES = 300;
 
 function readIfPresent(dir: string, name: string): string {
   const path = join(dir, name);
@@ -158,13 +160,64 @@ function findPipInstalls(dir: string): string[] {
   return [...installs, "pytest pytest-cov"];
 }
 
-/** The Python project at `dir`, or undefined when there is none that uses pytest. */
-export function detectPython(dir: string): PythonProject | undefined {
-  const usesPytest =
+function usesPytest(dir: string): boolean {
+  return (
     existsSync(join(dir, "pytest.ini")) ||
     [...TEST_DIRS, "."].some((name) => existsSync(join(dir, name, "conftest.py"))) ||
-    [...PYTHON_MARKERS, ...REQUIREMENTS].some((name) => /\bpytest\b/.test(readIfPresent(dir, name)));
-  if (!usesPytest) return undefined;
+    [...PYTHON_MARKERS, ...REQUIREMENTS].some((name) => /\bpytest\b/.test(readIfPresent(dir, name)))
+  );
+}
+
+/** Names that pytest collects by default. */
+const isPytestFileName = (name: string): boolean => /^test_.*\.py$/.test(name) || /^.+_test\.py$/.test(name);
+
+function entriesOf(dir: string): Dirent[] {
+  try {
+    return readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Paths of the test files pytest collects by default: in the root, and anywhere under `test/` or
+ * `tests/`. Symlinks and directories that start with a dot are skipped.
+ */
+function* pytestFiles(dir: string, recurse: boolean): Generator<string> {
+  for (const entry of entriesOf(dir)) {
+    if (entry.name.startsWith(".")) continue;
+    const path = join(dir, entry.name);
+    if (entry.isFile() && isPytestFileName(entry.name)) yield path;
+    else if (entry.isDirectory() && (recurse || UNITTEST_DIRS.includes(entry.name))) yield* pytestFiles(path, true);
+  }
+}
+
+function readOrEmpty(path: string): string {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+/** A marker file and a test file that pytest would collect with a `unittest.TestCase`. */
+function usesUnittest(dir: string): boolean {
+  if (!PYTHON_MARKERS.some((name) => existsSync(join(dir, name)))) return false;
+  let read = 0;
+  for (const path of pytestFiles(dir, false)) {
+    if (read++ >= MAX_UNITTEST_FILES) return false;
+    const text = readOrEmpty(path);
+    if (/\bunittest\b/.test(text) && /\bTestCase\b/.test(text)) return true;
+  }
+  return false;
+}
+
+/**
+ * The Python project at `dir`, or undefined when there is none that uses pytest or `unittest`
+ * test cases, which pytest runs too.
+ */
+export function detectPython(dir: string): PythonProject | undefined {
+  if (!usesPytest(dir) && !usesUnittest(dir)) return undefined;
   return {
     language: "python",
     testRunner: "pytest",
@@ -184,7 +237,7 @@ export function detectProject(dir: string): DetectedProject {
     throw new DetectionError("Found package.json but no supported test runner (Vitest or Jest)");
   }
   if (PYTHON_MARKERS.some((name) => existsSync(join(dir, name)))) {
-    throw new DetectionError("Found a Python project but no supported test runner (pytest)");
+    throw new DetectionError("Found a Python project but no supported test runner (pytest or unittest)");
   }
   throw new DetectionError("No supported project found: expected package.json or a Python project file");
 }

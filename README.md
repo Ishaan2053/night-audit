@@ -525,7 +525,7 @@ nightaudit replay --once                    # one more commit, then stop
 | | Supported | Not yet |
 |---|---|---|
 | Languages | TypeScript, JavaScript, Python 3.10+ | everything else |
-| Test runners | Vitest, Jest, pytest | Mocha, unittest without pytest |
+| Test runners | Vitest, Jest, pytest, unittest (through pytest) | Mocha; unittest suites that rely on `load_tests` or on a runner of their own, such as Django's `manage.py test` |
 | Repositories | one package, on GitHub, tests under about 3 minutes | monorepos, GitLab, Bitbucket |
 | Environments | Linux, macOS, Windows through WSL2 | native Windows |
 

@@ -31,7 +31,7 @@ export interface PullRequestChecks {
   headSha: string;
   /** `none` when no check has been reported, which is normal just after a push. */
   state: CheckState | "none";
-  checks: { name: string; state: CheckState }[];
+  checks: { name: string; state: CheckState; url?: string }[];
 }
 
 export interface NewPullRequest {
@@ -49,13 +49,15 @@ interface ListedPullRequest extends PullRequestRef {
   isCrossRepository: boolean;
 }
 
-/** A check run (name, status, conclusion) or a commit status (context, state). */
+/** A check run (name, status, conclusion, detailsUrl) or a commit status (context, state, targetUrl). */
 interface RollupItem {
   name?: string;
   status?: string;
   conclusion?: string;
+  detailsUrl?: string;
   context?: string;
   state?: string;
+  targetUrl?: string;
 }
 
 const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"];
@@ -134,10 +136,10 @@ export class PullRequests {
       number,
       "headRefOid,statusCheckRollup",
     );
-    const checks = (view.statusCheckRollup ?? []).map((item) => ({
-      name: item.name ?? item.context ?? "unknown",
-      state: checkState(item),
-    }));
+    const checks = (view.statusCheckRollup ?? []).map((item) => {
+      const url = item.detailsUrl ?? item.targetUrl ?? "";
+      return { name: item.name ?? item.context ?? "unknown", state: checkState(item), ...(url !== "" && { url }) };
+    });
     return { headSha: view.headRefOid, state: overallState(checks.map(({ state }) => state)), checks };
   }
 
@@ -172,6 +174,15 @@ export class PullRequests {
         return posted ? { happened: true, result: { url: posted.url } } : { happened: false };
       },
     );
+  }
+
+  /**
+   * The whole log of a job of GitHub Actions, as in the `job/<id>` part of a check's URL. Through the
+   * REST API: `gh run view --log-failed` (gh 2.45.0) printed nothing for a failed job.
+   */
+  async jobLog(jobId: string): Promise<string> {
+    if (!/^\d+$/.test(jobId)) throw new RangeError(`not a job id: ${jobId}`);
+    return this.#gh(["api", `repos/${this.#repo}/actions/jobs/${jobId}/logs`]);
   }
 
   async #findMerge(number: number): Promise<Reconciled<MergeResult>> {

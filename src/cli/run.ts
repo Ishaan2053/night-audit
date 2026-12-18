@@ -153,6 +153,7 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
       ...(agents && { agents }),
       ...(sonarMcp && { sonarMcp }),
       trace,
+      redact,
       ...(settings.since !== undefined && { since: settings.since }),
     };
     const { problem } = await audit(deps, limit);

@@ -1,5 +1,24 @@
 # Decisions
 
+## T46: What failed on a pull request
+
+- A check's `url` is `detailsUrl` of a check run, else `targetUrl` of a commit status. Only a URL with
+  `/actions/runs/<run>/job/<job>` has a job whose log is read; any other failed check is listed without a log.
+- `PullRequests.jobLog` calls `gh api repos/<owner/name>/actions/jobs/<job>/logs` and refuses an id that is not
+  all digits, so nothing else can be put into the API path.
+- The excerpt: redact the whole log, drop the timestamps (and a byte order mark) of GitHub's lines, drop trailing
+  empty lines, take up to 80 lines ending at the last line with `##[error]` (or at the end), keep the last 6000
+  characters. Redacting first keeps a cut from leaving half a token that no pattern recognises.
+- The gate is always asked after `waitForAnalysis(..., 120_000)`. Failed conditions come from `qualityGate`; new
+  issues (`newIssues` on the pull request, without touched lines) only when the gate did not pass. A failure of the
+  issues request keeps the conditions. Every failed request is logged, redacted, and left out.
+- `repairPrompt` takes the original job as data (`OriginalJob`: the mutants and test files, or the issues and the
+  lines that may be touched), not the original prompt text: that text contains the words by which the fake World
+  recognises a job of tests. It repeats the rules of the original job, including `COMMON_RULES`.
+- World: `checksOn`, `gateOn` and `conditionsOn` take the head SHA and default to `checks`, `gate` and
+  `conditions`. Before every `gh` call, each open pull request takes the head of its branch in origin and the checks
+  of that head. `World.failureDeps()` gives `collectFailure` the same fakes as a run.
+
 ## T45: Shared fix checks and resumable sessions
 
 - Every `--resume` also passes `--folder-gone here --force-cross-workspace`. A fix's worktree is removed after the

@@ -26,7 +26,7 @@ export interface PipelineDeps {
   ledger: Ledger;
   clock: Clock;
   log: (line: string) => void;
-  pulls: Pick<PullRequests, "create" | "readChecks" | "squashMerge">;
+  pulls: Pick<PullRequests, "create" | "readChecks" | "squashMerge" | "jobLog">;
   sonar: Pick<SonarClient, "waitForAnalysis" | "newIssues" | "qualityGate">;
   tirion: (request: TirionRequest) => Promise<TirionRun>;
   adapters: Pick<LanguageAdapter, "detect">;
@@ -43,6 +43,8 @@ export interface PipelineDeps {
   since?: string;
   /** Receives the events of the Omega workflow. Without it, they stay in memory. */
   trace?: TraceSink;
+  /** Removes the secrets of the run from text that came from outside. Without it, `createRedactor()`. */
+  redact?: (text: string) => string;
 }
 
 export interface StageContext {

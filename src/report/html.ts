@@ -1,5 +1,6 @@
 import type { NightReport } from "./build.ts";
-import { count, facts, isQuiet, pullsIn, QUIET, sections, type Inline, type Item, type Section } from "./content.ts";
+import { count, facts, isQuiet, needsSection, pullsIn, QUIET, sections, type Inline, type Item, type Section } from "./content.ts";
+import { headline } from "./headline.ts";
 
 const PITCH = "Your agents ship all day. This checks their work all night.";
 
@@ -10,6 +11,7 @@ body { margin: 0; background: #0b1020; color: #e6e9f5; font: 16px/1.5 system-ui,
   justify-content: space-between; background: linear-gradient(135deg, #131a35, #0b1020 70%); }
 .card h1 { margin: 0; font-size: 56px; line-height: 1.1; }
 .card p { margin: 8px 0 0; font-size: 26px; color: #a9b2d3; }
+.card .headline { margin-top: 16px; font-size: 28px; font-weight: 600; line-height: 1.3; color: #e6e9f5; }
 .card .quiet { margin: 0; font-size: 60px; font-weight: 700; color: #e6e9f5; }
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
 .tile { padding: 24px; border: 1px solid #2b3563; border-radius: 16px; background: #161e3d; }
@@ -67,7 +69,9 @@ function tiles(report: NightReport): string {
 
 function details(report: NightReport): string {
   const rows = Object.values(facts(report)).map(({ label, value }) => `<tr><th>${escape(label)}</th><td>${escape(value)}</td></tr>`);
-  return `<main>\n<table>\n${rows.join("\n")}\n</table>\n${sections(report).map(section).join("\n")}\n</main>\n`;
+  const needs = needsSection(report);
+  const first = needs === undefined ? "" : `${section(needs)}\n`;
+  return `<main>\n${first}<table>\n${rows.join("\n")}\n</table>\n${sections(report).map(section).join("\n")}\n</main>\n`;
 }
 
 /** The report as one file that loads nothing. The first 1200x630 pixels are a card for a screenshot. */
@@ -87,7 +91,7 @@ export function renderHtml(report: NightReport): string {
 </head>
 <body>
 <section class="card">
-<header><h1>Night Audit</h1><p>Night of ${escape(report.night)}</p></header>
+<header><h1>Night Audit</h1><p>Night of ${escape(report.night)}</p>${quiet ? "" : `<p class="headline">${escape(headline(report))}</p>`}</header>
 ${quiet ? `<p class="quiet">${QUIET}</p>` : tiles(report)}
 <footer>${footer}<p>${PITCH}</p></footer>
 </section>

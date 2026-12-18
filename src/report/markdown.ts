@@ -1,5 +1,6 @@
 import type { NightReport } from "./build.ts";
-import { facts, isQuiet, QUIET, sections, type Inline, type Item, type Section } from "./content.ts";
+import { facts, isQuiet, needsSection, QUIET, sections, type Inline, type Item, type Section } from "./content.ts";
+import { headline } from "./headline.ts";
 
 const MAX_CODE_LENGTH = 500;
 
@@ -30,5 +31,7 @@ export function renderMarkdown(report: NightReport): string {
   if (isQuiet(report)) return `${title}\n\n${QUIET}\n`;
   const rows = Object.values(facts(report)).map(({ label, value }) => `| ${label} | ${value} |`);
   const table = ["| | |", "|---|---|", ...rows].join("\n");
-  return `${[title, table, ...sections(report).map(section)].join("\n\n")}\n`;
+  const needs = needsSection(report);
+  const first = needs === undefined ? [] : [section(needs)];
+  return `${[title, headline(report), ...first, table, ...sections(report).map(section)].join("\n\n")}\n`;
 }

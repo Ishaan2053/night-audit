@@ -305,10 +305,18 @@ With every policy, also `none`, Night Audit pushes its report and its run log st
 
 ## What you get in the morning
 
-- `reports/YYYY-MM-DD.md`, committed to `main` on GitHub. These commits are not audited.
+- `reports/YYYY-MM-DD.md`, committed to `main` on GitHub. These commits are not audited. It opens with one
+  sentence that says what you must do, then the numbers, such as `1 suspected bug and 2 more items need you. 18
+  commits audited, 7 fixes merged.` or `Nothing needs you. 18 commits audited and no gap found.` Fixed code writes
+  that sentence, never a model. Below it, **Needs you** lists each problem once: suspected bugs, pull requests
+  waiting (with the reason when the commit was parked for one) and parked commits. Then come the facts, among them
+  **Time used** (`working 1 h 40 min, waiting 55 min`: the budget's minutes, and the rest of the time between start
+  and end of the commits' steps), and the other sections. SonarQube issues count as "with a fix merged", not
+  fixed, since SonarQube is not asked again after the merge. Surviving mutants of a commit with a suspected bug are
+  marked undecided.
 - `reports/YYYY-MM-DD.html`, in the same commit and also in your checkout: one file that loads nothing. Its
   first 1200x630 pixels are a card for a screenshot. GitHub shows HTML as source, not as a page, so open the
-  file in your checkout.
+  file in your checkout. Its card shows the same first sentence.
 - One Slack message per night, if a webhook is set.
 - A line **Omega** in the report and the run log, when an agent ran, such as `3 agent runs, 7 model calls, 41k
   tokens, 2 used fixed rules`: the agent runs of the Analyst and the Fixer of the commits finished that night, how often

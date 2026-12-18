@@ -1,5 +1,24 @@
 # Decisions
 
+## T54: Report opens with what needs you
+
+- The headline's examples are followed literally: both forms of the suspected-bug sentence are followed by
+  `N commits audited, M fixes merged.`; the waiting-or-parked sentence has no numbers. "Fixes merged" counts merged
+  pull requests, "test gaps closed" is `mutants.killedByNewTests` and is left out at 0. A compound subject
+  (`1 suspected bug and 1 more item`) takes "need".
+- "no gap found" is not said without an audited commit, nor when a commit had no testable mutant; then the
+  sentence ends after `N commits audited.`
+- `needsYou` splits only the Gatekeeper's parked reason at `; `. A part that starts with `<url>: ` of a suspected
+  bug's pull request of the same commit is dropped; one of a waiting pull request becomes that pull request's
+  `parked` reason. What is left stays a parked item. Reasons of other stages stay whole.
+- The facts "Pull requests waiting", "Suspected bugs" and "Commits parked" stay as counts; "Commits parked" still
+  counts every parked commit, also one shown only as a bug.
+- `NightReport.stepMs` holds the step time from the ledger, so `timeUsed` needs only the report. Steps are matched
+  to commits by the short SHA in `stepRuns`' label; the batch reporter step has none and does not count. Working is
+  rounded to whole minutes, as in "Budget used".
+- The HTML shows the headline on the card only, not again in the details; Slack is unchanged apart from the
+  SonarQube wording.
+
 ## T53: Doctor for Tirion and replay supply
 
 - `runDoctor(cwd, env, output, deps, options)` now takes a `DoctorDeps` object (`probes`, `remote`, `tirion`)

@@ -1,22 +1,12 @@
 # Night Audit, night of 2026-12-18
 
-| | |
-|---|---|
-| Commits audited | 3 (1 agent-written, 1 human, 1 unknown), 1 not finished yet |
-| Mutants | 22 generated, 18 killed, 3 survived, 1 inconclusive |
-| New tests | 1 pull request, 1 merged, killing 1 surviving mutant |
-| SonarQube issues | 1 found, 0 fixed, 1 with a fix waiting |
-| Pull requests waiting | 1 |
-| Suspected bugs | 1 |
-| Commits parked | 2 |
-| Budget used | 17 minutes, 22 mutants, 3 Tirion runs |
-| Omega | 4 agent runs, 7 model calls, 41k tokens, 2 used fixed rules |
+1 suspected bug and 2 more items need you. 3 commits audited, 1 fix merged. 1 commit is not finished yet.
 
-## Suspected bugs
+## Needs you
 
-New tests fail on the current code. They were not edited to pass: please check who is right.
+A suspected bug is a new test that fails on the current code. It was not edited to pass: please check who is right. A parked commit is one that Night Audit gave up on and did not finish.
 
-- `test/price.test.ts: never goes below 0` fails on `2222222`, see [#3](https://github.com/acme/shop/pull/3)
+- Suspected bug: `test/price.test.ts: never goes below 0` fails on `2222222`, see [#3](https://github.com/acme/shop/pull/3)
 
   ```text
   expected 0
@@ -25,16 +15,21 @@ New tests fail on the current code. They were not edited to pass: please check w
   got <-5>
   ```
 
-## Pull requests waiting
+- Pull request waiting: [#2](https://github.com/acme/shop/pull/2) SonarQube fix for `1111111`: `sources changed`
+- Parked: `3333333` intake: `git fetch failed fatal:`
 
-- [#2](https://github.com/acme/shop/pull/2) SonarQube fix for `1111111`: `sources changed`
-
-## Parked
-
-Night Audit gave up on these commits and did not finish them.
-
-- `2222222` gatekeeper: `https://github.com/acme/shop/pull/3: suspected bug`
-- `3333333` intake: `git fetch failed fatal:`
+| | |
+|---|---|
+| Commits audited | 3 (1 agent-written, 1 human, 1 unknown), 1 not finished yet |
+| Mutants | 22 generated, 18 killed, 3 survived, 1 inconclusive |
+| New tests | 1 pull request, 1 merged, killing 1 surviving mutant |
+| SonarQube issues | 1 found, 0 with a fix merged, 1 with a fix waiting |
+| Pull requests waiting | 1 |
+| Suspected bugs | 1 |
+| Commits parked | 2 |
+| Budget used | 17 minutes, 22 mutants, 3 Tirion runs |
+| Time used | working 17 min, waiting 0 s |
+| Omega | 4 agent runs, 7 model calls, 41k tokens, 2 used fixed rules |
 
 ## Merged
 
@@ -42,10 +37,10 @@ Night Audit gave up on these commits and did not finish them.
 
 ## Surviving mutants
 
-No test notices these changes. Those that Tirion tried to kill are likely equivalent to the original code.
+No test notices these changes. Those that Tirion tried to kill are likely equivalent to the original code, except those marked undecided.
 
 - `src/price.ts:9` `Regex` replaced with `"<i>"` in `1111111`
-- `src/price.ts:30` `Regex` replaced with `/x/` in `2222222`
+- `src/price.ts:30` `Regex` replaced with `/x/` in `2222222` (undecided: the new test failed on the current code)
 
 ## Unstable tests
 

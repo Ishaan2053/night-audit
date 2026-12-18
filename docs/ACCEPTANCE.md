@@ -8,6 +8,7 @@ End-to-end checks of Night Audit. They use real services, so they run only with 
 | (a) | ufo fork: replay `5cd9e67`, audit, merge | **Pass** on the second try, with 5 mutants instead of 17. See below |
 | (b) | py-sample through the Python adapter | **Pass** outside Tirion's shell sandbox |
 | (c) | The pull-the-plug drill | **Pass** |
+| (d) | `nightaudit demo`: 2 commits, 1 merged, 1 suspected bug | Not run yet. `NIGHTAUDIT_LIVE=1 pnpm exec vitest run test/e2e/demo.live.test.ts --disable-console-intercept`; downloads about 130 MB the first time |
 | | `init` and a short `run` on this repository | **Works**, but the commit had nothing to mutate |
 
 Run the commands in the root of this repository, from a normal terminal. Inside Tirion's shell sandbox,

@@ -66,3 +66,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T63 | Hostile drill | 2026-12-18 07:48:27 | sess_7895e1ba60329b18 | 1 |
 | T64 | Demo sample repository and report notice | 2026-12-18 08:10:41 | sess_f51bc3f3f946a1bb | 1 |
 | T65 | Demo tools and canned services | 2026-12-18 08:29:57 | sess_b6a1c02eaf1241b7 | 1 |
+| T66 | Demo command | 2026-12-18 08:51:06 | sess_eb4be0ad1025078d | 1 |

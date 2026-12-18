@@ -111,6 +111,28 @@ describe("readChecks", () => {
       { name: "unknown", state: "failed" },
     ]);
   });
+
+  it("has the URL of a check run and of a commit status", async () => {
+    const details = "https://github.com/acme/shop/actions/runs/7/job/42";
+    gh.add({ statusCheckRollup: [{ ...passed, detailsUrl: details }, { context: "ci", state: "FAILURE", targetUrl: "https://ci.example/1" }] });
+    expect((await pulls.readChecks(1)).checks).toEqual([
+      { name: "check", state: "passed", url: details },
+      { name: "ci", state: "failed", url: "https://ci.example/1" },
+    ]);
+  });
+});
+
+describe("jobLog", () => {
+  it("reads the log of a job through the REST API", async () => {
+    gh.jobLogs.set("42", "log text");
+    expect(await pulls.jobLog("42")).toBe("log text");
+    expect(gh.calls).toEqual([["api", "repos/acme/shop/actions/jobs/42/logs"]]);
+  });
+
+  it("refuses what is not a job id", async () => {
+    await expect(pulls.jobLog("42/../../x")).rejects.toThrow(RangeError);
+    expect(gh.calls).toEqual([]);
+  });
 });
 
 describe("squashMerge", () => {

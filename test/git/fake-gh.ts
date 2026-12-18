@@ -18,6 +18,8 @@ export class FakeGh {
   loseReplyTo: string | undefined;
   /** Makes `gh pr merge` succeed without merging, as with a merge queue. */
   queueMerges = false;
+  /** The logs of jobs of GitHub Actions, by job id, for `gh api repos/acme/shop/actions/jobs/<id>/logs`. */
+  readonly jobLogs = new Map<string, string>();
 
   readonly run = (args: readonly string[]): Promise<string> => {
     this.calls.push(args);
@@ -60,6 +62,7 @@ export class FakeGh {
       if (index === -1) throw new Error(`missing ${name}`);
       return args[index + 1] ?? "";
     };
+    if (args[0] === "api") return this.#api(args);
     if (args[0] !== "pr" || option("--repo") !== "acme/shop") throw new Error("unexpected command");
     switch (args[1]) {
       case "list":
@@ -80,6 +83,14 @@ export class FakeGh {
       default:
         throw new Error(`unexpected gh pr ${args[1] ?? ""}`);
     }
+  }
+
+  #api(args: readonly string[]): string {
+    const job = /^repos\/acme\/shop\/actions\/jobs\/(\d+)\/logs$/.exec(args[1] ?? "")?.[1];
+    if (args.length !== 2 || job === undefined) throw new Error("unexpected gh api call");
+    const log = this.jobLogs.get(job);
+    if (log === undefined) throw new Error("gh: Not Found (HTTP 404)");
+    return log;
   }
 
   #pull(number: string | undefined): FakePullRequest {

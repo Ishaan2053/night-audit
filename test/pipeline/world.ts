@@ -7,10 +7,11 @@ import type { CliOptions } from "../../src/cli/parser.ts";
 import { runRun } from "../../src/cli/run.ts";
 import { CommandError } from "../../src/git/command.ts";
 import { findGit } from "../../src/git/executable.ts";
-import { LEDGER_FILE } from "../../src/ledger/ledger.ts";
+import { PullRequests } from "../../src/git/github.ts";
+import { LEDGER_FILE, type Ledger } from "../../src/ledger/ledger.ts";
 import { readLedger, type LedgerView } from "../../src/ledger/view.ts";
 import type { PipelineDeps } from "../../src/pipeline/types.ts";
-import type { GateCondition, QualityGate } from "../../src/sonar/client.ts";
+import type { AnalysisTarget, GateCondition, QualityGate } from "../../src/sonar/client.ts";
 import type { SonarIssue } from "../../src/sonar/issues.ts";
 import type { SonarMcp } from "../../src/sonar/mcp.ts";
 import type { TirionRequest, TirionRun } from "../../src/tirion/run.ts";
@@ -125,6 +126,11 @@ export class World {
   checks: Record<string, string>[] = [{ name: "test", status: "COMPLETED", conclusion: "SUCCESS" }];
   gate: QualityGate["status"] = "passed";
   conditions: GateCondition[] = [];
+  /** The checks on a head commit of a pull request. */
+  checksOn: (head: string) => Record<string, string>[] = () => this.checks;
+  /** The quality gate of a pull request, or of a branch, with this head commit. */
+  gateOn: (head: string) => QualityGate["status"] = () => this.gate;
+  conditionsOn: (head: string) => GateCondition[] = () => this.conditions;
   /** Called before SonarQube answers about an analysis. Can throw. `call` counts from 1. */
   onAnalysis: (call: number) => void = () => undefined;
   env: Record<string, string> = {};
@@ -200,13 +206,35 @@ export class World {
     write(this.clone, ".nightaudit/fakes.json", JSON.stringify(this.#state));
   }
 
+  /** What `collectFailure` needs, talking to the same fakes as a run. Nothing it uses has an effect. */
+  failureDeps(): Pick<PipelineDeps, "pulls" | "sonar" | "log"> {
+    const ledger = { once: () => Promise.reject(new Error("no effects here")) } as unknown as Pick<Ledger, "once">;
+    return { pulls: new PullRequests(this.#runGh, "acme/shop", ledger), sonar: this.#sonar(), log: (line) => this.lines.push(line) };
+  }
+
+  /** The head of an open pull request follows its branch in origin, and the checks follow the head. */
+  #followBranches(): void {
+    for (const pull of this.gh.pulls.filter(({ state }) => state === "OPEN")) {
+      try {
+        pull.headRefOid = this.#git("rev-parse", "--verify", `refs/heads/${pull.headRefName}^{commit}`);
+      } catch {
+        continue;
+      }
+      pull.statusCheckRollup = this.checksOn(pull.headRefOid);
+    }
+  }
+
+  #headOf(target: AnalysisTarget): string {
+    if ("branch" in target) return this.#git("rev-parse", `refs/heads/${target.branch}`);
+    return this.gh.pulls.find(({ number }) => number === target.pullRequest)?.headRefOid ?? "";
+  }
+
   readonly #runGh = async (args: readonly string[]): Promise<string> => {
+    this.#followBranches();
     const reply = await this.gh.run(args);
-    const last = this.gh.pulls.at(-1);
-    if (args[1] === "create" && last !== undefined) {
+    if (args[1] === "create") {
       this.#state.creates += 1;
-      last.headRefOid = this.#git("rev-parse", `refs/heads/${last.headRefName}`);
-      last.statusCheckRollup = this.checks;
+      this.#followBranches();
     }
     const merged = args[1] === "merge" ? this.gh.pulls.find(({ number }) => String(number) === args[2]) : undefined;
     if (merged !== undefined) {
@@ -250,7 +278,10 @@ export class World {
         });
         return Promise.resolve(issues);
       },
-      qualityGate: () => Promise.resolve({ status: this.gate, conditions: this.conditions }),
+      qualityGate: (target) => {
+        const head = this.#headOf(target);
+        return Promise.resolve({ status: this.gateOn(head), conditions: this.conditionsOn(head) });
+      },
     };
   }
 }

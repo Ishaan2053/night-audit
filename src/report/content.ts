@@ -235,7 +235,8 @@ function survivorItems({ survivors, bugs }: NightReport): Item[] {
     const { commit, file, line, mutator, replacement } = survivor;
     const undecided = withBug.has(commit) ? [" (undecided: the new test failed on the current code)"] : [];
     const where: Inline[] = [{ code: `${file}:${String(line)}` }, " ", { code: mutator }, " replaced with ", { code: replacement }];
-    return { line: [...where, " in ", { code: commit }, ...undecided, ...triageLabels(survivor)] };
+    const tried = survivor.triedBefore === undefined ? [] : [`; tried on an earlier night, first on ${survivor.triedBefore.slice(0, 10)}`];
+    return { line: [...where, " in ", { code: commit }, ...undecided, ...triageLabels(survivor), ...tried] };
   });
 }
 

@@ -7,9 +7,10 @@ import { FixCheckout } from "./fix-checkout.ts";
 import { fixIssues } from "./fix-issues.ts";
 import { classifyFailure, describeError, StepLeftOpen } from "./failure.ts";
 import { fuzzFix } from "./fuzz.ts";
-import { commitBudget } from "./guardrails.ts";
+import { commitBudget, mutantKey } from "./guardrails.ts";
 import { killMutants } from "./kill-mutants.ts";
 import { Meter } from "./meter.ts";
+import { recallSurvivors, type SurvivorMemory } from "./recall.ts";
 import { reviewFix } from "./review-fix.ts";
 import {
   lastFixerResult,
@@ -34,6 +35,8 @@ export interface FixJob {
   accepted: AcceptedRun;
   /** Advice on the surviving mutants. Only an answer of a model changes the work. */
   triage?: Triage | undefined;
+  /** The memory of tried mutants for the survivors. Undefined when it is off. */
+  memory?: SurvivorMemory | undefined;
 }
 
 export interface AcceptedRun {
@@ -68,6 +71,17 @@ async function askForTriage(context: StageContext, meter: Meter, survivors: read
   // Advice only: without it, the fixed rules decide.
   if (triage.use.source === "rules") log(`fixer: no triage from the model, the fixed rules decide: ${triage.use.reason ?? "no reason given"}`);
   return triage;
+}
+
+/** When every survivor was tried on an earlier night, there is nothing for Tirion to do. */
+function allRemembered(survivors: readonly Mutant[], memory: SurvivorMemory | undefined): Fix | undefined {
+  if (memory === undefined || survivors.length === 0) return undefined;
+  if (!survivors.every((mutant) => memory.skipped.has(mutantKey(mutant)))) return undefined;
+  return { source: "mutator", state: "none", reason: `${String(survivors.length)} mutants unkilled, skipped: tried on an earlier night` };
+}
+
+function rememberedOf({ skipped }: SurvivorMemory): NonNullable<FixerResult["remembered"]> {
+  return [...skipped].map(([key, firstSeen]) => ({ key, firstSeen }));
 }
 
 /** A fix that is finished is worth recording, also when the other one fails. That one is not tried again. */
@@ -126,7 +140,8 @@ export async function fixerStage(context: StageContext): Promise<FixerResult> {
     return { source, ...outcome, ...(sessions.length > 0 && { sessions }) };
   };
 
-  const earlier = lastFixerResult(context.deps.ledger, context.sha)?.fixes ?? [];
+  const before = lastFixerResult(context.deps.ledger, context.sha);
+  const earlier = before?.fixes ?? [];
   const reusable = (source: FixSource): Fix | undefined =>
     earlier.find((candidate) => candidate.source === source && candidate.state !== "parked");
   const earlierIssues = reusable("analyst");
@@ -134,11 +149,20 @@ export async function fixerStage(context: StageContext): Promise<FixerResult> {
   // The tests come first: they are what can be merged without a person.
   const earlierTests = reusable("mutator");
   const triage = earlierTests === undefined ? await askForTriage(context, meter, survivors) : undefined;
-  const kill: Work = (job) => killMutants({ ...job, triage });
-  const tests = earlierTests ?? (await fix("mutator", survivors.length, earlierIssues, kill));
+  const memory = earlierTests === undefined ? await recallSurvivors(context, survivors, triage) : undefined;
+  const kill: Work = (job) => killMutants({ ...job, triage, memory });
+  const tests = earlierTests ?? allRemembered(survivors, memory) ?? (await fix("mutator", survivors.length, earlierIssues, kill));
+  // After a retry that keeps the tests, what the first try found.
+  const remembered = memory === undefined ? (before?.remembered ?? []) : rememberedOf(memory);
   const found = resultOf(context, "analyst").issues.length;
   const issues = earlierIssues ?? (await fix("analyst", found, tests, fixIssues));
   const fuzz = await fuzzLast(context, meter, tests, reusable("fuzzer"));
   const agents = [...(triage === undefined ? [] : [triage.use]), ...reviews];
-  return { fixes: [tests, issues, ...(fuzz === undefined ? [] : [fuzz])], used: meter.used, ...(triage && { triage }), ...(agents.length > 0 && { agents }) };
+  return {
+    fixes: [tests, issues, ...(fuzz === undefined ? [] : [fuzz])],
+    used: meter.used,
+    ...(triage && { triage }),
+    ...(agents.length > 0 && { agents }),
+    ...(remembered.length > 0 && { remembered }),
+  };
 }

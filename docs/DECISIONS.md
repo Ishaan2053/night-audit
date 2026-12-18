@@ -1,5 +1,25 @@
 # Decisions
 
+## T70: Remember tried mutants
+
+- `src/agents/mutant-memory.ts` keeps one `FileMemoryStore` record of Omega per mutant that Tirion could
+  not kill, in `.nightaudit/memory.json` of the main checkout. The store is used as the ticket says:
+  `list("workspace")`, then `put`, `update` or `delete`; never `search()`. Records carry the tag
+  `surviving-mutant` and the repository as `workspaceId`; others in the file are ignored.
+- The key hashes the file, mutator, replacement and the original line with 5 lines around it, read
+  with `git show <base>:<file>`. A file that cannot be read leaves its mutants out of the memory.
+- A record expires 30 days after `firstSeen`; any expired record seen by a lookup is deleted then.
+- The store throws on a damaged file and does not overwrite it. The first error of the store turns the
+  memory off for the rest of the run, with one log line per run; every survivor is then tried.
+- The lookup comes after the triage, since a survivor whose triage sets `breaks` is always tried. When
+  every survivor is remembered, the Fixer opens no checkout and the fix is `none`, reason
+  `... skipped: tried on an earlier night`.
+- Remembering happens only when nothing stopped the work (`stopped` empty, no suspected bug and no
+  error): mutants that reached their own attempt limit are stored or get a new `lastSeen` and `commit`;
+  mutants that the new tests kill are forgotten.
+- `FixerResult.remembered` uses `mutantKey`, so the report can mark the survivor. After a retry that
+  keeps the earlier tests, the earlier `remembered` is kept. The Mutator's counts do not change.
+
 ## T77: Build evidence page
 
 - `scripts/build-evidence.ts` (`pnpm evidence`) writes `docs/EVIDENCE.md`. It takes the cwd as the repository root and

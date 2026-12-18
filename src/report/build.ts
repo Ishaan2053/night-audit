@@ -109,6 +109,8 @@ export type ReportedSurvivor = Mutant & {
   mayBreak?: string;
   /** Set when the model thinks that the mutant is likely equivalent: why. May be empty. */
   equivalent?: string;
+  /** Set when it was not tried again, since Tirion could not kill it on an earlier night: when that was first. */
+  triedBefore?: string;
 };
 
 export interface ReportedBrief {
@@ -237,10 +239,15 @@ function labelled(mutant: Mutant, commit: string, triaged: TriagedMutant | undef
 function remainingSurvivors(audit: Audit): ReportedSurvivor[] {
   const killed = new Set(killedByNewTests(audit).map(mutantKey));
   const triage = triageByKey(audit);
+  const remembered = new Map((audit.results.fixer?.remembered ?? []).map(({ key, firstSeen }) => [key, firstSeen]));
   const survivors = audit.results.mutator?.survivors ?? [];
   return survivors
     .filter((mutant) => !killed.has(mutantKey(mutant)))
-    .map((mutant) => labelled(mutant, shortSha(audit.sha), triage.get(mutantKey(mutant))));
+    .map((mutant) => {
+      const survivor = labelled(mutant, shortSha(audit.sha), triage.get(mutantKey(mutant)));
+      const triedBefore = remembered.get(mutantKey(mutant));
+      return triedBefore === undefined ? survivor : { ...survivor, triedBefore };
+    });
 }
 
 /** A stable sort: without a triage, every survivor has the same rank and keeps its place. */

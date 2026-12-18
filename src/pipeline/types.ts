@@ -1,6 +1,7 @@
 import type { TraceSink } from "@future-agi/omega-core";
 import type { Baseline, FileRanges, LanguageAdapter, Mutant, SkippedRange } from "../adapters/types.ts";
 import type { AnalystBrief } from "../agents/analyst-brief.ts";
+import type { MutantMemory } from "../agents/mutant-memory.ts";
 import type { AgentRunner, AgentUse } from "../agents/run-agent.ts";
 import type { Triage } from "../agents/triage.ts";
 import type { Clock } from "../clock.ts";
@@ -48,6 +49,8 @@ export interface PipelineDeps {
   trace?: TraceSink;
   /** Removes the secrets of the run from text that came from outside. Without it, `createRedactor()`. */
   redact?: (text: string) => string;
+  /** Mutants that Tirion could not kill on earlier nights. Without it, every survivor is tried. */
+  memory?: MutantMemory;
 }
 
 export interface StageContext {
@@ -136,6 +139,11 @@ export interface FixerResult {
   agents?: AgentUse[];
   /** Advice on the surviving mutants. Missing when no agent was asked, and in older ledgers. */
   triage?: Triage;
+  /**
+   * Survivors that were not tried again: Tirion could not kill them on an earlier night. `key` is the
+   * `mutantKey`. Missing when there were none, and in older ledgers.
+   */
+  remembered?: { key: string; firstSeen: string }[];
 }
 
 /** What the decision about a pull request was based on. Older ledgers do not have it. */

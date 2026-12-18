@@ -58,19 +58,29 @@ function attemptLimit(triage: Triage | undefined, mutant: Mutant, maxAttemptsPer
   return triageOf(triage, mutant)?.equivalent === "likely" ? Math.min(1, maxAttemptsPerMutant) : maxAttemptsPerMutant;
 }
 
-/** Has Tirion write tests until every mutant is killed or was tried often enough. */
+function skipReason(unkilled: readonly Mutant[], isSkipped: (mutant: Mutant) => boolean): string {
+  const earlier = unkilled.filter(isSkipped).length;
+  if (earlier === 0) return "likely equivalent";
+  return earlier === unkilled.length ? "tried on an earlier night" : `likely equivalent or tried on an earlier night (${String(earlier)})`;
+}
+
+/**
+ * Has Tirion write tests until every mutant is killed or was tried often enough. Survivors that the
+ * memory knows from an earlier night are not tried. When nothing stopped the work early, the memory
+ * learns the mutants that reached their attempt limit, and forgets those that the new tests kill.
+ */
 export async function killMutants(job: FixJob): Promise<FixOutcome> {
-  const { context, checkout, branch, base, meter, triage } = job;
+  const { context, checkout, branch, base, meter, triage, memory } = job;
   const { survivors } = resultOf(context, "mutator");
   const { maxAttemptsPerMutant } = context.deps.config.budgets;
+  const limitOf = (mutant: Mutant): number => attemptLimit(triage, mutant, maxAttemptsPerMutant);
+  const isSkipped = (mutant: Mutant): boolean => memory?.skipped.has(mutantKey(mutant)) === true;
   let attempts: MutantAttempts = {};
   let unkilled: Mutant[] = survivors;
   let head = base;
   let stopped = "";
   while (stopped === "") {
-    const open = unkilled.filter(
-      (mutant) => nextStepForSurvivor(mutant, attempts, attemptLimit(triage, mutant, maxAttemptsPerMutant)) === "attempt",
-    );
+    const open = unkilled.filter((mutant) => !isSkipped(mutant) && nextStepForSurvivor(mutant, attempts, limitOf(mutant)) === "attempt");
     const targets = rankMutants(open, triage);
     if (targets.length === 0) break;
     const exhausted = meter.exhausted(["minutes", "tirionRuns"]);
@@ -89,11 +99,15 @@ export async function killMutants(job: FixJob): Promise<FixOutcome> {
       Object.assign(job.accepted, result.run);
     } else await checkout.reset(head);
   }
-  if (head === base) {
-    if (stopped !== "") return { state: "parked", reason: stopped };
-    return { state: "none", reason: `${String(unkilled.length)} mutants unkilled, skipped: likely equivalent` };
-  }
   const left = new Set(unkilled.map(mutantKey));
   const killed = survivors.filter((mutant) => !left.has(mutantKey(mutant)));
+  if (stopped === "" && memory !== undefined) {
+    await memory.remember(unkilled.filter((mutant) => !isSkipped(mutant) && (attempts[mutantKey(mutant)] ?? 0) >= limitOf(mutant)));
+    await memory.forget(killed);
+  }
+  if (head === base) {
+    if (stopped !== "") return { state: "parked", reason: stopped };
+    return { state: "none", reason: `${String(unkilled.length)} mutants unkilled, skipped: ${skipReason(unkilled, isSkipped)}` };
+  }
   return { state: "ready", branch, head, killed, unkilled, issues: [], note: stopped };
 }

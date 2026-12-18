@@ -139,6 +139,21 @@ describe("the mutant triage", () => {
     expect(world.lines.some((line) => line.includes("no triage from the model, the fixed rules decide: plan limit"))).toBe(true);
   });
 
+  it("tries a remembered mutant again when it may break something", async () => {
+    agents.answer = { mutants: [verdict("m1", 2), verdict("m2", 2), verdict("m3", 2)] };
+    await audit();
+    expect(prompts).toHaveLength(2);
+    agents.answer = { mutants: [verdict("m1", 2), verdict("m2", 2, "no", "money math"), verdict("m3", 2)] };
+    // Trailing spaces change the lines, but not what the memory knows.
+    const sha = await audit("hard a \nhard b \nhard c \n");
+    expect(prompts.slice(2).map(mutantLines)).toEqual([[expect.stringContaining("line 2")], [expect.stringContaining("line 2")]]);
+    expect(result(sha, "fixer").remembered?.map(({ firstSeen }) => firstSeen)).toEqual(["2026-12-18T20:00:00.000Z", "2026-12-18T20:00:00.000Z"]);
+    expect(result(sha, "fixer").fixes[0]).toMatchObject({
+      state: "none",
+      reason: "3 mutants unkilled, skipped: likely equivalent or tried on an earlier night (2)",
+    });
+  });
+
   it("is not asked for one survivor when nothing must never break", async () => {
     configure();
     const sha = await audit("hard a\n");

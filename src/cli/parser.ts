@@ -16,6 +16,7 @@ export const COMMANDS = {
   init: { summary: "write nightaudit.yml, sonar-project.properties and a CI workflow", options: [] },
   run: { summary: "audit the queue; resumes automatically after a kill", options: ["hours", "since"], flags: ["fresh"] },
   status: { summary: "show the queue, parked items and last heartbeat", options: [] },
+  doctor: { summary: "check the machine and the repository, and say how to fix each problem", options: [] },
   retry: { summary: "put a parked commit, or all that the machine failed, back in the queue", options: [], flags: ["machine"], argument: "sha" },
   report: { summary: "rebuild report outputs", options: ["date"] },
   replay: {

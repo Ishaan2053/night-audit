@@ -52,3 +52,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T48 | Reviewer module | 2026-12-18 00:43:50 | sess_c285441816704821 | 1 |
 | T49 | Reviewer objections on the pull request and in the report | 2026-12-18 01:04:23 | sess_176b8540c04e8369 | 1 |
 | T50 | Reviewer sends work back once | 2026-12-18 01:21:00 | sess_01084f597a0066f8 | 1 |
+| T51 | Doctor with local checks | 2026-12-18 01:38:40 | sess_763a2f8ac57983b2 | 1 |

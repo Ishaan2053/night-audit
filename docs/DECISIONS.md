@@ -1,5 +1,28 @@
 # Decisions
 
+## T51: Doctor with local checks
+
+- `nightaudit doctor` runs every `Check` of `src/doctor/local.ts` at once through `runChecks`. Each has its own
+  timeout (30 s by default); an error or a timeout is a `fail` of that check only, and the timer is always
+  cleared. `run` does not call doctor.
+- The probes that look at the machine (rename, free disk, memory, program lookup, `git check-ignore`, process
+  alive, Node version) are one `LocalProbes` object, so tests fake them all. `systemProbes` is the real one.
+- The rename check renames a new directory with a file into another new directory, inside one `mkdtemp`
+  directory that is removed afterwards. Only `EXDEV` gets the sandbox advice; any other error is a plain fail.
+- The language's tool: `python3` with `language: python`; otherwise the package manager that
+  `detectProject` (or `detectNode` with `language: typescript`) finds, through `findPackageManager`, which
+  accepts Corepack in its place.
+- With an invalid config, the language tool, Slack, claude and reports checks are left out. `SONAR_TOKEN`,
+  the ledger and the heartbeat do not need the config and stay.
+- `claude` is checked only as a warning, and only when `agents.model` is `claude-plan`; otherwise it is `ok`
+  with "not needed".
+- The ledger check names `nightaudit retry --machine`, `nightaudit retry <sha>` and `nightaudit run`, for
+  whichever of machine-parked, other parked and queued commits exist.
+- Every printed line goes through `createRedactor` with the values of `GITHUB_TOKEN`, `SONAR_TOKEN`,
+  `FI_API_KEY`, `FI_SECRET_KEY`, `NIGHTAUDIT_SLACK_WEBHOOK` and the variable that `report.slackWebhookEnv`
+  names. Secret checks print only `set` or `missing`.
+- Memory: `os.freemem()` on Linux, `os.totalmem()` on macOS, whose free memory leaves out its file cache.
+
 ## T50: Reviewer sends work back once
 
 - Only `objected` starts a second round, in `src/pipeline/review-fix.ts`, still inside the Fixer's worktree.

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { COMMANDS, helpText, parseCli } from "../../src/cli/parser.ts";
 
 describe("parseCli", () => {
-  it.each(["init", "run", "status", "report", "retry", "replay", "drill"])("accepts the %s command", (name) => {
+  it.each(["init", "run", "status", "doctor", "report", "retry", "replay", "drill"])("accepts the %s command", (name) => {
     expect(parseCli([name])).toEqual({ kind: "command", name, options: {} });
   });
 

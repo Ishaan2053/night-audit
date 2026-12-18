@@ -1,18 +1,23 @@
 import { createHash } from "node:crypto";
+import { posix } from "node:path";
 import type { Clock } from "../clock.ts";
 import type { Secrets } from "../config/load.ts";
 import type { NightAuditConfig } from "../config/schema.ts";
 import type { Git } from "../git/command.ts";
+import type { Gh } from "../git/github.ts";
 import type { LedgerEntry } from "../ledger/entries.ts";
 import type { Ledger } from "../ledger/ledger.ts";
 import { retryRemote } from "../pipeline/remote-retry.ts";
 import { buildReport, type NightReport } from "./build.ts";
+import { renderCardSvg } from "./card.ts";
 import type { RenderOptions } from "./content.ts";
 import { reportCommitter, reportPath, writeReportFile, type CommittedReport, type ReportFile } from "./files.ts";
 import { renderHtml } from "./html.ts";
 import { renderMarkdown } from "./markdown.ts";
+import { headline } from "./headline.ts";
 import { finishedCommits, nightOf } from "./night.ts";
-import { renderSlack } from "./slack.ts";
+import { svgToPng, type SvgToPng } from "./png.ts";
+import { renderSlack, SLACK_LIMITS, type SlackImage } from "./slack.ts";
 import { buildTrends } from "./trends.ts";
 import { postToSlack, type SlackResult } from "./webhook.ts";
 
@@ -25,10 +30,21 @@ export interface PublishDeps {
   log: (line: string) => void;
   /** For tests. */
   send?: typeof fetch | undefined;
+  /** Draws the card. The real one by default. */
+  toPng?: SvgToPng | undefined;
+  /** Asks whether the repository is public. Without it, the card is not posted to Slack. */
+  gh?: Gh | undefined;
 }
 
 /** What a commit to `main` needs. */
-export type CommitDeps = Omit<PublishDeps, "secrets" | "send">;
+export type CommitDeps = Omit<PublishDeps, "secrets" | "send" | "toPng" | "gh">;
+
+/** Where a text of the night was committed. */
+export interface Committed {
+  link: string;
+  /** The SHA of the commit. */
+  commit: string;
+}
 
 /** The effects of a night have keys `night-<date>:reporter:<effect>`. */
 function reporterKey(night: string): `${string}:${string}` {
@@ -73,31 +89,71 @@ export interface NightCommit {
 /**
  * Commits a text of the night to `main`, unless the same text was committed before.
  *
- * Effect `<night>:reporter:<effect>-<hash of the text>`. Returns the link to the file.
+ * Effect `<night>:reporter:<effect>-<hash of the text>`: only the text, since the other files, such
+ * as a PNG, can differ in bytes between machines. Returns the link to the file and the commit.
  */
-export async function commitOnce(deps: CommitDeps, { night, effect, path, text, others = [] }: NightCommit): Promise<string> {
+export async function commitOnce(deps: CommitDeps, { night, effect, path, text, others = [] }: NightCommit): Promise<Committed> {
   const { config, git, ledger, log } = deps;
   const link = linkTo(config, path);
   const hash = createHash("sha256").update(text).digest("hex").slice(0, 12);
   const key = `${reporterKey(night)}:${effect}-${hash}` as const;
-  if (ledger.effectStatus(key).state === "done") return link;
+  const status = ledger.effectStatus(key);
+  // Only `commitOnce` records these keys.
+  if (status.state === "done") return { link, commit: (status.result as CommittedReport).commit };
   const name = COMMIT_NAMES[effect];
   const files = [{ path, content: text }, ...others];
   const committer = reportCommitter(git, config.mainBranch, files, `docs: Night Audit ${name} ${night}`);
-  await retryRemote(deps, () =>
+  const { commit } = await retryRemote(deps, () =>
     ledger.once<CommittedReport>(key, committer.commit, async () => {
       const result = await committer.find();
       return result === undefined ? { happened: false } : { happened: true, result };
     }),
   );
   log(`${name} committed: ${link}`);
-  return link;
+  return { link, commit };
 }
 
-/** A night that gets more commits later has another text, so it is committed again. Returns the link to the report. */
-function commitMarkdown(deps: PublishDeps, report: NightReport, options: RenderOptions, others: readonly ReportFile[]): Promise<string> {
+/** A night that gets more commits later has another text, so it is committed again. */
+function commitMarkdown(deps: PublishDeps, report: NightReport, options: RenderOptions, others: readonly ReportFile[]): Promise<Committed> {
   const path = reportPath(deps.config.report.markdownDir, report.night, "md");
   return commitOnce(deps, { night: report.night, effect: "report", path, text: renderMarkdown(report, options), others });
+}
+
+/** The card of the night as a file to commit, or undefined. A missing card is never an error: the reason is one line of output. */
+async function drawCard({ config, log, toPng = svgToPng }: PublishDeps, report: NightReport): Promise<ReportFile | undefined> {
+  if (!config.report.image) return undefined;
+  try {
+    const png = await toPng(renderCardSvg(report), log);
+    return png === undefined ? undefined : { path: reportPath(config.report.markdownDir, report.night, "png"), content: png };
+  } catch (error) {
+    log(`no card was made: ${error instanceof Error ? error.message : String(error)}`);
+    return undefined;
+  }
+}
+
+/** Whether `gh` says that the repository is public. Any problem counts as not public. */
+async function isPublic(gh: Gh, repo: string): Promise<boolean> {
+  try {
+    const { visibility } = JSON.parse(await gh(["repo", "view", repo, "--json", "visibility"])) as { visibility?: unknown };
+    return visibility === "PUBLIC";
+  } catch {
+    return false;
+  }
+}
+
+/** The URL of a file in one commit. Not of the branch: GitHub caches those. */
+export function rawUrl(repo: string, commit: string, path: string): string {
+  const parts = [...repo.split("/"), commit, ...path.split("/").filter((part) => part !== "" && part !== ".")];
+  return `https://raw.githubusercontent.com/${parts.map(encodeURIComponent).join("/")}`;
+}
+
+/** The committed card for Slack, but only for a public repository: Slack cannot log in to fetch it. */
+async function slackImage(deps: PublishDeps, report: NightReport, card: ReportFile | undefined, committed: Committed | undefined): Promise<SlackImage | undefined> {
+  const { config, gh } = deps;
+  if (card === undefined || committed === undefined || gh === undefined) return undefined;
+  if (!(await isPublic(gh, config.repo))) return undefined;
+  const url = rawUrl(config.repo, committed.commit, card.path);
+  return url.length > SLACK_LIMITS.imageUrl ? undefined : { url, alt: headline(report) };
 }
 
 /** How often Slack certainly did not get the message of the night. Each such try has its own effect key. */
@@ -111,7 +167,7 @@ function refusedPosts({ ledger }: PublishDeps, night: string): number {
 }
 
 /** Effect `<night>:reporter:slack-<try>`. Once a message may have been posted, there is no other. */
-async function notifySlack(deps: PublishDeps, report: NightReport, link: string | undefined): Promise<void> {
+async function notifySlack(deps: PublishDeps, report: NightReport, link: string | undefined, image: () => Promise<SlackImage | undefined>): Promise<void> {
   const { config, secrets, ledger, log } = deps;
   const { slackWebhook } = secrets;
   const { slackWebhookEnv } = config.report;
@@ -120,7 +176,7 @@ async function notifySlack(deps: PublishDeps, report: NightReport, link: string 
   if (ledger.effectStatus(key).state === "done") return;
   const result = await ledger.once<SlackResult>(
     key,
-    () => postToSlack(slackWebhook, renderSlack(report, link), deps),
+    async () => postToSlack(slackWebhook, renderSlack(report, link, await image()), deps),
     () => {
       // A webhook cannot be asked what it posted. A missing message is better than two.
       throw new Error("an earlier try was interrupted and may have posted the message, so it is not sent again");
@@ -154,8 +210,13 @@ async function publishNight(deps: PublishDeps, night: string): Promise<string[]>
       writeReportFile(git.dir, page.path, page.content);
     });
   }
-  const link = await attempt("report", () => commitMarkdown(deps, report, options, others));
-  await attempt("Slack message", () => notifySlack(deps, report, link));
+  // Before the Markdown, which links to it.
+  const card = await drawCard(deps, report);
+  if (card !== undefined) others.push(card);
+  const withCard: RenderOptions = card === undefined ? options : { ...options, card: posix.basename(card.path) };
+  const committed = await attempt("report", () => commitMarkdown(deps, report, withCard, others));
+  const image = (): Promise<SlackImage | undefined> => slackImage(deps, report, card, committed);
+  await attempt("Slack message", () => notifySlack(deps, report, committed?.link, image));
   return problems;
 }
 

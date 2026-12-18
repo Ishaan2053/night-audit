@@ -11,6 +11,7 @@ import { PullRequests } from "../../src/git/github.ts";
 import { LEDGER_FILE, type Ledger } from "../../src/ledger/ledger.ts";
 import { readLedger, type LedgerView } from "../../src/ledger/view.ts";
 import type { PipelineDeps } from "../../src/pipeline/types.ts";
+import type { SvgToPng } from "../../src/report/png.ts";
 import type { Review, ReviewInput, Reviewer, ReviewState } from "../../src/review/reviewer.ts";
 import type { AnalysisTarget, GateCondition, QualityGate } from "../../src/sonar/client.ts";
 import type { SonarIssue } from "../../src/sonar/issues.ts";
@@ -24,6 +25,9 @@ sonar:
   organization: acme
   projectKey: acme_shop
 `;
+
+/** What the fake converter draws: the signature of a PNG. */
+export const FAKE_PNG = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
 
 export const TEST_FILE = "test/price.test.ts";
 export const SOURCE_FILE = "src/price.ts";
@@ -202,6 +206,12 @@ export class World {
   slack: () => Response | Promise<Response> = () => new Response("ok");
   /** What was posted to Slack: the text, and the blocks unless they were left out. */
   readonly slackPosts: { url: string; text: string; blocks?: unknown[] }[] = [];
+  /** Draws the card. Unit tests must not draw. */
+  toPng: SvgToPng = () => Promise.resolve(FAKE_PNG);
+  /** What `gh repo view` says about the visibility, or the error it fails with. */
+  visibility: string | Error = "PRIVATE";
+  /** How often `gh repo view` was asked. */
+  repoViews = 0;
   /** Called for every line of output and for some moments within a step. */
   onEvent: (event: string) => void = () => undefined;
   /** Does the work in the worktree. `call` counts from 1. An answer to an objection changes nothing. */
@@ -257,7 +267,8 @@ export class World {
       ...(this.reviewer && { reviewer: this.reviewer }),
       ...(this.sonarMcp && { sonarMcp: this.sonarMcp }),
     };
-    const code = await runRun(this.clone, this.env, options, output, { gh: this.#runGh, clock: this.clock, services, send: this.#send });
+    const overrides = { gh: this.#runGh, clock: this.clock, services, send: this.#send, toPng: this.toPng };
+    const code = await runRun(this.clone, this.env, options, output, overrides);
     return { code, err };
   }
 
@@ -308,6 +319,7 @@ export class World {
   }
 
   readonly #runGh = async (args: readonly string[]): Promise<string> => {
+    if (args[0] === "repo") return this.#repoView(args);
     this.#followBranches();
     const reply = await this.gh.run(args);
     if (args[1] === "create") {
@@ -326,6 +338,13 @@ export class World {
     this.onEvent(`gh ${args[1] ?? ""}`);
     return reply;
   };
+
+  #repoView(args: readonly string[]): string {
+    this.repoViews += 1;
+    if (args.join(" ") !== "repo view acme/shop --json visibility") throw new Error(`unexpected gh ${args.join(" ")}`);
+    if (this.visibility instanceof Error) throw this.visibility;
+    return JSON.stringify({ visibility: this.visibility });
+  }
 
   readonly #runTirion = async (request: TirionRequest): Promise<TirionRun> => {
     const prompt = readFileSync(request.promptFile, "utf8");

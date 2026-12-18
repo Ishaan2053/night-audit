@@ -30,6 +30,14 @@ describe("the outputs", () => {
     await expect(html).toMatchFileSnapshot(`snapshots/${name}.html`);
   });
 
+  it("show the card right below the title, only when there is one", () => {
+    for (const report of [buildReport(busyNight(), NIGHT), buildReport([], NIGHT)]) {
+      const lines = renderMarkdown(report, { card: "2026-12-18.png" }).split("\n");
+      expect(lines.slice(0, 3)).toEqual(["# Night Audit, night of 2026-12-18", "", expect.stringMatching(/^!\[Night Audit, night of 2026-12-18: .+\]\(2026-12-18\.png\)$/)]);
+      expect(renderMarkdown(report)).not.toContain("![");
+    }
+  });
+
   it("open with the headline and what needs a person, each problem once", () => {
     const { md, html } = render(busyNight());
     const lines = md.split("\n");

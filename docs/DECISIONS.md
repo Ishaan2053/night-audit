@@ -1,5 +1,22 @@
 # Decisions
 
+## T62: Publishing the report card
+
+- A run draws the card before it renders the Markdown, so that the report shows it only when it exists. The
+  PNG goes into the report commit as one more file; the effect key and the search for an earlier commit use
+  the Markdown alone, because PNG bytes can differ between machines (fonts, resvg builds). After a kill, the
+  next run finds the earlier commit by its Markdown and keeps that commit's PNG.
+- The image line uses the file name only (`![...](2026-12-18.png)`): the report and the card share a directory.
+- The PNG is not written to the checkout by a run, only committed; `nightaudit report` writes it locally.
+- Slack fetches `https://raw.githubusercontent.com/<repo>/<SHA>/<path>`, each part URI-encoded, at the SHA of
+  the report commit, which `commitOnce` now returns (from the ledger's result when the effect is done).
+  Branch URLs are cached, so they could show an older card.
+- `gh repo view <repo> --json visibility` is asked only when a webhook is set, a card was committed and the
+  Slack effect is about to run. Anything but `PUBLIC`, including an error, means no image block. `Gh` and the
+  converter are optional fields of `PublishDeps`; `RunOverrides` gained `toPng` for tests.
+- A converter that throws or finds no font is one log line, not a problem of the run: a missing card is never an
+  error.
+
 ## T61: Report card as a PNG
 
 - New runtime dependency `@resvg/resvg-js`, exactly 2.6.2. Slack and most link previews show no SVG, so the card

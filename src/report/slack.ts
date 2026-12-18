@@ -12,6 +12,8 @@ export const SLACK_LIMITS = {
   field: 2000,
   contextElements: 10,
   text: 4000,
+  altText: 2000,
+  imageUrl: 3000,
 } as const;
 
 /** The most of a text from outside, such as a test name or a reason, before escaping. */
@@ -35,7 +37,15 @@ export type SlackBlock =
   | { type: "header"; text: PlainText }
   | { type: "section"; text: MrkdwnText }
   | { type: "section"; fields: MrkdwnText[] }
-  | { type: "context"; elements: MrkdwnText[] };
+  | { type: "context"; elements: MrkdwnText[] }
+  | { type: "image"; image_url: string; alt_text: string };
+
+/** The card of the night, where Slack can fetch it without a login. */
+export interface SlackImage {
+  url: string;
+  /** The headline. */
+  alt: string;
+}
 
 /** `text` is what a notification shows, and what is posted alone when Slack refuses the blocks. */
 export interface SlackMessage {
@@ -147,14 +157,20 @@ function shortText(report: NightReport, url: string | undefined): string {
 }
 
 /** The headline, what needs a person with links, the numbers and a link to the report. No buttons: nobody answers. */
-export function renderSlack(report: NightReport, url: string | undefined): SlackMessage {
+export function renderSlack(report: NightReport, url: string | undefined, image?: SlackImage): SlackMessage {
   const title = cut(`Night Audit, night of ${report.night}`, SLACK_LIMITS.header);
   const header: SlackBlock = { type: "header", text: { type: "plain_text", text: title } };
+  const picture: SlackBlock[] = image === undefined ? [] : [imageBlock(image)];
   const top: SlackBlock = { type: "section", text: mrkdwn(`*${escape(headline(report))}*`) };
   const text = shortText(report, url);
-  if (isQuiet(report)) return { text, blocks: [header, top, { type: "context", elements: [mrkdwn(linkText(url))] }] };
+  if (isQuiet(report)) return { text, blocks: [header, ...picture, top, { type: "context", elements: [mrkdwn(linkText(url))] }] };
   const needs = needsBlock(report);
   const time = mrkdwn(`Time used: ${escape(facts(report).time.value)}`);
   const context: SlackBlock = { type: "context", elements: [time, mrkdwn(linkText(url))] };
-  return { text, blocks: [header, top, ...(needs === undefined ? [] : [needs]), factsBlock(report), context] };
+  return { text, blocks: [header, ...picture, top, ...(needs === undefined ? [] : [needs]), factsBlock(report), context] };
+}
+
+/** `alt_text` is plain text, so it needs no escaping, only Slack's limit. */
+function imageBlock({ url, alt }: SlackImage): SlackBlock {
+  return { type: "image", image_url: url, alt_text: cut(alt, SLACK_LIMITS.altText) };
 }

@@ -9,6 +9,8 @@ import type { NightPoint } from "./trends.ts";
 export interface RenderOptions {
   /** The night and those before it, oldest first, from `buildTrends`. */
   trends?: readonly NightPoint[];
+  /** The file name of the card of the night, next to the report. Shown right below the title. */
+  card?: string;
 }
 
 export const QUIET = "Nothing merged. Nothing to audit.";

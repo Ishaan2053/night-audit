@@ -1,11 +1,14 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runReport } from "../../src/cli/report.ts";
+import { findGit } from "../../src/git/executable.ts";
 import { LEDGER_FILE } from "../../src/ledger/ledger.ts";
 import { renderHtml } from "../../src/report/html.ts";
 import { NO_FONT, type SvgToPng } from "../../src/report/png.ts";
-import { CONFIG, parked, SOURCE_FILE, World } from "../pipeline/world.ts";
+import { rawUrl } from "../../src/report/publish.ts";
+import { CONFIG, FAKE_PNG, parked, SOURCE_FILE, World } from "../pipeline/world.ts";
 import { TempFork } from "../replay/fork.ts";
 
 // The real function, unless a test makes it fail.
@@ -44,6 +47,14 @@ function lastCommitted(): string[] {
   return fork.clone.run("--git-dir", fork.origin, "log", ...newest, "--name-only", "--format=", "main").split("\n");
 }
 
+function reportCommit(): string {
+  return fork.clone.run("--git-dir", fork.origin, "log", "--max-count=1", "--grep=^docs: Night Audit report", "--format=%H", "main").trim();
+}
+
+function pngOnMain(): Buffer {
+  return execFileSync(findGit(), ["--git-dir", fork.origin, "show", `main:${PNG}`], { timeout: 10_000 });
+}
+
 function reportCommits(): number {
   return fork.subjects().filter((subject) => subject.startsWith("docs: Night Audit report")).length;
 }
@@ -66,7 +77,7 @@ describe("the report of a run", () => {
     fork.pushToOrigin(SOURCE_FILE, "weak\n");
     await run();
     expect(onMain(MD)).toContain("| New tests | 1 pull request, 1 merged, killing 1 surviving mutant |");
-    expect(lastCommitted()).toEqual([HTML, MD]);
+    expect(lastCommitted()).toEqual([HTML, MD, PNG]);
     expect(onMain(HTML)).toContain("<!doctype html>");
     expect(readFileSync(join(fork.clone.dir, HTML), "utf8").trim()).toBe(onMain(HTML));
     expect(existsSync(join(fork.clone.dir, MD))).toBe(false);
@@ -127,7 +138,7 @@ describe("the report of a run", () => {
       throw new Error("no page today");
     });
     expect(await world.run()).toEqual({ code: 1, err: [expect.stringContaining(`HTML report of ${NIGHT}: no page today`)] });
-    expect(lastCommitted()).toEqual([MD]);
+    expect(lastCommitted()).toEqual([MD, PNG]);
     expect(world.slackPosts).toHaveLength(1);
   });
 
@@ -135,7 +146,7 @@ describe("the report of a run", () => {
     fork.pushToOrigin(SOURCE_FILE, "fine\n");
     mkdirSync(join(fork.clone.dir, HTML), { recursive: true });
     expect(await world.run()).toEqual({ code: 1, err: [expect.stringContaining(`HTML report of ${NIGHT}`)] });
-    expect(lastCommitted()).toEqual([HTML, MD]);
+    expect(lastCommitted()).toEqual([HTML, MD, PNG]);
   });
 
   it("is not posted again when a kill leaves open whether it was", async () => {
@@ -235,7 +246,7 @@ describe("the report of a run", () => {
     expect(err).toEqual([expect.stringMatching(/not an https URL/)]);
     expect(err.join()).not.toContain("very-secret-path");
     expect(onMain(`docs/nights/${NIGHT}.md`)).toContain("# Night Audit");
-    expect(lastCommitted()).toEqual([`docs/nights/${NIGHT}.md`]);
+    expect(lastCommitted()).toEqual([`docs/nights/${NIGHT}.md`, `docs/nights/${NIGHT}.png`]);
     expect(existsSync(join(fork.clone.dir, `docs/nights/${NIGHT}.html`))).toBe(false);
     expect(existsSync(join(fork.clone.dir, `docs/nights/runlog-${NIGHT}.md`))).toBe(true);
     expect(world.slackPosts).toEqual([]);
@@ -249,6 +260,108 @@ describe("the report of a run", () => {
     const { code, err } = await world.run();
     expect([code, err]).toEqual([1, [expect.stringContaining("protected")]]);
     expect(world.slackPosts).toMatchObject([{ text: expect.stringContaining("could not be committed") as string }]);
+  });
+});
+
+describe("the card of a run", () => {
+  const CARD_LINE = `![Night Audit, night of ${NIGHT}: `;
+  const imageBlocks = (post: { blocks?: unknown[] } | undefined): unknown[] =>
+    (post?.blocks ?? []).filter((block) => (block as { type: string }).type === "image");
+
+  it("is committed with the report in one commit, also after a kill", async () => {
+    fork.pushToOrigin(SOURCE_FILE, "weak\n");
+    await run();
+    expect(lastCommitted()).toEqual([HTML, MD, PNG]);
+    expect(pngOnMain()).toEqual(Buffer.from(FAKE_PNG));
+    const [title, card] = onMain(MD).split("\n\n");
+    expect(title).toBe(`# Night Audit, night of ${NIGHT}`);
+    expect(card).toMatch(new RegExp(String.raw`^!\[Night Audit, night of ${NIGHT}: .+\]\(${NIGHT}\.png\)$`));
+    expect(existsSync(join(fork.clone.dir, PNG))).toBe(false);
+    forget("report-");
+    // Other bytes on another machine do not make another commit.
+    world.toPng = () => Promise.resolve(Uint8Array.of(1, 2, 3));
+    await run();
+    expect([reportCommits(), queued()]).toEqual([1, 1]);
+    expect(pngOnMain()).toEqual(Buffer.from(FAKE_PNG));
+  });
+
+  it.each([
+    ["throws", () => Promise.reject(new Error("cannot load the binding")), "no card was made: cannot load the binding"],
+    ["finds no font", (_svg: string, log: (line: string) => void) => (log(NO_FONT), Promise.resolve(undefined)), NO_FONT],
+  ])("is left out when the converter %s, and the rest is published", async (_name, toPng: SvgToPng, line) => {
+    world.toPng = toPng;
+    world.visibility = "PUBLIC";
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    await run();
+    expect(lastCommitted()).toEqual([HTML, MD]);
+    expect(onMain(MD)).not.toContain(CARD_LINE);
+    expect(world.lines).toContainEqual(expect.stringContaining(line));
+    expect(world.slackPosts).toHaveLength(1);
+    expect(imageBlocks(world.slackPosts[0])).toEqual([]);
+    expect(world.repoViews).toBe(0);
+  });
+
+  it("is not drawn with report.image: false", async () => {
+    fork.clone.write("nightaudit.yml", `${CONFIG}report:\n  image: false\n`);
+    world.toPng = () => Promise.reject(new Error("must not draw"));
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    await run();
+    expect(lastCommitted()).toEqual([HTML, MD]);
+    expect(onMain(MD)).not.toContain(CARD_LINE);
+    expect(world.lines.join("\n")).not.toContain("no card");
+    expect(world.repoViews).toBe(0);
+  });
+
+  it("is in the Slack message of a public repository, at the report commit", async () => {
+    world.visibility = "PUBLIC";
+    fork.pushToOrigin(SOURCE_FILE, "weak\n");
+    await run();
+    const [post] = world.slackPosts;
+    const url = `https://raw.githubusercontent.com/acme/shop/${reportCommit()}/reports/${NIGHT}.png`;
+    expect(post?.blocks?.[1]).toEqual({ type: "image", image_url: url, alt_text: expect.stringMatching(/\S/) as string });
+    expect(post?.blocks?.[0]).toMatchObject({ type: "header" });
+    expect(onMain(MD)).toContain(`${CARD_LINE}${(post?.blocks?.[1] as { alt_text: string }).alt_text}](${NIGHT}.png)`);
+  });
+
+  it("takes the commit from the ledger when the report was committed by an earlier run", async () => {
+    world.visibility = "PUBLIC";
+    world.slack = () => new Response("no_service", { status: 404 });
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    expect((await world.run()).code).toBe(1);
+    world.slack = () => new Response("ok");
+    await run();
+    expect(world.slackPosts).toHaveLength(2);
+    const url = `https://raw.githubusercontent.com/acme/shop/${reportCommit()}/reports/${NIGHT}.png`;
+    expect(imageBlocks(world.slackPosts[1])).toEqual([expect.objectContaining({ image_url: url })]);
+    expect(reportCommits()).toBe(1);
+  });
+
+  it.each([
+    ["a private repository", "PRIVATE"],
+    ["a failing gh", new Error("gh: could not resolve to a Repository")],
+  ])("is not in the Slack message of %s", async (_name, visibility) => {
+    world.visibility = visibility;
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    await run();
+    expect(world.slackPosts).toHaveLength(1);
+    expect(imageBlocks(world.slackPosts[0])).toEqual([]);
+    expect(world.repoViews).toBe(1);
+    expect(lastCommitted()).toEqual([HTML, MD, PNG]);
+  });
+
+  it("has a URL whose parts are encoded", () => {
+    expect(rawUrl("acme/shop", "abc123", "./my reports/#1/2026-12-18.png")).toBe(
+      "https://raw.githubusercontent.com/acme/shop/abc123/my%20reports/%231/2026-12-18.png",
+    );
+  });
+
+  it("does not ask GitHub without a webhook", async () => {
+    world.env = {};
+    world.visibility = "PUBLIC";
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    await run();
+    expect([world.repoViews, world.slackPosts.length]).toEqual([0, 0]);
+    expect(lastCommitted()).toEqual([HTML, MD, PNG]);
   });
 });
 
@@ -277,6 +390,7 @@ describe("nightaudit report", () => {
     expect(await report()).toEqual({ code: 0, out: [`wrote ${MD}`, `wrote ${HTML}`, `wrote ${PNG}`], err: [] });
     expect(readFileSync(join(fork.clone.dir, MD), "utf8").trim()).toBe(onMain(MD));
     expect(readFileSync(join(fork.clone.dir, PNG))).toEqual(Buffer.from(PNG_BYTES));
+    expect(readFileSync(join(fork.clone.dir, MD), "utf8")).toContain(`](${NIGHT}.png)`);
     expect(drawn.at(-1)).toContain(`Night of ${NIGHT}`);
     const next = ["wrote reports/2026-12-19.md", "wrote reports/2026-12-19.html", "wrote reports/2026-12-19.png"];
     expect((await report({ date: "2026-12-19" })).out).toEqual(next);
@@ -288,8 +402,9 @@ describe("nightaudit report", () => {
     ["throws", () => Promise.reject(new Error("cannot load the binding")), "no card was made: cannot load the binding"],
   ])("still writes the page and exits with 0 when the converter %s", async (_name, toPng: SvgToPng, line) => {
     await auditOneNight();
-    expect(await report({}, toPng)).toEqual({ code: 0, out: [`wrote ${MD}`, `wrote ${HTML}`, line], err: [] });
+    expect(await report({}, toPng)).toEqual({ code: 0, out: [line, `wrote ${MD}`, `wrote ${HTML}`], err: [] });
     expect(existsSync(join(fork.clone.dir, PNG))).toBe(false);
+    expect(readFileSync(join(fork.clone.dir, MD), "utf8")).not.toContain("![");
   });
 
   it("draws no card with report.image: false", async () => {

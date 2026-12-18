@@ -62,6 +62,13 @@ No step was started.
     expect(text).toContain("- Gaps longer than 3 min: none");
   });
 
+  it("shows what a start cleaned up after the run before", () => {
+    const cleaned = { processes: 2, tempDirs: 1, worktrees: 0 };
+    expect(render([beat("20:00", "start", { hours: 7, cleaned })])).toContain(
+      "20:00:00: run started, for 7 h; cleaned up after the last run: 2 processes, 1 temp folders, 0 worktrees",
+    );
+  });
+
   it("continues from the night before, without hiding a gap around noon", () => {
     const previous = beat("11:59");
     expect(render([beat("12:00")], [], previous)).toContain("Continues from the night before.");

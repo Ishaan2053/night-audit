@@ -1,5 +1,30 @@
 # Decisions
 
+## T79: Clean up after a kill
+
+- `cleanLeftovers` (`src/heartbeat/leftovers.ts`) runs in `run` right after `openLedger`, which takes the lock,
+  and before the first heartbeat. A second `run` that meets the lock throws before it, so it touches nothing.
+- A process is a leftover when its working directory (`/proc/<pid>/cwd`, with the ` (deleted)` suffix of a
+  removed folder dropped) is inside `.nightaudit/worktrees/` or a `nightaudit-*` folder under `os.tmpdir()`.
+  Its group gets SIGTERM, and SIGKILL when a process of it is still listed after 10 s. Besides this process and
+  its parent, a leftover whose process group is that of this process or its parent is left running and logged:
+  signalling that group would stop the run itself.
+- The count of processes is the number of leftover processes in the groups that got SIGTERM. `ESRCH` and
+  `EPERM` skip the group with a log line; another error of `kill` ends the process part with a log line, and the
+  folders are still cleaned. No part of the cleanup fails the run.
+- Temp folders of any run of this user count, also those of a run in another repository: `nightaudit-*` does
+  not say whose they are. A folder younger than one hour stays, so a run that is alive elsewhere keeps its
+  folders; its processes in them would still be stopped. One run per machine is the supported setup.
+- Worktrees: `git worktree prune`, then the folders under `.nightaudit/worktrees/` that
+  `git worktree list --porcelain` does not list are removed. Worktrees that git still knows stay, as the ticket
+  says; `withWorktree` removes them before it reuses the branch, and their processes are already stopped.
+- The counts are written into the start beat (`cleaned`) only when one is above 0, and the run log shows them on
+  the line of that start.
+- The test suite sets `NIGHTAUDIT_KEEP_LEFTOVERS=1` (`vitest.config.ts`): its tests run side by side in
+  `nightaudit-*` temp folders, and a `run` in one test must not stop the git of another or remove its folders.
+  With it, `systemLeftoverDeps` finds no process and leaves the temp folders; worktrees are still cleaned.
+  `RunOverrides.leftovers` replaces the process table, platform, temp directory and user for tests.
+
 ## T78: Final docs
 
 - The documents follow `src/` as merged up to T77. Results and numbers come only from `ACCEPTANCE.md`,

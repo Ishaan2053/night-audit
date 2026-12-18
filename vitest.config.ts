@@ -7,7 +7,8 @@ export default defineConfig({
     // Many tests use real git repositories and wait for the disk, which is slow when all run at once.
     testTimeout: 30_000,
     // Reports are dated in local time. No test sends traces, also when the terminal has the keys.
-    env: { TZ: "UTC", OMEGA_FI_TRACING: "off" },
+    // A run in a test stops no process and removes no temp folder: other tests use them.
+    env: { TZ: "UTC", OMEGA_FI_TRACING: "off", NIGHTAUDIT_KEEP_LEFTOVERS: "1" },
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],

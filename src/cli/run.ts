@@ -11,6 +11,7 @@ import { openGit } from "../git/command.ts";
 import { ghCli, PullRequests, type Gh } from "../git/github.ts";
 import { lastBeat } from "../heartbeat/beats.ts";
 import { clockTime } from "../heartbeat/format.ts";
+import { cleanLeftovers, systemLeftoverDeps, type LeftoverDeps } from "../heartbeat/leftovers.ts";
 import { withHeartbeat } from "../heartbeat/heartbeat.ts";
 import { newLimit, planLimit, type TimeLimit } from "../heartbeat/planned-end.ts";
 import { LedgerLockedError } from "../ledger/lock.ts";
@@ -68,6 +69,8 @@ export interface RunOverrides {
   /** Where the report's links to the repository point. `https://github.com/<repo>` by default. */
   repoUrl?: string;
   services?: Partial<Pick<PipelineDeps, "sonar" | "tirion" | "adapters" | "agents" | "reviewer" | "sonarMcp">>;
+  /** The processes and temp folders that a killed run left. */
+  leftovers?: Partial<Pick<LeftoverDeps, "processes" | "platform" | "tmpDir" | "uid">>;
 }
 
 interface RunSettings {
@@ -182,11 +185,14 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
     if (problem !== undefined) throw problem;
   };
   try {
+    // Only now: the ledger lock says that no run is alive, so what is left belongs to a dead one.
+    const cleaned = await cleanLeftovers({ ...systemLeftoverDeps(git, clock, log), ...overrides.leftovers });
     const limit = chooseLimit(cwd, settings, now(), log);
     const nights = [...nightBefore(cwd, log), nightOf(now())];
     const known = ledger.entries().length;
     try {
-      await withHeartbeat({ repo: cwd, markdownDir: config.report.markdownDir, ledger, clock, log, redact, limit }, () => work(limit));
+      const heartbeat = { repo: cwd, markdownDir: config.report.markdownDir, ledger, clock, log, redact, limit, cleaned };
+      await withHeartbeat(heartbeat, () => work(limit));
     } finally {
       // Only now the log has its last line. A plain run with nothing to do leaves no commit.
       const hasWorked = ledger.entries().slice(known).some(({ type }) => type === "step");

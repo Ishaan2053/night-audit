@@ -43,7 +43,7 @@ For each fix, what the ledger has, from the finding to the decision. What it doe
 
 ## Surviving mutants
 
-No test notices these changes. Those that Tirion tried to kill are likely equivalent to the original code, except those marked undecided.
+No test notices these changes. That Tirion tried and failed to kill a mutant does not prove that it is equivalent to the original code.
 
 - `src/price.ts:30` `Regex` replaced with `/x/` in `6666666`
 - `src/price.ts:5` `Regex` replaced with `/x/` in `7777777`

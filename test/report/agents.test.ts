@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import type { AgentUse } from "../../src/agents/run-agent.ts";
+import { agentRows } from "../../src/report/agents.ts";
+
+const model = (name: string, calls = 1, tokens = 100): AgentUse => ({ name, source: "model", calls, tokens });
+const rules = (name: string, reason?: string): AgentUse => ({ name, source: "rules", calls: 0, tokens: 0, ...(reason !== undefined && { reason }) });
+
+describe("agentRows", () => {
+  it("is empty when no agent ran, as in an old ledger", () => {
+    expect(agentRows([])).toEqual([]);
+    expect(agentRows([{ sha: "a" }, { sha: "b", analyst: {}, fixer: { agents: [] } }])).toEqual([]);
+  });
+
+  it("counts commits, answers, calls and tokens per agent, and keeps the last reason", () => {
+    const rows = agentRows([
+      { sha: "a", analyst: { agents: [model("analyst", 2, 1000)] }, fixer: { agents: [rules("triage", "first"), model("reviewer"), model("reviewer")] } },
+      { sha: "b", analyst: { agents: [rules("analyst", "busy")] }, fixer: { agents: [rules("triage", "second"), rules("triage")] } },
+    ]);
+    expect(rows).toEqual([
+      { name: "analyst", commits: 2, model: 1, rules: 1, calls: 2, tokens: 1000, lastReason: "busy" },
+      { name: "triage", commits: 2, model: 0, rules: 3, calls: 0, tokens: 0, lastReason: "second" },
+      { name: "reviewer", commits: 1, model: 2, rules: 0, calls: 2, tokens: 200 },
+    ]);
+  });
+
+  it("does not count an agent that was not needed for a commit as fixed rules", () => {
+    // Without survivors the Fixer asks no triage, so it records no use.
+    const rows = agentRows([{ sha: "a", analyst: { agents: [model("analyst")] }, fixer: {} }]);
+    expect(rows.find(({ name }) => name === "triage")).toEqual({ name: "triage", commits: 0, model: 0, rules: 0, calls: 0, tokens: 0 });
+  });
+});

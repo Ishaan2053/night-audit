@@ -1,5 +1,27 @@
 # Decisions
 
+## T58: Triage, brief and agents table in the report
+
+- `agentRows` in `src/report/agents.ts` is pure: it takes `{ sha, analyst?, fixer? }` per commit and counts the
+  `agents` (`AgentUse[]`) of both results. It always gives three rows, `analyst`, `triage` and `reviewer`, or
+  none when no agent ran. Model and Fixed rules count runs (the reviewer can run once per fix); Commits counts
+  the commits with at least one run. An agent that was not needed records no use, so it is not counted at all.
+  The last reason is that of the last run with the fixed rules, in ledger order.
+- Only a triage of a model counts (`use.source === "model"`), as in `rankMutants`. Survivors of all commits are
+  sorted together, stably, by `breaks` set, then importance (2 when untriaged), so without a triage the order is
+  the one of before. The `no-coverage` before `survived` step of `rankMutants` is left out: the report never
+  ordered by status, and "as today" keeps it that way. Labels show only `breaks` and `equivalent: likely`.
+- `NightReport` gets `briefs` and `agentRows`; survivors get `importance`, `mayBreak` and `equivalent`. The
+  brief shows the summary only when a model wrote a non-empty one; with fixed rules, the reason, or
+  `no reason given`.
+- Model text reaches the report through `modelText` (`{ code }`, at most 300 characters). The ledger's text is
+  already redacted by `buildReport`; the run log, which builds the report without secrets, passes the table's
+  code cells through its own `redact`.
+- `Section.table` holds `head` and `rows` of single `Inline` cells. Markdown escapes `|` in every cell, also in
+  code, as the run log's step table does; HTML escapes every cell. A section with a table and no items is kept.
+- The intro of **Surviving mutants** no longer says that those Tirion tried are likely equivalent: a failed
+  attempt does not prove that. Counts are unchanged by a triage.
+
 ## T57: Evidence chain per commit
 
 - `buildChains(view, commits)` in `src/report/chain.ts` is pure and takes the `LedgerView` and the audits of

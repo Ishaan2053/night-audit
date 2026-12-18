@@ -1,7 +1,7 @@
 import type { LedgerEntry } from "../ledger/entries.ts";
 import { buildReport } from "../report/build.ts";
-import { omegaLine } from "../report/content.ts";
-import { inline } from "../report/markdown.ts";
+import { agentsSection, omegaLine, type Inline, type Table } from "../report/content.ts";
+import { inline, renderTable } from "../report/markdown.ts";
 import { nightOf } from "../report/night.ts";
 import { MAX_SILENCE_MS, type Beat } from "./beats.ts";
 import { clockTime, duration, localTime, utcOffset } from "./format.ts";
@@ -96,6 +96,17 @@ function omegaItem({ entries, night }: RunLogInput): string[] {
   return line === undefined ? [] : [`- Omega: ${line}`];
 }
 
+function redactCells({ head, rows }: Table, redact: RunLogInput["redact"]): Table {
+  const clean = (part: Inline): Inline => (typeof part === "object" && "code" in part ? { code: redact(part.code) } : part);
+  return { head, rows: rows.map((row) => row.map(clean)) };
+}
+
+/** The table of agents of the report, under its own heading. Empty when no agent ran. */
+function agentsBlocks({ entries, night, redact }: RunLogInput): string[] {
+  const table = agentsSection(buildReport(entries, night))?.table;
+  return table === undefined ? [] : ["## Agents", renderTable(redactCells(table, redact))];
+}
+
 function summary(input: RunLogInput, { restarts, gaps, gapMs, longestMs }: Timeline): string[] {
   const { beats } = input;
   const last = beats.at(-1);
@@ -127,6 +138,7 @@ export function renderRunLog(input: RunLogInput): string {
     timeline.events.length === 0 ? "Continues from the night before." : timeline.events.join("\n"),
     "## Steps",
     steps.length === 0 ? "No step was started." : table.join("\n"),
+    ...agentsBlocks(input),
   ];
   return `${blocks.join("\n\n")}\n`;
 }

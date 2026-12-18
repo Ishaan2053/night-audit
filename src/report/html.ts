@@ -1,5 +1,5 @@
 import type { NightReport } from "./build.ts";
-import { count, facts, isQuiet, needsSection, pullsIn, QUIET, sections, type Inline, type Item, type Section } from "./content.ts";
+import { count, facts, isQuiet, needsSection, pullsIn, QUIET, sections, type Inline, type Item, type Section, type Table } from "./content.ts";
 import { headline } from "./headline.ts";
 
 const PITCH = "Your agents ship all day. This checks their work all night.";
@@ -48,9 +48,17 @@ function item({ line, output = "", command }: Item): string {
   return `<li>${line.map(inline).join("")}${reproduce}${block}</li>`;
 }
 
-function section({ title, intro, items }: Section): string {
+function renderTable({ head, rows }: Table): string {
+  const header = `<tr>${head.map((name) => `<th>${escape(name)}</th>`).join("")}</tr>`;
+  const body = rows.map((row) => `<tr>${row.map((part) => `<td>${inline(part)}</td>`).join("")}</tr>`);
+  return `\n<table>\n${[header, ...body].join("\n")}\n</table>`;
+}
+
+function section({ title, intro, items, table }: Section): string {
   const text = intro === undefined ? "" : `\n<p>${escape(intro)}</p>`;
-  return `<h2>${escape(title)}</h2>${text}\n<ul>\n${items.map(item).join("\n")}\n</ul>`;
+  const shown = table === undefined ? "" : renderTable(table);
+  const list = items.length === 0 ? "" : `\n<ul>\n${items.map(item).join("\n")}\n</ul>`;
+  return `<h2>${escape(title)}</h2>${text}${shown}${list}`;
 }
 
 function tiles(report: NightReport): string {

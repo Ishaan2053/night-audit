@@ -4,7 +4,7 @@ import { buildReport } from "../../src/report/build.ts";
 import { renderHtml } from "../../src/report/html.ts";
 import { renderMarkdown } from "../../src/report/markdown.ts";
 import { renderSlack } from "../../src/report/slack.ts";
-import { BUG_COMMAND, busyNight, busyNightWithAgents, evidenceNight, NIGHT, nightWithCounts, PLAIN_SECRET, TOKENS } from "./night-ledger.ts";
+import { agentNight, BUG_COMMAND, busyNight, busyNightWithAgents, evidenceNight, NIGHT, nightWithCounts, PLAIN_SECRET, TOKENS } from "./night-ledger.ts";
 
 const LINK = "https://github.com/acme/shop/blob/main/reports/2026-12-18.md";
 
@@ -47,6 +47,62 @@ describe("the outputs", () => {
     expect(html).toContain(`<tr><th>Omega</th><td>${line}</td></tr>`);
     expect(slack).not.toContain("Omega");
     expect(md).not.toContain("$");
+  });
+
+  it("show the triage, the briefs and the agents of a night with model answers", async () => {
+    const { md, html } = render(agentNight("model"));
+    await expect(md).toMatchFileSnapshot("snapshots/agents-model.md");
+    await expect(html).toMatchFileSnapshot("snapshots/agents-model.html");
+    const survivors = md.split("\n").filter((line) => line.startsWith("- `src/price.ts:"));
+    expect(survivors).toEqual([
+      "- `src/price.ts:30` `Regex` replaced with `/x/` in `2222222` (undecided: the new test failed on the current code); may break: `prices are never negative`",
+      "- `src/price.ts:9` `Regex` replaced with `\"<i>\"` in `1111111`; likely equivalent (model's opinion): `the regex matches the same strings`",
+    ]);
+    expect(md).toContain("- `1111111`: model: `Fix the rounding first`\n- `2222222`: model");
+    expect(md).toContain("| analyst | 2 | 2 | 0 | 4 | 25k |  |");
+    expect(md).toContain("| triage | 2 | 2 | 0 | 2 | 16k |  |");
+    expect(md).toContain("| reviewer | 1 | 1 | 0 | 1 | 3k |  |");
+  });
+
+  it("show the fixed rules and their reason, and no labels, when no model answered", async () => {
+    const { md } = render(agentNight("rules"));
+    await expect(md).toMatchFileSnapshot("snapshots/agents-rules.md");
+    expect(md).toContain("- `1111111`: fixed rules (`claude reported an error`)");
+    expect(md).toContain("| reviewer | 1 | 0 | 1 | 1 | 0 | `claude reported an error` |");
+    expect(md).not.toMatch(/may break|likely equivalent/);
+    // Counts and order are those without a triage.
+    const plain = render(busyNight()).md;
+    const section = (text: string): string => text.slice(text.indexOf("## Surviving mutants"), text.indexOf("## Unstable tests"));
+    expect(section(md)).toBe(section(plain));
+    expect(md).toContain("22 generated, 18 killed, 3 survived, 1 inconclusive");
+  });
+
+  it("show no table, brief or labels for an old ledger", () => {
+    for (const text of Object.values(render(busyNight()))) {
+      expect(text).not.toMatch(/Analyst brief|Last reason|may break|likely equivalent/);
+      expect(text).not.toContain("## Agents");
+    }
+    expect(render(busyNight()).md).toContain("does not prove that it is equivalent to the original code");
+  });
+
+  it("keep what a model wrote as short, redacted code", () => {
+    const hostile = `a | b \`tick\` <script>alert(1)</script> ${TOKENS.github} ${PLAIN_SECRET} ${"x".repeat(400)}`;
+    for (const answer of ["model", "rules"] as const) {
+      const { md, html } = render(agentNight(answer, hostile), [PLAIN_SECRET]);
+      for (const text of [md, html]) {
+        expect(text).not.toContain(TOKENS.github);
+        expect(text).not.toContain(PLAIN_SECRET);
+        expect(text).not.toContain("x".repeat(301));
+      }
+      expect(html).not.toContain("<script>");
+      expect(html).toContain("&lt;script&gt;");
+      // In Markdown, inside code, where GitHub does not act on HTML.
+      expect(md).toContain("a | b 'tick' <script>alert(1)</script> [redacted]");
+      if (answer === "rules") expect(md).toContain("| `claude reported an error a \\| b 'tick' <script>");
+      const rows = md.split("\n").filter((line) => line.startsWith("| "));
+      // A `|` in a reason does not add a column.
+      for (const row of rows) expect(row.split(/(?<!\\)\|/).length).toBeLessThanOrEqual(9);
+    }
   });
 
   it("leave the Omega line out without agent runs", () => {

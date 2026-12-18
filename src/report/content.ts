@@ -1,4 +1,5 @@
-import type { AgentsUsed, NightReport, ReportedCommit, ReportedPull, SuspectedBug } from "./build.ts";
+import type { AgentRow } from "./agents.ts";
+import type { AgentsUsed, NightReport, ReportedBrief, ReportedCommit, ReportedPull, ReportedSurvivor, SuspectedBug } from "./build.ts";
 import type { ChainLink, EvidenceChain } from "./chain.ts";
 import { needsYou, type WaitingPull } from "./needs.ts";
 import { timeUsed } from "./time.ts";
@@ -16,10 +17,26 @@ export interface Item {
   command?: string;
 }
 
+/** Each cell is one part. A renderer escapes what the format needs, such as `|` in Markdown. */
+export interface Table {
+  head: string[];
+  rows: Inline[][];
+}
+
 export interface Section {
   title: string;
   intro?: string;
   items: Item[];
+  /** Shown below the intro, before the items. */
+  table?: Table;
+}
+
+/** The most that the report shows of a text that a model wrote. */
+export const MAX_MODEL_TEXT = 300;
+
+/** Text that a model wrote: from outside, so always `code`, and short. The ledger's text is redacted already. */
+export function modelText(text: string): Inline {
+  return { code: text.length > MAX_MODEL_TEXT ? `${text.slice(0, MAX_MODEL_TEXT)}…` : text };
 }
 
 export interface Fact {
@@ -72,7 +89,7 @@ function budgetFact({ used }: NightReport): string {
   return `${minutes}, ${count(used.mutants, "mutant")}, ${count(used.tirionRuns, "Tirion run")}`;
 }
 
-function tokens(amount: number): string {
+export function tokens(amount: number): string {
   return amount < 1000 ? String(amount) : `${String(Math.round(amount / 1000))}k`;
 }
 
@@ -166,14 +183,45 @@ export function needsSection(report: NightReport): Section | undefined {
   return { title: "Needs you", ...(intro.length > 0 && { intro: intro.join(" ") }), items };
 }
 
+/** What the triage of a model says about a survivor. Empty without one. */
+function triageLabels({ mayBreak, equivalent }: ReportedSurvivor): Inline[] {
+  const breaks: Inline[] = mayBreak === undefined ? [] : ["; may break: ", modelText(mayBreak)];
+  if (equivalent === undefined) return breaks;
+  const why: Inline[] = equivalent.trim() === "" ? [] : [": ", modelText(equivalent)];
+  return [...breaks, "; likely equivalent (model's opinion)", ...why];
+}
+
 function survivorItems({ survivors, bugs }: NightReport): Item[] {
   const withBug = new Set(bugs.map(({ sha }) => sha));
-  return survivors.map(({ commit, file, line, mutator, replacement }) => {
+  return survivors.map((survivor) => {
+    const { commit, file, line, mutator, replacement } = survivor;
     const undecided = withBug.has(commit) ? [" (undecided: the new test failed on the current code)"] : [];
-    return {
-      line: [{ code: `${file}:${String(line)}` }, " ", { code: mutator }, " replaced with ", { code: replacement }, " in ", { code: commit }, ...undecided],
-    };
+    const where: Inline[] = [{ code: `${file}:${String(line)}` }, " ", { code: mutator }, " replaced with ", { code: replacement }];
+    return { line: [...where, " in ", { code: commit }, ...undecided, ...triageLabels(survivor)] };
   });
+}
+
+function briefItem({ sha, source, reason, summary }: ReportedBrief): Item {
+  if (source === "rules") return { line: [{ code: sha }, ": fixed rules (", reason === undefined ? "no reason given" : modelText(reason), ")"] };
+  return { line: [{ code: sha }, ": model", ...(summary === undefined ? [] : [": ", modelText(summary)])] };
+}
+
+const AGENTS_HEAD = ["Agent", "Commits", "Model", "Fixed rules", "Calls", "Tokens", "Last reason for fixed rules"];
+
+function agentRow({ name, commits, model, rules, calls, tokens: used, lastReason }: AgentRow): Inline[] {
+  const numbers = [commits, model, rules, calls].map(String);
+  return [name, ...numbers, tokens(used), lastReason === undefined ? "" : modelText(lastReason)];
+}
+
+/** Which agents of Omega ran, and who answered. Undefined when no agent ran. */
+export function agentsSection({ agentRows }: Pick<NightReport, "agentRows">): Section | undefined {
+  if (agentRows.length === 0) return undefined;
+  return {
+    title: "Agents",
+    intro: "Who answered for each agent of Omega: a model, or the fixed rules when there was no answer. An agent that was not needed for a commit is not counted.",
+    items: [],
+    table: { head: AGENTS_HEAD, rows: agentRows.map(agentRow) },
+  };
 }
 
 function linkParts({ label, values = [], more = 0, url }: ChainLink): Inline[] {
@@ -207,8 +255,8 @@ export function sections(report: NightReport): Section[] {
     {
       title: "Surviving mutants",
       intro:
-        "No test notices these changes. Those that Tirion tried to kill are likely equivalent to the original code, " +
-        "except those marked undecided.",
+        "No test notices these changes. That Tirion tried and failed to kill a mutant does not prove that it is " +
+        "equivalent to the original code.",
       items: survivorItems(report),
     },
     {
@@ -216,6 +264,12 @@ export function sections(report: NightReport): Section[] {
       intro: "These tests gave different results on the same code and were not trusted.",
       items: report.flakyTests.map(({ file, name }) => ({ line: [{ code: `${file}: ${name}` }] })),
     },
+    {
+      title: "Analyst brief",
+      intro: "The advice that the Analyst's agent gave Tirion for each commit, and who wrote it.",
+      items: report.briefs.map(briefItem),
+    },
+    ...[agentsSection(report) ?? []].flat(),
     { title: "Limits of this report", items: accuracyItems(report) },
     {
       title: "Commits",
@@ -224,5 +278,5 @@ export function sections(report: NightReport): Section[] {
       })),
     },
   ];
-  return all.filter(({ items }) => items.length > 0);
+  return all.filter(({ items, table }) => items.length > 0 || table !== undefined);
 }

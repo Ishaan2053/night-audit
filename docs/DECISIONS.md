@@ -16,6 +16,10 @@
 - `AGENTS.md` now lists `src/init/`, `src/replay/` and `src/schedule/`.
 - `test/docs/readme.test.ts` reads the files offline. A relative link is checked without its `#` part; anchors
   are not checked.
+- Second attempt, after `main` (T70) was merged into the branch: `agents.remember` is used now, so the
+  limit "read but not used" became the limits of the memory recorded under T70, and the report contents name
+  `tried on an earlier night`. No blocker was recorded for the first attempt; `pnpm check` passes.
+
 ## T70: Remember tried mutants
 
 - `src/agents/mutant-memory.ts` keeps one `FileMemoryStore` record of Omega per mutant that Tirion could

@@ -444,7 +444,9 @@ With every policy, also `none`, Night Audit pushes its report and its run log st
   With a triage of a model, **Surviving mutants** lists first those that may break a `scope.mustNeverBreak` item,
   then by importance, with `may break: ...` or `likely equivalent (model's opinion): ...`. That is an opinion: a
   mutant that Tirion failed to kill is not proven equivalent. Model text is shown as code, redacted and cut at
-  300 characters. With `agents.model: none` none of this appears.
+  300 characters. With `agents.model: none` none of this appears. A survivor that was not tried again because
+  Tirion could not kill it on an earlier night (`agents.remember`) reads `tried on an earlier night, first on
+  YYYY-MM-DD`.
 - `reports/runlog-YYYY-MM-DD.md`, in your checkout and, when the run has ended, in a commit of its own on
   `main`: start and end, every step with its times, restarts, and every **gap** of more than three minutes
   without a heartbeat, whether the process was dead or the computer slept. The log of a killed run is
@@ -626,7 +628,11 @@ nightaudit replay --once                    # one more commit, then stop
 - Commits that were parked by a version without causes are not found by `--machine`; give their SHA.
 - On a protected `main` the report cannot be committed; Slack and the exit code then say so.
 - `agents.maxCallsPerCommit` is counted in memory: after a kill or restart the count starts again, so one
-  commit can use more calls over several processes. `agents.remember` is read but not used.
+  commit can use more calls over several processes.
+- `agents.remember` knows a mutant by its file, mutator, replacement and the original line with 5 lines around
+  it, so a change near the line makes it new and it is tried again. Only nights that nothing stopped remember
+  anything. A damaged `.nightaudit/memory.json` is not overwritten: the memory is off for that run and every
+  survivor is tried.
 - A Tirion session can be resumed only in the folder where it started. After a lost worktree the Fixer starts
   a fresh session (seen in the first rehearsal, [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)).
 - `requiredChecks` names are compared exactly, case included, with the job's name, not the workflow's.

@@ -1,5 +1,17 @@
 # Decisions
 
+## T48: Reviewer module
+
+- `src/review/reviewer.ts` only advises: it never blocks a merge or relaxes a rule, and nothing in
+  `src/pipeline/` uses it yet.
+- Omega's model skeptic (`createModelAdversarialVerifier`) gives the verdict; the diff goes in as
+  `turnEvidence.workspaceDiff`, cut to 30,000 characters with a note in its last line.
+- The result is read in this order: `verificationUnavailable` set is `unavailable` (with the reason
+  from `use`; `accept` is `true` there, so it is never read); `likely_correct` is `approved`;
+  `likely_wrong` with a real refutation is `objected` (reason cut to 500 characters); everything else,
+  including Omega's stock refutation, is `unsure`. An error is `unavailable`.
+- The reviewer may be the same model as Tirion and shares its blind spots, so an approval is no proof.
+
 ## T47: Repair once and check again
 
 - `requiredChecks` does not exist in the config yet (T76 adds it), so every failed check counts.

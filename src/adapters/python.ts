@@ -6,6 +6,7 @@ import { installVenv, venvEnv } from "./python-env.ts";
 import { isPythonMutable, isPythonTestPath, pythonTestFile } from "./python-paths.ts";
 import { runPytest } from "./python-tests.ts";
 import { runBaseline, withoutSecrets, withTempDir } from "./shared.ts";
+import { pythonTestCommand } from "./test-command.ts";
 import type {
   Baseline,
   FileRanges,
@@ -67,6 +68,10 @@ class PythonRepoAdapter implements RepoAdapter {
 
   testFileFor(sourcePath: string): string {
     return pythonTestFile(this.#repo, this.#project.testDirs, sourcePath);
+  }
+
+  testCommand(file: string): string | undefined {
+    return pythonTestCommand(file);
   }
 }
 

@@ -90,9 +90,15 @@ function nodeInstall({ packageManager, hasLockfile, yarnBerry }: NodeProject): s
   return `${packageManager} install ${yarnBerry ? "--immutable" : "--frozen-lockfile"}`;
 }
 
+/** Runs a binary of the repository's dependencies, in the workflow and in a report's reproduce line. */
+export const NODE_EXEC = { npm: "npx --no-install", pnpm: "pnpm exec", yarn: "yarn run" } as const satisfies Record<
+  NodeProject["packageManager"],
+  string
+>;
+
 function nodeSteps(project: NodeProject): string[] {
   const { packageManager } = project;
-  const exec = { npm: "npx --no-install", pnpm: "pnpm exec", yarn: "yarn run" }[packageManager];
+  const exec = NODE_EXEC[packageManager];
   const steps = [...nodeSetup(project), `- run: ${nodeInstall(project)}`];
   if (!project.hasCoverageProvider) {
     const add = { npm: "npm install --no-save", pnpm: "pnpm add -D", yarn: "yarn add -D" }[packageManager];

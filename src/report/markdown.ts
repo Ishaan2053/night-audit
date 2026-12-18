@@ -13,11 +13,23 @@ export function inline(part: Inline): string {
   return short === "" ? "(empty)" : `\`${short}\``;
 }
 
-function item({ line, output = "" }: Item): string {
-  const text = `- ${line.map(inline).join("")}`;
-  if (output.trim() === "") return text;
-  const block = output.replaceAll("```", "'''").trimEnd().split("\n");
-  return [text, "", ...["```text", ...block, "```"].map((row) => (row === "" ? "" : `  ${row}`)), ""].join("\n");
+/** A fence longer than any run of backticks in the text, so the text cannot end the block. */
+function fenceFor(text: string): string {
+  const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map(([run]) => run.length));
+  return "`".repeat(Math.max(3, longest + 1));
+}
+
+/** Rows of a fenced block, indented to belong to the list item. */
+function block(language: string, fence: string, rows: readonly string[]): string[] {
+  return ["", ...[`${fence}${language}`, ...rows, fence].map((row) => (row === "" ? "" : `  ${row}`))];
+}
+
+function item({ line, output = "", command }: Item): string {
+  const rows = [`- ${line.map(inline).join("")}`];
+  // Whole and unchanged: it is meant to be copied.
+  if (command !== undefined) rows.push(...block("sh", fenceFor(command), [command]));
+  if (output.trim() !== "") rows.push(...block("text", "```", output.replaceAll("```", "'''").trimEnd().split("\n")));
+  return rows.length === 1 ? rows[0] ?? "" : [...rows, ""].join("\n");
 }
 
 function section({ title, intro, items }: Section): string {

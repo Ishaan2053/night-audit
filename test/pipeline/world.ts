@@ -99,6 +99,10 @@ export class FakeAdapter implements RepoAdapter {
   testFileFor(): string {
     return TEST_FILE;
   }
+
+  testCommand(file: string): string | undefined {
+    return `pnpm install && pnpm exec vitest run ${file}`;
+  }
 }
 
 /** An installation that fails because of the machine. */

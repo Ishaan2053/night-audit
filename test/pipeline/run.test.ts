@@ -658,7 +658,11 @@ describe("the evidence in the ledger", () => {
       return DONE;
     };
     await run();
-    expect(fixesOf(sha)[0]).toMatchObject({ state: "suspected-bug", sessions: ["sess_1"] });
+    expect(fixesOf(sha)[0]).toMatchObject({
+      state: "suspected-bug",
+      sessions: ["sess_1"],
+      failures: [{ file: TEST_FILE, name: "new", command: `pnpm install && pnpm exec vitest run ${TEST_FILE}` }],
+    });
     const [pull] = parkedPulls();
     expect(pull).toMatchObject({ number: 1, action: "park" });
     expect(pull).not.toHaveProperty("checks");

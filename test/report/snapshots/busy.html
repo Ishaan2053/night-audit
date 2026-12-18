@@ -45,7 +45,7 @@ pre { padding: 12px; overflow-x: auto; }
 <h2>Needs you</h2>
 <p>A suspected bug is a new test that fails on the current code. It was not edited to pass: please check who is right. A parked commit is one that Night Audit gave up on and did not finish.</p>
 <ul>
-<li>Suspected bug: <code>test/price.test.ts: never goes below 0</code> fails on <code>2222222</code>, see <a href="https://github.com/acme/shop/pull/3">#3</a><pre>expected 0
+<li>Suspected bug: <code>test/price.test.ts: never goes below 0</code> fails on <code>2222222</code>, see <a href="https://github.com/acme/shop/pull/3">#3</a><pre>gh pr checkout https://github.com/acme/shop/pull/3 &amp;&amp; pnpm install &amp;&amp; pnpm exec vitest run test/price.test.ts</pre><pre>expected 0
 
 ```
 got &lt;-5&gt; </pre></li>

@@ -8,6 +8,10 @@ A suspected bug is a new test that fails on the current code. It was not edited 
 
 - Suspected bug: `test/price.test.ts: never goes below 0` fails on `2222222`, see [#3](https://github.com/acme/shop/pull/3)
 
+  ```sh
+  gh pr checkout https://github.com/acme/shop/pull/3 && pnpm install && pnpm exec vitest run test/price.test.ts
+  ```
+
   ```text
   expected 0
 

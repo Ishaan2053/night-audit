@@ -1,4 +1,4 @@
-import type { AgentsUsed, NightReport, ReportedCommit, ReportedPull } from "./build.ts";
+import type { AgentsUsed, NightReport, ReportedCommit, ReportedPull, SuspectedBug } from "./build.ts";
 import { needsYou, type WaitingPull } from "./needs.ts";
 import { timeUsed } from "./time.ts";
 
@@ -11,6 +11,8 @@ export interface Item {
   line: Inline[];
   /** Shown as a block below the line. */
   output?: string;
+  /** A shell line for a person to copy, shown whole as a block below the line. */
+  command?: string;
 }
 
 export interface Section {
@@ -106,9 +108,18 @@ function pullItem({ number, url, sha, source, reason, repair, review }: Reported
   return { line: [{ text: `#${String(number)}`, url }, ` ${kind} for `, { code: sha }, ": ", { code: reason }, ...repaired, ...reviewed] };
 }
 
-function bugItem({ sha, file, name, output, pull }: NightReport["bugs"][number]): Item {
+/** Fetches the pull request and runs the failing test. Undefined without a pull request. */
+export function reproduceLine({ pull, command }: Pick<SuspectedBug, "pull" | "command">): string | undefined {
+  if (pull === undefined) return undefined;
+  const checkout = `gh pr checkout ${pull.url}`;
+  return command === undefined ? checkout : `${checkout} && ${command}`;
+}
+
+function bugItem(bug: SuspectedBug): Item {
+  const { sha, file, name, output, pull } = bug;
   const link: Inline[] = pull === undefined ? [] : [", see ", { text: `#${String(pull.number)}`, url: pull.url }];
-  return { line: [{ code: `${file}: ${name}` }, " fails on ", { code: sha }, ...link], output };
+  const command = reproduceLine(bug);
+  return { line: [{ code: `${file}: ${name}` }, " fails on ", { code: sha }, ...link], output, ...(command !== undefined && { command }) };
 }
 
 function accuracyItems({ mutants, skippedLines, untested }: NightReport): Item[] {
@@ -143,8 +154,8 @@ export function needsSection(report: NightReport): Section | undefined {
   const { bugs, pulls, parked } = needsYou(report);
   const items: Item[] = [
     ...bugs.map((bug) => {
-      const { line, output } = bugItem(bug);
-      return { line: ["Suspected bug: ", ...line], ...(output !== undefined && { output }) };
+      const { line, ...blocks } = bugItem(bug);
+      return { ...blocks, line: ["Suspected bug: ", ...line] };
     }),
     ...pulls.map(waitingItem),
     ...parked.map(({ sha, stage, reason }) => ({ line: ["Parked: ", { code: sha }, ` ${stage}: `, { code: reason }] })),

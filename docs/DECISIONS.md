@@ -1,5 +1,19 @@
 # Decisions
 
+## T56: Reproduce command for suspected bugs
+
+- The command is built in `src/adapters/test-command.ts`; `NODE_EXEC` in `src/init/templates.ts` is shared with the
+  workflow template. The install is the plain one of the ticket (`pnpm install`, `yarn install`, `npm ci`,
+  `npm install`), not the frozen-lockfile flags of the adapter's own install: a person runs it in their checkout.
+- The whole test file runs, with no name filter: Vitest 5 joins names with ` > ` and Night Audit stores spaces.
+- A path is quoted unless it matches `/^[\w./@-]+$/`; `'` becomes `'\''`, a leading `-` gets `./`, and a path
+  with any control character (`\p{Cc}`, also tab and DEL) or an empty path has no command.
+- `FailedTest` in `src/pipeline/types.ts` names the stored failure; `command` is optional so older ledgers load.
+  Without a command the report shows only `gh pr checkout <url>`; without a pull request, no line.
+- Markdown shows the line in a `sh` block before the failure output, with a fence one backtick longer than the
+  longest run in the line (at least three); HTML shows it in an escaped `<pre>`. Like all ledger text, the command
+  passes through redaction, so a path that looks like a secret or a long hex SHA would be masked.
+
 ## T54: Report opens with what needs you
 
 - The headline's examples are followed literally: both forms of the suspected-bug sentence are followed by

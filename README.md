@@ -313,7 +313,10 @@ With every policy, also `none`, Night Audit pushes its report and its run log st
   **Time used** (`working 1 h 40 min, waiting 55 min`: the budget's minutes, and the rest of the time between start
   and end of the commits' steps), and the other sections. SonarQube issues count as "with a fix merged", not
   fixed, since SonarQube is not asked again after the merge. Surviving mutants of a commit with a suspected bug are
-  marked undecided.
+  marked undecided. Below each suspected bug is one line to copy, such as
+  `gh pr checkout https://github.com/acme/shop/pull/3 && pnpm install && pnpm exec vitest run test/price.test.ts`:
+  it fetches the pull request, installs the dependencies and runs the failing test's file. For Python the line is
+  `python -m pytest <file>`, so Python users need the project and pytest installed in their own environment first.
 - `reports/YYYY-MM-DD.html`, in the same commit and also in your checkout: one file that loads nothing. Its
   first 1200x630 pixels are a card for a screenshot. GitHub shows HTML as source, not as a page, so open the
   file in your checkout. Its card shows the same first sentence.

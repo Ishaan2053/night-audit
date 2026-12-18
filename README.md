@@ -328,6 +328,13 @@ With every policy, also `none`, Night Audit pushes its report and its run log st
   A chain ends at the first missing link and says why (`Tirion found nothing it could change`, `parked: <reason>`,
   `suspected bug, waits for you`). What the ledger lacks reads `not recorded`, never `passed`; after red CI it says
   `gate not asked`. Commits without a finding share one line, such as `11 commits: nothing found`.
+  With two or more nights in the ledger, **Trend** compares the night with up to 13 nights before it: one
+  sentence such as `Kill rate of the changed lines after new tests: 82% to 91%`, a table newest first (night,
+  commits, kill rate before -> after new tests, merged, suspected bugs; `n/a` for a night without mutants), and
+  a count such as `3 of 11 agent-written commits had a gap, 1 of 7 human ones`. Nights have different commits,
+  so a lower rate does not prove worse code. The HTML file adds a small chart of the two rates. The trend is
+  read from the local ledger only, up to the night of the report, so a report never changes later. The history
+  is lost when `.nightaudit/` is deleted or archived: the next report starts a new trend.
 - `reports/YYYY-MM-DD.html`, in the same commit and also in your checkout: one file that loads nothing. Its
   first 1200x630 pixels are a card for a screenshot. GitHub shows HTML as source, not as a page, so open the
   file in your checkout. Its card shows the same first sentence.

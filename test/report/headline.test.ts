@@ -7,7 +7,7 @@ import { busyNight, mutant, NIGHT, pull } from "./night-ledger.ts";
 const EMPTY = buildReport([], NIGHT);
 
 function commits(amount: number): NightReport["commits"] {
-  return Array.from({ length: amount }, (_, index) => ({ sha: String(index).repeat(7), subject: "s", author: "human" }));
+  return Array.from({ length: amount }, (_, index) => ({ sha: String(index).repeat(7), subject: "s", author: "human", survivors: 0 }));
 }
 
 function pulls(amount: number, state: ReportedPull["state"]): ReportedPull[] {

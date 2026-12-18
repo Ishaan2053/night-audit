@@ -1,6 +1,21 @@
 import type { NightReport } from "./build.ts";
-import { count, facts, isQuiet, needsSection, pullsIn, QUIET, sections, type Inline, type Item, type Section, type Table } from "./content.ts";
+import { trendChart } from "./chart.ts";
+import {
+  count,
+  facts,
+  isQuiet,
+  needsSection,
+  pullsIn,
+  QUIET,
+  sections,
+  type Inline,
+  type Item,
+  type RenderOptions,
+  type Section,
+  type Table,
+} from "./content.ts";
 import { headline } from "./headline.ts";
+import { trendSection, type NightPoint } from "./trends.ts";
 
 const PITCH = "Your agents ship all day. This checks their work all night.";
 
@@ -76,15 +91,22 @@ function tiles(report: NightReport): string {
   return `<div class="tiles">\n${html.join("\n")}\n</div>`;
 }
 
-function details(report: NightReport): string {
+/** The section with its chart. Empty with fewer than two nights. */
+function trend(points: readonly NightPoint[]): string {
+  const shown = trendSection(points);
+  return shown === undefined ? "" : `\n${section(shown)}\n${trendChart(points)}`;
+}
+
+function details(report: NightReport, { trends = [] }: RenderOptions): string {
   const rows = Object.values(facts(report)).map(({ label, value }) => `<tr><th>${escape(label)}</th><td>${escape(value)}</td></tr>`);
   const needs = needsSection(report);
   const first = needs === undefined ? "" : `${section(needs)}\n`;
-  return `<main>\n${first}<table>\n${rows.join("\n")}\n</table>\n${sections(report).map(section).join("\n")}\n</main>\n`;
+  const rest = `${sections(report).map(section).join("\n")}${trend(trends)}`;
+  return `<main>\n${first}<table>\n${rows.join("\n")}\n</table>\n${rest}\n</main>\n`;
 }
 
 /** The report as one file that loads nothing. The first 1200x630 pixels are a card for a screenshot. */
-export function renderHtml(report: NightReport): string {
+export function renderHtml(report: NightReport, options: RenderOptions = {}): string {
   const quiet = isQuiet(report);
   const { budget } = facts(report);
   const footer = quiet ? "" : `<p>Budget used: ${escape(budget.value)}</p>\n`;
@@ -104,7 +126,7 @@ export function renderHtml(report: NightReport): string {
 ${quiet ? `<p class="quiet">${QUIET}</p>` : tiles(report)}
 <footer>${footer}<p>${PITCH}</p></footer>
 </section>
-${quiet ? "" : details(report)}</body>
+${quiet ? "" : details(report, options)}</body>
 </html>
 `;
 }

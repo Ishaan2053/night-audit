@@ -3,6 +3,13 @@ import type { AgentsUsed, NightReport, ReportedBrief, ReportedCommit, ReportedPu
 import type { ChainLink, EvidenceChain } from "./chain.ts";
 import { needsYou, type WaitingPull } from "./needs.ts";
 import { timeUsed } from "./time.ts";
+import type { NightPoint } from "./trends.ts";
+
+/** What a renderer shows besides the report of the night. */
+export interface RenderOptions {
+  /** The night and those before it, oldest first, from `buildTrends`. */
+  trends?: readonly NightPoint[];
+}
 
 export const QUIET = "Nothing merged. Nothing to audit.";
 

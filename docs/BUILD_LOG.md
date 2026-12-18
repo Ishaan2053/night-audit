@@ -59,3 +59,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T56 | Reproduce command for suspected bugs | 2026-12-18 05:07:23 | sess_dc2bd019fb459dfc | 1 |
 | T57 | Evidence chain per commit | 2026-12-18 05:28:20 | sess_3af536b72edcd587 | 1 |
 | T58 | Triage, brief and agents table in the report | 2026-12-18 05:55:34 | sess_784e1042e92e5fd4 | 1 |
+| T59 | Trends across nights | 2026-12-18 06:12:21 | sess_ecbb7526090dac96 | 1 |

@@ -42,8 +42,16 @@ function details(fix: PushedFix): { title: string; parts: string[] } {
   return { title: "test: kill surviving mutants from", parts };
 }
 
+/** What the second agent said. It only advises, so the merge does not depend on it. */
+function reviewLine(fix: PushedFix): string[] {
+  if (fix.state !== "ready" || fix.review === undefined) return [];
+  const { state, reason } = fix.review;
+  const said = state === "unavailable" ? `Not reviewed by a second agent: ${code(reason)}` : `Reviewed by a second agent: ${state}: ${code(reason)}`;
+  return [`${said}\n\nThe review only advises; the merge policy decides as without it.`];
+}
+
 export function pullText(fix: PushedFix, sha: string, { subject }: IntakeResult): { title: string; body: string } {
   const { title, parts } = details(fix);
   const intro = `Night Audit checked ${sha} (${code(subject)}). Tirion wrote this change without supervision.`;
-  return { title: `${title} ${shortSha(sha)}`, body: [intro, ...parts].join("\n\n") };
+  return { title: `${title} ${shortSha(sha)}`, body: [intro, ...parts, ...reviewLine(fix)].join("\n\n") };
 }

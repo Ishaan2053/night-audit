@@ -11,6 +11,7 @@ import { PullRequests } from "../../src/git/github.ts";
 import { LEDGER_FILE, type Ledger } from "../../src/ledger/ledger.ts";
 import { readLedger, type LedgerView } from "../../src/ledger/view.ts";
 import type { PipelineDeps } from "../../src/pipeline/types.ts";
+import type { Reviewer } from "../../src/review/reviewer.ts";
 import type { AnalysisTarget, GateCondition, QualityGate } from "../../src/sonar/client.ts";
 import type { SonarIssue } from "../../src/sonar/issues.ts";
 import type { SonarMcp } from "../../src/sonar/mcp.ts";
@@ -175,6 +176,8 @@ export class World {
   adapter: (dir: string) => RepoAdapter | undefined = (dir) => new FakeAdapter(dir);
   /** The model's agents. Without them, only the fixed rules decide. */
   agents: AgentRunner | undefined;
+  /** The second agent. Without it, one is made from `agents`, if any. */
+  reviewer: Reviewer | undefined;
   /** Opens the client of the SonarQube MCP server. */
   sonarMcp: (() => SonarMcp) | undefined;
   readonly #origin: string;
@@ -213,6 +216,7 @@ export class World {
       tirion: this.#runTirion,
       adapters: { detect: (dir: string) => this.adapter(dir) },
       ...(this.agents && { agents: this.agents }),
+      ...(this.reviewer && { reviewer: this.reviewer }),
       ...(this.sonarMcp && { sonarMcp: this.sonarMcp }),
     };
     const code = await runRun(this.clone, this.env, options, output, { gh: this.#runGh, clock: this.clock, services, send: this.#send });

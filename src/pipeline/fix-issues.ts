@@ -13,12 +13,8 @@ export async function fixIssues(job: FixJob): Promise<FixOutcome> {
   if (files.every(({ ranges }) => ranges.length === 0)) {
     return { state: "none", reason: "the commit has no lines left that may be changed" };
   }
-  const run = await askTirion(context.deps, meter, {
-    name: `${shortSha(context.sha)}-analyst`,
-    cwd: checkout.worktree.dir,
-    prompt: fixIssuesPrompt({ issues, files, mustNeverBreak: context.deps.config.scope.mustNeverBreak, brief }),
-    sessions,
-  });
+  const prompt = fixIssuesPrompt({ issues, files, mustNeverBreak: context.deps.config.scope.mustNeverBreak, brief });
+  const run = await askTirion(context.deps, meter, { name: `${shortSha(context.sha)}-analyst`, cwd: checkout.worktree.dir, prompt, sessions });
   if (run.status === "parked") {
     const reason = `Tirion stopped (${run.reason}): ${run.detail}`;
     const failure = classifyTirion(run);
@@ -31,5 +27,6 @@ export async function fixIssues(job: FixJob): Promise<FixOutcome> {
   if (head === base) return { state: "none", reason: "Tirion found nothing that it could change" };
   const check = await checkIssueFix(job, head);
   if (!check.ok) return { state: "parked", reason: check.reason };
+  Object.assign(job.accepted, { prompt, finalText: run.finalText });
   return { state: "ready", branch, head, killed: [], unkilled: [], issues, note: "" };
 }

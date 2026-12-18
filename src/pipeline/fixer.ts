@@ -1,5 +1,6 @@
 import type { Mutant, RepoAdapter } from "../adapters/types.ts";
 import { triageMutants, type Triage } from "../agents/triage.ts";
+import type { AgentUse } from "../agents/run-agent.ts";
 import type { Git } from "../git/command.ts";
 import { branchFor, inCheckout } from "./checkout.ts";
 import { FixCheckout } from "./fix-checkout.ts";
@@ -8,6 +9,7 @@ import { classifyFailure, describeError, StepLeftOpen } from "./failure.ts";
 import { commitBudget } from "./guardrails.ts";
 import { killMutants } from "./kill-mutants.ts";
 import { Meter } from "./meter.ts";
+import { reviewFix } from "./review-fix.ts";
 import {
   lastFixerResult,
   resultOf,
@@ -27,8 +29,15 @@ export interface FixJob {
   meter: Meter;
   /** The Tirion sessions of this fix only. */
   sessions: string[];
+  /** Set by the work: the Tirion run whose work was accepted last. Untrusted text. */
+  accepted: AcceptedRun;
   /** Advice on the surviving mutants. Only an answer of a model changes the work. */
   triage?: Triage | undefined;
+}
+
+export interface AcceptedRun {
+  prompt: string;
+  finalText: string;
 }
 
 const TRIAGE_MAX_MS = 5 * 60_000;
@@ -83,6 +92,7 @@ export async function fixerStage(context: StageContext): Promise<FixerResult> {
   const { base } = resultOf(context, "intake");
   const { survivors, used } = resultOf(context, "mutator");
   const meter = new Meter(commitBudget(config.budgets), used, clock);
+  const reviews: AgentUse[] = [];
 
   type Work = (job: FixJob) => Promise<FixOutcome>;
   const attempt = async (source: FixSource, found: number, sessions: string[], work: Work): Promise<FixOutcome> => {
@@ -92,7 +102,10 @@ export async function fixerStage(context: StageContext): Promise<FixerResult> {
     const branch = branchFor(context.sha, source);
     return inCheckout(context, branch, base, async (worktree: Git, adapter: RepoAdapter) => {
       const checkout = await meter.time(() => FixCheckout.prepare(worktree, adapter, base));
-      return work({ context, checkout, branch, base, meter, sessions });
+      const job: FixJob = { context, checkout, branch, base, meter, sessions, accepted: { prompt: "", finalText: "" } };
+      const outcome = await work(job);
+      // After all checks of the code passed. Only advice: see `reviewFix`.
+      return outcome.state === "ready" ? reviewFix(job, { source, ...outcome }, reviews) : outcome;
     });
   };
   const fix = async (source: FixSource, found: number, other: Fix | undefined, work: Work): Promise<Fix> => {
@@ -113,6 +126,6 @@ export async function fixerStage(context: StageContext): Promise<FixerResult> {
   const tests = earlierTests ?? (await fix("mutator", survivors.length, earlierIssues, kill));
   const found = resultOf(context, "analyst").issues.length;
   const issues = earlierIssues ?? (await fix("analyst", found, tests, fixIssues));
-  const result: FixerResult = { fixes: [tests, issues], used: meter.used };
-  return triage === undefined ? result : { ...result, triage, agents: [triage.use] };
+  const agents = [...(triage === undefined ? [] : [triage.use]), ...reviews];
+  return { fixes: [tests, issues], used: meter.used, ...(triage && { triage }), ...(agents.length > 0 && { agents }) };
 }

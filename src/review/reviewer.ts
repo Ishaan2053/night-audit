@@ -23,6 +23,8 @@ export interface ReviewInput {
   diff: string;
   /** What our own checks found. */
   evidence: string;
+  /** At most this long, and never longer than 3 minutes. */
+  timeoutMs?: number;
 }
 
 /** Only advises. Never throws: without a judgement, the state is `unavailable`. */
@@ -72,7 +74,8 @@ class OmegaReviewer implements Reviewer {
     let use = noUse();
     try {
       const generate = async (prompt: string): Promise<string> => {
-        const job = { name: NAME, commit: input.commit, prompt: `${prompt}\n${ONE_LINE}`, timeoutMs: TIMEOUT_MS };
+        const timeoutMs = Math.max(1, Math.min(TIMEOUT_MS, input.timeoutMs ?? TIMEOUT_MS));
+        const job = { name: NAME, commit: input.commit, prompt: `${prompt}\n${ONE_LINE}`, timeoutMs };
         const answer = await this.#agents.askText(job).catch((error: unknown) => {
           use = { ...noUse(), reason: describeError(error) };
           throw error;

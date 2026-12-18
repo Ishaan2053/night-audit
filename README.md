@@ -25,8 +25,11 @@ model; with `agents.model: claude-plan` the Analyst and the Fixer can ask one to
 Tirion reads: the Analyst writes a brief, and the Fixer has a triage agent rank the surviving mutants, name
 what of `scope.mustNeverBreak` each may break and say which are likely equivalent. The triage changes
 only the order and text of Tirion's prompt and the attempts of a likely equivalent mutant; it never
-hides a survivor. The issues and the lines that may change always come from fixed code, as do the decisions of
-the other agents, so they do not depend on a prompt.
+hides a survivor. With `agents.review: true` (the default when there is a model), a second agent then reads each
+finished fix: Tirion's prompt and answer, the diff, and facts that Night Audit's own checks wrote. It approves,
+objects or is unsure; that is shown on the pull request and in the report, and never changes the merge. The issues
+and the lines that may change always come from fixed code, as do the decisions of the other agents, so they do not
+depend on a prompt.
 
 | Agent | Job | Works with |
 |---|---|---|
@@ -194,7 +197,7 @@ On WSL2 the cron service must be running, [see below](#windows-wsl2).
 | `agents.claudeModel` | `sonnet` | the Claude model: an alias or a full name |
 | `agents.timeoutSec` | `120` | seconds for one call of `claude` |
 | `agents.maxCallsPerCommit` | `12` | model calls per commit, all agents and tries together. When they are used up, the fixed rules decide. The count is in memory, so it starts again after a restart |
-| `agents.review` | `true` | let an agent review the fixes; not used yet |
+| `agents.review` | `true` | with a model, let a second agent review each finished fix; it only advises |
 | `agents.remember` | `true` | let the agents keep notes between nights; not used yet |
 
 ## Merge policies and guardrails
@@ -223,6 +226,9 @@ Every policy needs green CI **and** a passed SonarQube quality gate. These rules
   name the killing test, so for Python this is only noted.
 - Budgets limit time, mutants and Tirion runs for each commit. Lost connections are retried with growing
   waits.
+- The second agent's review is a second look, not proof: it may share Tirion's blind spots. It is shown on
+  the pull request and in the report, but no policy reads it, so an objection does not block a merge and an
+  approval does not allow one. A fix that the checks above park is never reviewed.
 - When the model provider refuses because of a rate or plan limit, Tirion is tried again after 1, 5 and 15
   minutes, then every 20 minutes for up to `budgets.planWaitHours`. **This wait holds up the whole queue**:
   commits are audited one after the other. If the limit lasts longer, the commit is parked, but fixes that

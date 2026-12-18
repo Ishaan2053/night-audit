@@ -85,7 +85,8 @@ async function repairIn(request: RepairRequest, meter: Meter, worktree: Git, ada
     const answer = run.finalText.trim().slice(0, MAX_ANSWER_LENGTH);
     return { ok: false, reason: answer === "" ? "Tirion changed nothing" : `Tirion changed nothing: ${answer}` };
   }
-  const job: FixJob = { context, checkout, branch: fix.branch, base, meter, sessions };
+  // A repair is not reviewed, so the run that did it is not kept.
+  const job: FixJob = { context, checkout, branch: fix.branch, base, meter, sessions, accepted: { prompt: "", finalText: "" } };
   const check = await checkReadyFix(job, fix, head);
   return check.ok ? { ok: true, head } : check;
 }

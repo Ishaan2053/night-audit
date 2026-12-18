@@ -108,7 +108,8 @@ function needsBlock(report: NightReport): SlackBlock | undefined {
   const needs = needsYou(report);
   const total = needsCount(needs);
   if (total === 0) return undefined;
-  const all = [...needs.bugs.map(bugLine), ...needs.pulls.map(pullLine), ...needs.parked.map(parkedLine)];
+  const notes = needs.notes.map((note) => `• ${escape(note)}`);
+  const all = [...needs.bugs.map(bugLine), ...needs.pulls.map(pullLine), ...needs.parked.map(parkedLine), ...notes];
   const render = (shown: number): string => {
     const more = total - shown;
     const tail = more > 0 ? [`+${String(more)} more in the report`] : [];

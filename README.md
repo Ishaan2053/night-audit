@@ -403,7 +403,9 @@ With every policy, also `none`, Night Audit pushes its report and its run log st
   sentence that says what you must do, then the numbers, such as `1 suspected bug and 2 more items need you. 18
   commits audited, 7 fixes merged.` or `Nothing needs you. 18 commits audited and no gap found.` Fixed code writes
   that sentence, never a model. Below it, **Needs you** lists each problem once: suspected bugs, pull requests
-  waiting (with the reason when the commit was parked for one) and parked commits. Then come the facts, among them
+  waiting (with the reason when the commit was parked for one) and parked commits. When a run was killed while
+  posting to Slack, the message is not sent again and **Needs you** says `The Slack message may not have been
+  posted; check the channel.`, without failing the night. Then come the facts, among them
   **Time used** (`working 1 h 40 min, waiting 55 min`: the budget's minutes, and the rest of the time between start
   and end of the commits' steps), and the other sections. SonarQube issues count as "with a fix merged", not
   fixed, since SonarQube is not asked again after the merge. Surviving mutants of a commit with a suspected bug are

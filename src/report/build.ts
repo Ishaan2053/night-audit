@@ -94,6 +94,8 @@ export interface NightReport {
   /** Commits that a run put back into the queue by itself this night, after they were parked for a machine reason. */
   autoRetried: number;
   flakyTests: TestRef[];
+  /** A Slack try of the night was interrupted, so the message may or may not have been posted. */
+  slackUncertain: boolean;
   used: CommitBudget;
   /** The time between start and end of the steps of these commits, in milliseconds. */
   stepMs: number;
@@ -312,6 +314,27 @@ function uniqueTests(tests: readonly TestRef[]): TestRef[] {
  * Builds the report of one night from the entries of the ledger. Later entries are ignored, so a
  * report that is built again has the same content. `secrets` are removed from all text.
  */
+/** The effects of the Slack message of a night have keys `night-<date>:reporter:slack-<try>`. */
+export function slackKeyPrefix(night: string): `${string}:${string}:slack-` {
+  return `night-${night}:reporter:slack-`;
+}
+
+/**
+ * Whether a try to post the message of the night was left open or settled as uncertain. All entries,
+ * not only those up to the night: the key names the night, and the try can come after noon.
+ */
+function isSlackUncertain(entries: readonly LedgerEntry[], night: string): boolean {
+  const prefix = slackKeyPrefix(night);
+  const last = new Map<string, LedgerEntry>();
+  for (const entry of entries) if (entry.type === "effect" && entry.key.startsWith(prefix)) last.set(entry.key, entry);
+  return [...last.values()].some((entry) => {
+    if (entry.type !== "effect") return false;
+    if (entry.state === "started") return true;
+    // Only `notifySlack` records these keys.
+    return (entry.result as { uncertain?: unknown } | null)?.uncertain === true;
+  });
+}
+
 export function buildReport(
   entries: readonly LedgerEntry[],
   night: string,
@@ -361,6 +384,7 @@ export function buildReport(
       .map(({ sha, stage, reason }) => ({ sha: shortSha(sha), stage, reason })),
     autoRetried: known.filter((entry) => entry.type === "effect" && entry.state === "done" && isAutoRetryOf(entry.key, night)).length,
     flakyTests: uniqueTests(audits.flatMap(({ results }) => results.mutator?.baseline.flaky ?? [])),
+    slackUncertain: isSlackUncertain(entries, night),
     // The Fixer continues the count of the Mutator, and a repair that of the Fixer.
     used: audits.reduce((used, audit) => spend(used, audit.used), NOTHING_USED),
     stepMs: stepTime(known, shas),

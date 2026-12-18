@@ -8,7 +8,7 @@ import type { Gh } from "../git/github.ts";
 import type { LedgerEntry } from "../ledger/entries.ts";
 import type { Ledger } from "../ledger/ledger.ts";
 import { retryRemote } from "../pipeline/remote-retry.ts";
-import { buildReport, type NightReport } from "./build.ts";
+import { buildReport, slackKeyPrefix, type NightReport } from "./build.ts";
 import { renderCardSvg } from "./card.ts";
 import type { RenderOptions } from "./content.ts";
 import { reportCommitter, reportPath, writeReportFile, type CommittedReport, type ReportFile } from "./files.ts";
@@ -167,7 +167,7 @@ async function slackImage(deps: PublishDeps, report: NightReport, card: ReportFi
 
 /** How often Slack certainly did not get the message of the night. Each such try has its own effect key. */
 function refusedPosts({ ledger }: PublishDeps, night: string): number {
-  const prefix = `${reporterKey(night)}:slack-`;
+  const prefix = slackKeyPrefix(night);
   return ledger.entries().filter((entry) => {
     if (entry.type !== "effect" || entry.state !== "done" || !entry.key.startsWith(prefix)) return false;
     // Only `notifySlack` records these keys.
@@ -175,24 +175,27 @@ function refusedPosts({ ledger }: PublishDeps, night: string): number {
   }).length;
 }
 
-/** Effect `<night>:reporter:slack-<try>`. Once a message may have been posted, there is no other. */
+/**
+ * Effect `<night>:reporter:slack-<try>`. Once a message may have been posted, there is no other: an
+ * interrupted try is settled as posted but uncertain, which the report shows under "Needs you".
+ */
 async function notifySlack(deps: PublishDeps, report: NightReport, link: string | undefined, image: () => Promise<SlackImage | undefined>): Promise<void> {
   const { config, secrets, ledger, log } = deps;
   const { slackWebhook } = secrets;
   const { slackWebhookEnv } = config.report;
   if (slackWebhook === undefined) return;
-  const key = `${reporterKey(report.night)}:slack-${String(refusedPosts(deps, report.night) + 1)}` as const;
+  const key = `${slackKeyPrefix(report.night)}${String(refusedPosts(deps, report.night) + 1)}` as const;
   if (ledger.effectStatus(key).state === "done") return;
   const result = await ledger.once<SlackResult>(
     key,
     async () => postToSlack(slackWebhook, renderSlack(report, link, await image()), deps),
     () => {
       // A webhook cannot be asked what it posted. A missing message is better than two.
-      throw new Error("an earlier try was interrupted and may have posted the message, so it is not sent again");
+      return { happened: true, result: { posted: true, uncertain: true } };
     },
   );
   if (!result.posted) throw new Error(`${result.problem} (webhook from ${slackWebhookEnv})`);
-  log("Slack message posted");
+  log(result.uncertain === true ? "Slack: an earlier try was interrupted and may have posted; not sent again" : "Slack message posted");
 }
 
 async function publishNight(deps: PublishDeps, night: string): Promise<string[]> {

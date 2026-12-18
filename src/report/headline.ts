@@ -27,6 +27,7 @@ function itemsSentence(needs: NeedsYou): string {
   const parts = [
     ...(needs.pulls.length > 0 ? [count(needs.pulls.length, "pull request")] : []),
     ...(needs.parked.length > 0 ? [count(needs.parked.length, "parked commit")] : []),
+    ...(needs.notes.length > 0 ? ["the Slack message"] : []),
   ];
   return `${count(total, "item")} ${verb(total)} you: ${parts.join(", ")}.`;
 }

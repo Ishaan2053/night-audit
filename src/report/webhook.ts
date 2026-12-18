@@ -7,8 +7,11 @@ const TIMEOUT_MS = 15_000;
 /** No connection was made, so Slack cannot have received anything. */
 const NOT_SENT = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH"]);
 
-/** `posted: false` is certain. When that is not known, posting throws an ordinary error instead. */
-export type SlackResult = { posted: true } | { posted: false; problem: string };
+/**
+ * `posted: false` is certain. When that is not known, posting throws an ordinary error instead.
+ * `uncertain` marks a try that was interrupted earlier and is settled without sending again.
+ */
+export type SlackResult = { posted: true; uncertain?: boolean } | { posted: false; problem: string };
 
 class NotPostedError extends Error {
   override readonly name = "NotPostedError";

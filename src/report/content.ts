@@ -55,8 +55,9 @@ export interface Fact {
   value: string;
 }
 
-export function isQuiet({ commits, queued }: NightReport): boolean {
-  return commits.length === 0 && queued === 0;
+export function isQuiet({ commits, queued, slackUncertain }: NightReport): boolean {
+  // A quiet report has no "Needs you", so it would hide the line about Slack.
+  return commits.length === 0 && queued === 0 && !slackUncertain;
 }
 
 export function count(amount: number, singular: string, plural = `${singular}s`): string {
@@ -207,7 +208,7 @@ const NEEDS_INTRO = {
 
 /** What a person must do, each problem once. Undefined when nothing needs a person. */
 export function needsSection(report: NightReport): Section | undefined {
-  const { bugs, pulls, parked } = needsYou(report);
+  const { bugs, pulls, parked, notes } = needsYou(report);
   const items: Item[] = [
     ...bugs.map((bug) => {
       const { line, ...blocks } = bugItem(bug);
@@ -215,6 +216,7 @@ export function needsSection(report: NightReport): Section | undefined {
     }),
     ...pulls.map(waitingItem),
     ...parked.map(({ sha, stage, reason }) => ({ line: ["Parked: ", { code: sha }, ` ${stage}: `, { code: reason }] })),
+    ...notes.map((note) => ({ line: [note] })),
   ];
   if (items.length === 0) return undefined;
   const intro = [...(bugs.length > 0 ? [NEEDS_INTRO.bugs] : []), ...(parked.length > 0 ? [NEEDS_INTRO.parked] : [])];

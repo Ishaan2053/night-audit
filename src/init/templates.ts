@@ -49,7 +49,7 @@ agents:
   timeoutSec: 120 # one call
   maxCallsPerCommit: 12 # model calls, then the fixed rules decide
   review: true # not used yet
-  remember: true # not used yet
+  remember: true # skip mutants that Tirion could not kill on an earlier night
 fuzz: # property tests that Tirion writes for changed functions; off by default
   enabled: false
   maxFunctions: 3 # functions per commit

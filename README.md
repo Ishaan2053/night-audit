@@ -315,7 +315,7 @@ On WSL2 the cron service must be running, [see below](#windows-wsl2).
 | `agents.timeoutSec` | `120` | seconds for one call of `claude` |
 | `agents.maxCallsPerCommit` | `12` | model calls per commit, all agents and tries together. When they are used up, the fixed rules decide. The count is in memory, so it starts again after a restart |
 | `agents.review` | `true` | with a model, let a second agent review each finished fix; it only advises |
-| `agents.remember` | `true` | let the agents keep notes between nights; not used yet |
+| `agents.remember` | `true` | remember for 30 days the mutants that Tirion could not kill, in `.nightaudit/memory.json`, and do not try them again; the report still lists them as survived. A survivor that may break a `scope.mustNeverBreak` item is always tried again. Needs no model. After a fork is reset, delete that file and `memory.json.reads.jsonl` beside it |
 | `fuzz.enabled` | `false` | let Tirion write property tests (fast-check or Hypothesis) for changed functions, after the other fixes of the commit |
 | `fuzz.maxFunctions` | `3` | functions per commit that get property tests |
 | `fuzz.runsPerProperty` | `1000` | inputs tried per property; the seed comes from the commit's SHA |
@@ -554,7 +554,8 @@ nightaudit replay --once                    # one more commit, then stop
   force, and does not touch your checkout or your local `main`.
 - Its position is kept in `.nightaudit/replay.jsonl`. Start it again and it continues; `--upstream` and
   `--from` are then optional. `--count` counts from each start. After resetting the fork's `main`, delete
-  that file to start over.
+  that file to start over, and also `.nightaudit/memory.json` and `.nightaudit/memory.json.reads.jsonl`, the
+  mutants that Tirion could not kill (see `agents.remember`).
 - A commit that does not apply cleanly, or that changes nothing, is recorded, skipped and not counted.
   The next one is tried right away.
 - `--plan` lists the commits that are left: the changed files and lines in `scope.include`, and whether each

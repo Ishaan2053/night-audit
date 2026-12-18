@@ -28,7 +28,7 @@ export interface PipelineDeps {
   ledger: Ledger;
   clock: Clock;
   log: (line: string) => void;
-  pulls: Pick<PullRequests, "create" | "readChecks" | "squashMerge" | "jobLog">;
+  pulls: Pick<PullRequests, "create" | "readChecks" | "squashMerge" | "jobLog" | "comment">;
   sonar: Pick<SonarClient, "waitForAnalysis" | "newIssues" | "qualityGate">;
   tirion: (request: TirionRequest) => Promise<TirionRun>;
   adapters: Pick<LanguageAdapter, "detect">;

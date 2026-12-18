@@ -111,7 +111,7 @@ async function fuzzLast(context: StageContext, meter: Meter, tests: Fix, earlier
  * new tests can be merged on their own when the policy does not allow source changes.
  *
  * After a retry of the commit, only a fix that was parked is made again. The other one may have been
- * pushed already, and a branch is pushed only once: the Gatekeeper would wait for a new head in vain.
+ * pushed already: making it again would give its pull request a new head for no reason.
  */
 export async function fixerStage(context: StageContext): Promise<FixerResult> {
   const { config, clock } = context.deps;

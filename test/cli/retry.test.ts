@@ -12,7 +12,7 @@ import { LEDGER_FILE, openLedger, type Ledger } from "../../src/ledger/ledger.ts
 import { buildReport } from "../../src/report/build.ts";
 import { retryParkedByMachine } from "../../src/pipeline/auto-retry.ts";
 import { finishedCommits, nightOf } from "../../src/report/night.ts";
-import { BrokenInstall, CONFIG, DONE, FakeAdapter, parked, SOURCE_FILE, TEST_FILE, World, write } from "../pipeline/world.ts";
+import { BrokenInstall, CONFIG, DONE, FakeAdapter, isRepairPrompt, parked, SOURCE_FILE, TEST_FILE, World, write } from "../pipeline/world.ts";
 import { TempFork } from "../replay/fork.ts";
 
 const MINUTE = 60_000;
@@ -196,6 +196,50 @@ describe("a retried commit", () => {
     expect(world.ledger.status(`${first}:gatekeeper`).state).toBe("done");
     expect(world.ledger.queue()).toEqual([second]);
     expect(world.ledger.status(`${second}:mutator`).state).toBe("none");
+  });
+
+  it("pushes the fix that the Fixer made again to the same pull request, and the Gatekeeper judges the new head", async () => {
+    const sha = merge("fine smell\n");
+    const isAgain = (head: string): boolean => world.fileAt(head, SOURCE_FILE).includes("again");
+    world.checksOn = (head) => [{ name: "test", status: "COMPLETED", conclusion: isAgain(head) ? "SUCCESS" : "FAILURE" }];
+    const work = world.tirion;
+    // The one repair is refused, so the first head stays red.
+    world.tirion = (request, prompt, call) => (isRepairPrompt(prompt) ? parked("failed", "cannot repair") : work(request, prompt, call));
+    await run();
+    expect(world.ledger.parked()).toMatchObject([{ sha, stage: "gatekeeper" }]);
+    const old = world.gh.pulls[0]?.headRefOid ?? "";
+
+    // The Fixer gave the pushed fix up, so a retry starts at the Fixer and makes it again.
+    record((ledger) => {
+      const result = ledger.status(`${sha}:fixer`);
+      if (result.state !== "done") throw new Error("the Fixer is not done");
+      ledger.retry(sha, "fixer");
+      ledger.begin(`${sha}:fixer`);
+      const fixes = (result.result as { fixes: { source: string }[] }).fixes.map((fix) =>
+        fix.source === "analyst" ? { source: "analyst", state: "parked", reason: "given up" } : fix,
+      );
+      ledger.complete(`${sha}:fixer`, { ...(result.result as object), fixes });
+      ledger.park(`${sha}:gatekeeper`, "given up");
+    });
+    expect(retry(sha).out).toContain("at the fixer stage");
+    world.tirion = (request, prompt, call) => {
+      write(request.cwd, SOURCE_FILE, "fine again\n");
+      return work(request, prompt, call);
+    };
+    const calls = world.state.tirionCalls.length;
+    await run();
+
+    expect(world.ledger.parked()).toEqual([]);
+    expect(world.ledger.status(`${sha}:gatekeeper`).state).toBe("done");
+    expect(world.state.tirionCalls.slice(calls)).toEqual(["issues"]);
+    expect(world.state.creates).toBe(1);
+    const [pull, ...others] = world.gh.pulls;
+    expect(others).toEqual([]);
+    const head = pull?.headRefOid ?? "";
+    expect(head).not.toBe(old);
+    expect(isAgain(head)).toBe(true);
+    expect(pull?.comments.map(({ body }) => body.split("\n")[0])).toContain(`Night Audit retried this fix: new head ${head.slice(0, 7)}.`);
+    expect(world.ledger.effectStatus(`${sha}:analyst:push:${head.slice(0, 7)}`)).toMatchObject({ state: "done", result: { head } });
   });
 });
 

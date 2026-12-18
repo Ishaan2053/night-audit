@@ -639,7 +639,10 @@ nightaudit replay --once                    # one more commit, then stop
 - Other parked commits are not audited again by themselves. `nightaudit retry` puts one back in the queue, but
   not while a run is alive, and not when it has a suspected bug: a person must judge that. It starts at the stage that
   was parked; finished stages and fixes are kept, and no pull request is opened or merged twice. If nothing
-  has changed, it is parked again.
+  has changed, it is parked again. When the retry starts at the Fixer and the Fixer makes a fix again, its new
+  head replaces the old one on the same `nightaudit/*` branch (`--force-with-lease` on the head the branch had),
+  the pull request gets a comment `Night Audit retried this fix: new head abc1234.`, and the Gatekeeper judges
+  the new head. A repair of the old head counts as the commit's one repair.
 - Commits that were parked by a version without causes are not found by `--machine`; give their SHA.
 - On a protected `main` the report cannot be committed; Slack and the exit code then say so.
 - `agents.maxCallsPerCommit` is counted in memory: after a kill or restart the count starts again, so one

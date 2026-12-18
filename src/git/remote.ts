@@ -31,10 +31,33 @@ export async function fetchBranch(git: Git, { remote, branch, ref }: RemoteBranc
   await runRemote(git, ["fetch", "--quiet", "--no-tags", "--end-of-options", remote, refspec]);
 }
 
-/** Pushes a commit to a branch, never forced and without the repository's hooks. */
-export async function pushCommit(git: Git, commit: string, remote: string, branch: string): Promise<void> {
+/** The only branches that a push may replace: those that Night Audit made. */
+export const REPLACEABLE_PREFIX = "nightaudit/";
+
+/** The option that replaces `branch` only while its head on the remote is still `lease`. */
+export function forceWithLease(branch: string, lease: string): string {
+  if (!branch.startsWith(REPLACEABLE_PREFIX)) {
+    throw new Error(`refusing to force-push ${branch}: only branches under ${REPLACEABLE_PREFIX} may be replaced`);
+  }
+  return `--force-with-lease=refs/heads/${branch}:${lease}`;
+}
+
+/**
+ * Pushes a commit to a branch without the repository's hooks. Never forced, unless `lease` is given: the
+ * head the branch had when it was read. Then the commit replaces that head, and the push fails if the
+ * branch moved since. Only a branch under `nightaudit/` may be replaced.
+ */
+export async function pushCommit(git: Git, commit: string, remote: string, branch: string, lease?: string): Promise<void> {
   const target = `${commit}:refs/heads/${branch}`;
-  await runRemote(git, ["-c", "core.hooksPath=/dev/null", "push", "--quiet", remote, target]);
+  const force = lease === undefined ? [] : [forceWithLease(branch, lease)];
+  await runRemote(git, ["-c", "core.hooksPath=/dev/null", "push", "--quiet", ...force, remote, target]);
+}
+
+/** The head of a branch on a remote, or undefined when the remote has no such branch. */
+export async function remoteHead(git: Git, remote: string, branch: string): Promise<string | undefined> {
+  const listed = await runRemote(git, ["ls-remote", remote, `refs/heads/${branch}`]);
+  const [head = ""] = listed.trim().split(/\s/);
+  return head === "" ? undefined : head;
 }
 
 /** The full SHA of a revision. */

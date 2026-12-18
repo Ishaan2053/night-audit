@@ -89,6 +89,7 @@ function fakeDeps({ logs = {}, gate = { status: "passed", conditions: [] }, issu
       create: fail,
       readChecks: fail,
       squashMerge: fail,
+      comment: fail,
       jobLog: (job) => {
         const log = logs[job];
         return log === undefined ? Promise.reject(new Error(`gh: Not Found (HTTP 404) ${TOKENS.github}`)) : Promise.resolve(log);

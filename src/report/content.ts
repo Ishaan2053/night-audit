@@ -1,7 +1,7 @@
 import type { AgentRow } from "./agents.ts";
 import type { AgentsUsed, NightReport, ReportedBrief, ReportedCommit, ReportedPull, ReportedSurvivor, SuspectedBug } from "./build.ts";
 import type { ChainLink, EvidenceChain } from "./chain.ts";
-import { needsYou, type WaitingPull } from "./needs.ts";
+import { commitsWithBug, needsYou, type WaitingPull } from "./needs.ts";
 import { timeUsed } from "./time.ts";
 import type { NightPoint } from "./trends.ts";
 
@@ -77,11 +77,12 @@ export interface Tile {
 /** The four tiles of a night that is not quiet. One place, so that page and picture cannot disagree. */
 export function reportTiles(report: NightReport): Tile[] {
   const { commits, mutants, parked, bugs } = report;
-  const agents = commits.filter(({ author }) => author === "agent").length;
   const waiting = count(pullsIn(report, "waiting").length, "PR");
   const merged = pullsIn(report, "merged").length;
+  const authors = authorParts(commits, ["agent", "bot"]);
+  const by = authors.length === 0 ? "" : `, ${authors.join(", ")}`;
   return [
-    { value: commits.length, label: `${commits.length === 1 ? "commit" : "commits"} audited, ${String(agents)} agent-written` },
+    { value: commits.length, label: `${commits.length === 1 ? "commit" : "commits"} audited${by}` },
     { value: mutants.killed, label: `of ${count(mutants.generated, "mutant")} killed, ${String(mutants.killedByNewTests)} more by new tests` },
     { value: merged, label: `${merged === 1 ? "fix" : "fixes"} merged` },
     { value: bugs.length, label: `suspected ${bugs.length === 1 ? "bug" : "bugs"}, ${waiting} waiting, ${String(parked.length)} parked` },
@@ -91,12 +92,21 @@ export function reportTiles(report: NightReport): Tile[] {
 /** The pitch line at the foot of the page and of the picture. */
 export const PITCH = "Your agents ship all day. This checks their work all night.";
 
+const AUTHOR_LABEL: Record<ReportedCommit["author"], string> = { human: "human", agent: "agent-written", bot: "bot", unknown: "unknown" };
+
+/** Such as `15 human, 16 bot`. Only `agent` counts as agent-written: Renovate and Dependabot are bots. Kinds without a commit are left out. */
+function authorParts(commits: readonly ReportedCommit[], kinds: readonly ReportedCommit["author"][]): string[] {
+  return kinds.flatMap((kind) => {
+    const amount = commits.filter(({ author }) => author === kind).length;
+    return amount === 0 ? [] : [`${String(amount)} ${AUTHOR_LABEL[kind]}`];
+  });
+}
+
 function commitsFact({ commits, queued }: NightReport): string {
-  const by = (author: ReportedCommit["author"]): number => commits.filter((commit) => commit.author === author).length;
-  const authors = [`${String(by("agent"))} agent-written`, `${String(by("human"))} human`];
-  if (by("unknown") > 0) authors.push(`${String(by("unknown"))} unknown`);
+  const authors = authorParts(commits, ["human", "agent", "bot", "unknown"]);
+  const by = authors.length === 0 ? "" : ` (${authors.join(", ")})`;
   const waiting = queued > 0 ? `, ${String(queued)} not finished yet` : "";
-  return `${String(commits.length)} (${authors.join(", ")})${waiting}`;
+  return `${String(commits.length)}${by}${waiting}`;
 }
 
 function mutantsFact({ mutants }: NightReport): string {
@@ -204,11 +214,12 @@ function waitingItem({ pull, parked }: WaitingPull): Item {
 const NEEDS_INTRO = {
   bugs: "A suspected bug is a new test that fails on the current code. It was not edited to pass: please check who is right.",
   parked: "A parked commit is one that Night Audit gave up on and did not finish.",
+  survivors: "A surviving mutant is here when it may break a scope.mustNeverBreak item and no agent called it equivalent.",
 };
 
 /** What a person must do, each problem once. Undefined when nothing needs a person. */
 export function needsSection(report: NightReport): Section | undefined {
-  const { bugs, pulls, parked, notes } = needsYou(report);
+  const { bugs, pulls, parked, survivors, notes } = needsYou(report);
   const items: Item[] = [
     ...bugs.map((bug) => {
       const { line, ...blocks } = bugItem(bug);
@@ -216,31 +227,47 @@ export function needsSection(report: NightReport): Section | undefined {
     }),
     ...pulls.map(waitingItem),
     ...parked.map(({ sha, stage, reason }) => ({ line: ["Parked: ", { code: sha }, ` ${stage}: `, { code: reason }] })),
+    ...survivors.map((survivor) => ({ line: ["Surviving mutant: ", ...survivorLine(survivor, false)] })),
     ...notes.map((note) => ({ line: [note] })),
   ];
   if (items.length === 0) return undefined;
-  const intro = [...(bugs.length > 0 ? [NEEDS_INTRO.bugs] : []), ...(parked.length > 0 ? [NEEDS_INTRO.parked] : [])];
+  const intro = [
+    ...(bugs.length > 0 ? [NEEDS_INTRO.bugs] : []),
+    ...(parked.length > 0 ? [NEEDS_INTRO.parked] : []),
+    ...(survivors.length > 0 ? [NEEDS_INTRO.survivors] : []),
+  ];
   return { title: "Needs you", ...(intro.length > 0 && { intro: intro.join(" ") }), items };
 }
 
-/** What the triage of a model says about a survivor. Empty without one. */
-function triageLabels({ mayBreak, equivalent }: ReportedSurvivor): Inline[] {
-  const breaks: Inline[] = mayBreak === undefined ? [] : ["; may break: ", modelText(mayBreak)];
-  if (equivalent === undefined) return breaks;
-  const why: Inline[] = equivalent.trim() === "" ? [] : [": ", modelText(equivalent)];
-  return [...breaks, "; likely equivalent (model's opinion)", ...why];
+export const UNDECIDED = "undecided: the new test failed on the current code";
+
+/** What Tirion did about a survivor. Never a verdict: failing to kill a mutant does not prove it equivalent. */
+export function triedText({ triedBefore, attempts }: Pick<ReportedSurvivor, "triedBefore" | "attempts">): string {
+  if (triedBefore !== undefined) return `Tirion could not kill it on an earlier night, first on ${triedBefore.slice(0, 10)}, and did not try again`;
+  if (attempts === undefined) return "Tirion could not kill it";
+  if (attempts === 0) return "Tirion did not get to try it";
+  return `Tirion tried ${count(attempts, "time")} and could not kill it`;
 }
 
-function survivorItems({ survivors, bugs }: NightReport): Item[] {
-  // A failing property test says nothing about the mutants.
-  const withBug = new Set(bugs.filter(({ source }) => source !== "fuzzer").map(({ sha }) => sha));
-  return survivors.map((survivor) => {
-    const { commit, file, line, mutator, replacement } = survivor;
-    const undecided = withBug.has(commit) ? [" (undecided: the new test failed on the current code)"] : [];
-    const where: Inline[] = [{ code: `${file}:${String(line)}` }, " ", { code: mutator }, " replaced with ", { code: replacement }];
-    const tried = survivor.triedBefore === undefined ? [] : [`; tried on an earlier night, first on ${survivor.triedBefore.slice(0, 10)}`];
-    return { line: [...where, " in ", { code: commit }, ...undecided, ...triageLabels(survivor), ...tried] };
-  });
+/** Why the survivor is left. "Likely equivalent" only with the verdict of the triage agent behind it. */
+function reasonParts({ equivalent, ...survivor }: ReportedSurvivor, undecided: boolean): Inline[] {
+  const tried: Inline[] = [undecided ? UNDECIDED : triedText(survivor)];
+  if (equivalent === undefined) return tried;
+  const why: Inline[] = equivalent.trim() === "" ? [] : [": ", modelText(equivalent)];
+  return ["likely equivalent (the triage agent's opinion)", ...why, "; ", ...tried];
+}
+
+/** One survivor with its reason, such as `src/a.ts:3 ... in abc1234: Tirion tried 2 times and could not kill it`. */
+export function survivorLine(survivor: ReportedSurvivor, undecided: boolean): Inline[] {
+  const { commit, file, line, mutator, replacement, mayBreak } = survivor;
+  const where: Inline[] = [{ code: `${file}:${String(line)}` }, " ", { code: mutator }, " replaced with ", { code: replacement }];
+  const breaks: Inline[] = mayBreak === undefined ? [] : ["; may break: ", modelText(mayBreak)];
+  return [...where, " in ", { code: commit }, ": ", ...reasonParts(survivor, undecided), ...breaks];
+}
+
+function survivorItems(report: NightReport): Item[] {
+  const withBug = commitsWithBug(report);
+  return report.survivors.map((survivor) => ({ line: survivorLine(survivor, withBug.has(survivor.commit)) }));
 }
 
 function briefItem({ sha, source, reason, summary }: ReportedBrief): Item {
@@ -295,8 +322,9 @@ export function sections(report: NightReport): Section[] {
     {
       title: "Surviving mutants",
       intro:
-        "No test notices these changes. That Tirion tried and failed to kill a mutant does not prove that it is " +
-        "equivalent to the original code.",
+        "No test notices these changes. Each line says why the mutant is left. A verdict of equivalence is shown only " +
+        "when the triage agent gave one, and it is an opinion. That Tirion tried and failed to kill a mutant does not " +
+        "prove that it is equivalent to the original code.",
       items: survivorItems(report),
     },
     {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { isAgentAuthored } from "../../src/git/authorship.ts";
+import { authorKind } from "../../src/git/authorship.ts";
 import { changedFiles, commitsAfter, readCommit } from "../../src/git/history.ts";
 import { touchedPaths } from "../../src/git/diff.ts";
 import { TempRepo } from "./temp-repo.ts";
@@ -73,7 +73,7 @@ describe("readCommit", () => {
     ])("names Tirion as co-author: %s", async (_label, message) => {
       const commit = await readCommit(repo.git, repo.commit(message));
       expect(commit.coAuthors).toEqual([{ name: "Tirion", email: "" }]);
-      expect(isAgentAuthored(commit)).toBe(true);
+      expect(authorKind(commit)).toBe("agent");
     });
 
     it("does not add Tirion to a trailer that names it", async () => {
@@ -87,7 +87,7 @@ describe("readCommit", () => {
     ])("takes the commit for a person's when the phrase is %s", async (_label, message) => {
       const commit = await readCommit(repo.git, repo.commit(message));
       expect(commit.coAuthors).toEqual([]);
-      expect(isAgentAuthored(commit)).toBe(false);
+      expect(authorKind(commit)).toBe("human");
     });
 
     it("credits Tirion once for a merge of several such commits", async () => {
@@ -102,7 +102,7 @@ describe("readCommit", () => {
       const commit = await readCommit(repo.git, repo.run("rev-parse", "HEAD"));
       expect(commit).toMatchObject({ subject: "Merge ticket", author: { name: "Jane" } });
       expect(commit.coAuthors.map(({ name }) => name).sort()).toEqual(["Bob", "Tirion"]);
-      expect(isAgentAuthored(commit)).toBe(true);
+      expect(authorKind(commit)).toBe("agent");
     });
   });
 });

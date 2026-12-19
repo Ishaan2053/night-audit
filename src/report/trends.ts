@@ -20,6 +20,8 @@ export interface NightPoint {
   bugs: number;
   agent: AuthorCount;
   human: AuthorCount;
+  /** Bots that are not coding agents, such as Renovate. */
+  bot: AuthorCount;
 }
 
 /** The most nights that a report compares. */
@@ -41,6 +43,7 @@ function pointOf({ night, commits, mutants, pulls, bugs }: NightReport): NightPo
     bugs: bugs.length,
     agent: authorCount(commits, "agent"),
     human: authorCount(commits, "human"),
+    bot: authorCount(commits, "bot"),
   };
 }
 
@@ -91,10 +94,13 @@ function authorsLine(points: readonly NightPoint[]): string {
     commits: points.reduce((total, point) => total + pick(point).commits, 0),
     withSurvivor: points.reduce((total, point) => total + pick(point).withSurvivor, 0),
   });
-  const [agent, human] = [sum(({ agent }) => agent), sum(({ human }) => human)];
+  const [agent, human, bot] = [sum(({ agent }) => agent), sum(({ human }) => human), sum(({ bot }) => bot)];
   const agents = `${String(agent.withSurvivor)} of ${String(agent.commits)} agent-written ${agent.commits === 1 ? "commit" : "commits"}`;
-  const humans = `${String(human.withSurvivor)} of ${String(human.commits)} human ${human.commits === 1 ? "one" : "ones"}`;
-  return `${agents} had a gap, ${humans}.`;
+  const ones = (kind: string, { commits, withSurvivor }: AuthorCount): string =>
+    `${String(withSurvivor)} of ${String(commits)} ${kind} ${commits === 1 ? "one" : "ones"}`;
+  // Bots only when there were some, so that a report without them reads as before.
+  const others = [ones("human", human), ...(bot.commits > 0 ? [ones("bot", bot)] : [])];
+  return `${agents} had a gap, ${others.join(", ")}.`;
 }
 
 export const TREND_NOTE = "Nights have different commits, so a lower rate does not prove worse code.";

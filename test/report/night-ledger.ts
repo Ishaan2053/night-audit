@@ -48,7 +48,7 @@ export function pull(number: number): { number: number; url: string } {
   return { number, url: `https://github.com/acme/shop/pull/${String(number)}` };
 }
 
-const intake = (subject: string, agentAuthored: boolean) => ({ subject, agentAuthored, base: "b".repeat(40), files: [] });
+const intake = (subject: string, agent: boolean) => ({ subject, author: agent ? "agent" : "human", base: "b".repeat(40), files: [] });
 const used = (minutes: number, mutants: number, tirionRuns: number) => ({ minutes, mutants, tirionRuns });
 const NO_FIX = { state: "none", reason: "nothing to fix" };
 

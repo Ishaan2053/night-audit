@@ -14,7 +14,7 @@ A parked commit is one that Night Audit gave up on and did not finish.
 
 | | |
 |---|---|
-| Commits audited | 8 (1 agent-written, 7 human) |
+| Commits audited | 8 (7 human, 1 agent-written) |
 | Mutants | 8 generated, 3 killed, 5 survived |
 | New tests | 2 pull requests, 1 merged, killing 1 surviving mutant |
 | SonarQube issues | 6 found, 0 with a fix merged, 5 with a fix waiting |
@@ -43,12 +43,12 @@ For each fix, what the ledger has, from the finding to the decision. What it doe
 
 ## Surviving mutants
 
-No test notices these changes. That Tirion tried and failed to kill a mutant does not prove that it is equivalent to the original code.
+No test notices these changes. Each line says why the mutant is left. A verdict of equivalence is shown only when the triage agent gave one, and it is an opinion. That Tirion tried and failed to kill a mutant does not prove that it is equivalent to the original code.
 
-- `src/price.ts:30` `Regex` replaced with `/x/` in `6666666`
-- `src/price.ts:5` `Regex` replaced with `/x/` in `7777777`
-- `src/price.ts:6` `Regex` replaced with `/x/` in `7777777`
-- `src/price.ts:7` `Regex` replaced with `/x/` in `9999999`
+- `src/price.ts:30` `Regex` replaced with `/x/` in `6666666`: Tirion could not kill it
+- `src/price.ts:5` `Regex` replaced with `/x/` in `7777777`: Tirion could not kill it
+- `src/price.ts:6` `Regex` replaced with `/x/` in `7777777`: Tirion could not kill it
+- `src/price.ts:7` `Regex` replaced with `/x/` in `9999999`: Tirion could not kill it
 
 ## Commits
 

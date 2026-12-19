@@ -1,6 +1,6 @@
 import type { FileRanges } from "../adapters/types.ts";
 import { scopedFiles } from "../config/scope.ts";
-import { isAgentAuthored } from "../git/authorship.ts";
+import { authorKind } from "../git/authorship.ts";
 import { linesFrom } from "../git/blame.ts";
 import { changedFiles, commitsAfter, readCommit } from "../git/history.ts";
 import { touchedPaths } from "../git/diff.ts";
@@ -88,5 +88,5 @@ export async function intakeStage({ deps, sha }: StageContext): Promise<IntakeRe
     const ranges = await linesFrom(git, sha, path, base);
     if (ranges !== undefined) files.push({ path, ranges });
   }
-  return { subject: commit.subject, agentAuthored: isAgentAuthored(commit), base, files };
+  return { subject: commit.subject, author: authorKind(commit), base, files };
 }

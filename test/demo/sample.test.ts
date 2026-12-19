@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CONFIG_FILE, loadConfig } from "../../src/config/load.ts";
 import { createDemoRepo, DEMO_REPO } from "../../src/demo/sample.ts";
 import { fixtureGh } from "../../src/drill/fixture.ts";
-import { isAgentAuthored } from "../../src/git/authorship.ts";
+import { authorKind } from "../../src/git/authorship.ts";
 import { openGit } from "../../src/git/command.ts";
 import { readCommit } from "../../src/git/history.ts";
 import { detectNode } from "../../src/init/detect.ts";
@@ -33,8 +33,8 @@ describe("the demo's sample repository", () => {
   it("has two commits that an agent wrote", async () => {
     const { clone, shas } = await createDemoRepo(dir);
     const git = openGit(clone);
-    for (const sha of shas) expect(isAgentAuthored(await readCommit(git, sha))).toBe(true);
-    expect(isAgentAuthored(await readCommit(git, "HEAD~2"))).toBe(false);
+    for (const sha of shas) expect(authorKind(await readCommit(git, sha))).toBe("agent");
+    expect(authorKind(await readCommit(git, "HEAD~2"))).toBe("human");
   });
 
   it("ignores a node_modules symlink and what a run writes", async () => {

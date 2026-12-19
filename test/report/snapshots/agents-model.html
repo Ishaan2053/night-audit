@@ -54,7 +54,7 @@ got &lt;-5&gt; </pre></li>
 fatal: </code></li>
 </ul>
 <table>
-<tr><th>Commits audited</th><td>3 (1 agent-written, 1 human, 1 unknown), 1 not finished yet</td></tr>
+<tr><th>Commits audited</th><td>3 (1 human, 1 agent-written, 1 unknown), 1 not finished yet</td></tr>
 <tr><th>Mutants</th><td>22 generated, 18 killed, 3 survived, 1 inconclusive</td></tr>
 <tr><th>New tests</th><td>1 pull request, 1 merged, killing 1 surviving mutant</td></tr>
 <tr><th>SonarQube issues</th><td>1 found, 0 with a fix merged, 1 with a fix waiting</td></tr>
@@ -79,10 +79,10 @@ fatal: </code></li>
 fatal: </code></li>
 </ul>
 <h2>Surviving mutants</h2>
-<p>No test notices these changes. That Tirion tried and failed to kill a mutant does not prove that it is equivalent to the original code.</p>
+<p>No test notices these changes. Each line says why the mutant is left. A verdict of equivalence is shown only when the triage agent gave one, and it is an opinion. That Tirion tried and failed to kill a mutant does not prove that it is equivalent to the original code.</p>
 <ul>
-<li><code>src/price.ts:30</code> <code>Regex</code> replaced with <code>/x/</code> in <code>2222222</code> (undecided: the new test failed on the current code); may break: <code>prices are never negative</code></li>
-<li><code>src/price.ts:9</code> <code>Regex</code> replaced with <code>&quot;&lt;i&gt;&quot; </code> in <code>1111111</code>; likely equivalent (model&#39;s opinion): <code>the regex matches the same strings</code></li>
+<li><code>src/price.ts:30</code> <code>Regex</code> replaced with <code>/x/</code> in <code>2222222</code>: undecided: the new test failed on the current code; may break: <code>prices are never negative</code></li>
+<li><code>src/price.ts:9</code> <code>Regex</code> replaced with <code>&quot;&lt;i&gt;&quot; </code> in <code>1111111</code>: likely equivalent (the triage agent&#39;s opinion): <code>the regex matches the same strings</code>; Tirion could not kill it</li>
 </ul>
 <h2>Unstable tests</h2>
 <p>These tests gave different results on the same code and were not trusted.</p>

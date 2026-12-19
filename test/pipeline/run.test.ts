@@ -52,7 +52,7 @@ describe("nightaudit run", () => {
     await run();
     expect(reasons()).toEqual([]);
     expect(world.ledger.status(`${sha}:intake`)).toMatchObject({
-      result: { base: sha, agentAuthored: false, files: [{ path: SOURCE_FILE, ranges: [{ start: 1, end: 2 }] }] },
+      result: { base: sha, author: "human", files: [{ path: SOURCE_FILE, ranges: [{ start: 1, end: 2 }] }] },
     });
     expect(world.ledger.status(`${sha}:mutator`)).toMatchObject({
       result: { counts: { killed: 1, survived: 1 }, used: { mutants: 2, tirionRuns: 0 } },

@@ -29,7 +29,7 @@ const FILES: FileRanges[] = [{ path: SOURCE, ranges: [{ start: 1, end: 2 }] }];
 
 function jobFor(found: Found): FixJob {
   const results: Partial<StageResults> = {
-    intake: { base: "base", agentAuthored: false, files: FILES } as StageResults["intake"],
+    intake: { base: "base", author: "human", files: FILES } as StageResults["intake"],
     analyst: { issues: [] },
     mutator: {
       baseline: { flaky: [], failing: [] },

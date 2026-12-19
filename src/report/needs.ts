@@ -1,4 +1,4 @@
-import type { NightReport, ReportedPull, SuspectedBug } from "./build.ts";
+import type { NightReport, ReportedPull, ReportedSurvivor, SuspectedBug } from "./build.ts";
 
 type Parked = NightReport["parked"][number];
 
@@ -13,6 +13,8 @@ export interface NeedsYou {
   bugs: SuspectedBug[];
   pulls: WaitingPull[];
   parked: Parked[];
+  /** Survivors that may break a `mustNeverBreak` item and that no agent called equivalent. */
+  survivors: ReportedSurvivor[];
   /** Fixed lines about the outputs of the night, such as the Slack message. */
   notes: string[];
 }
@@ -25,6 +27,17 @@ const SEPARATOR = "; ";
 
 function prefixOf(url: string): string {
   return `${url}: `;
+}
+
+/** Commits whose new tests failed on the current code. A failing property test says nothing about the mutants. */
+export function commitsWithBug({ bugs }: Pick<NightReport, "bugs">): Set<string> {
+  return new Set(bugs.filter(({ source }) => source !== "fuzzer").map(({ sha }) => sha));
+}
+
+/** A survivor of a commit with a suspected bug is undecided, and that bug is listed already. */
+function survivorsForYou(report: NightReport): ReportedSurvivor[] {
+  const withBug = commitsWithBug(report);
+  return report.survivors.filter(({ mayBreak, equivalent, commit }) => mayBreak !== undefined && equivalent === undefined && !withBug.has(commit));
 }
 
 
@@ -53,10 +66,11 @@ export function needsYou(report: NightReport): NeedsYou {
     const reason = reasons.get(pull);
     return reason === undefined ? { pull } : { pull, parked: reason.join(SEPARATOR) };
   });
-  return { bugs: report.bugs, pulls, parked, notes: report.slackUncertain ? [SLACK_UNCERTAIN] : [] };
+  const notes = report.slackUncertain ? [SLACK_UNCERTAIN] : [];
+  return { bugs: report.bugs, pulls, parked, survivors: survivorsForYou(report), notes };
 }
 
 /** How many items `needsYou` has. */
-export function needsCount({ bugs, pulls, parked, notes }: NeedsYou): number {
-  return bugs.length + pulls.length + parked.length + notes.length;
+export function needsCount({ bugs, pulls, parked, survivors, notes }: NeedsYou): number {
+  return bugs.length + pulls.length + parked.length + survivors.length + notes.length;
 }

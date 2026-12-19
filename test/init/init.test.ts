@@ -55,6 +55,9 @@ describe("initRepo", () => {
       sonar: { organization: "acme", projectKey: "Acme_shop" },
       fuzz: { enabled: false, maxFunctions: 3, runsPerProperty: 1000, minutesPerCommit: 5 },
     });
+    const config = read("nightaudit.yml");
+    expect(config).toContain("review: true # a second agent reviews Tirion's change before the pull request; advises, never blocks\n");
+    expect(config).not.toMatch(/not used yet/i);
     const sonar = read("sonar-project.properties");
     expect(sonar).toContain("sonar.sources=src\n");
     expect(sonar).toContain("sonar.tests=src,test\n");

@@ -96,3 +96,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T92 | Evaluate the agents with Omega evals | 2026-12-19 03:30:19 | sess_e79071a8a716a073 | 1 |
 | T94 | A run log a judge can read in ten seconds | 2026-12-19 17:19:48 | sess_33ddbd0d0ba598fe | 2 |
 | T95 | The run keeps the machine awake | 2026-12-19 17:48:03 | sess_60fbe286d0278a6c | 1 |
+| T96 | The reviewer setting says what it does | 2026-12-19 18:11:30 | sess_87ce5abfc1155031 | 1 |

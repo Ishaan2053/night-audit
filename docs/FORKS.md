@@ -7,9 +7,9 @@ table below; it is safe to run again. State on 2026-12-17:
 |---|---|---|---|---|
 | [Ishaan2053/ufo](https://github.com/Ishaan2053/ufo) | [`ishaan2053_ufo`](https://sonarcloud.io/project/overview?id=ishaan2053_ufo) | `f6990bc8c24f8980e90f521dbeeb8cf9b19f997b` | [success](https://github.com/Ishaan2053/ufo/actions/runs/50042222224) | OK |
 | [Ishaan2053/humanize](https://github.com/Ishaan2053/humanize) | [`ishaan2053_humanize`](https://sonarcloud.io/project/overview?id=ishaan2053_humanize) | `7c1d7add3802fd0d310ac7935573e2def8aac1f3` | [success](https://github.com/Ishaan2053/humanize/actions/runs/50042521581) | OK |
-| Ishaan2053/pathe | `ishaan2053_pathe` | not set up yet | not set up yet | not set up yet |
+| [Ishaan2053/pathe](https://github.com/Ishaan2053/pathe) | [`ishaan2053_pathe`](https://sonarcloud.io/project/overview?id=ishaan2053_pathe) | `b9c147285453c8c5d2073401943eefd88d8756f1` | [success](https://github.com/Ishaan2053/pathe/actions/runs/50493898152) | OK |
 
-The pathe fork is set up on its own, without touching the others: `scripts/setup-forks.sh --only pathe`.
+The pathe fork is set up on its own, without touching the others: `scripts/setup-forks.sh --only pathe`. It was set up on 2026-12-19.
 
 - "CI" is the `Night Audit CI` workflow only. Other workflows of humanize fail, see below.
 - The gate judges new code, and `main` has none yet: `OK` comes from a second analysis of the same
@@ -49,6 +49,8 @@ cd ~/code/forks/pathe
 node ~/code/night-audit/src/cli/index.ts replay --upstream upstream/main \
   --from 7534c0cba5c688c255d39b338847f7a99ca406d1 --count 45
 ```
+
+**pathe uses `merge: all`**, unlike the other forks (`tests-only`), so that a fix for a SonarQube issue, which changes source code, can merge once CI and the quality gate pass. This shows the whole loop in the demo; the default stays `tests-only`.
 
 pathe's own `test` script runs `pnpm lint` first; the `Night Audit CI` workflow and the adapter run
 `vitest run` directly, as for ufo.

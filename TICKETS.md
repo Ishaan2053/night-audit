@@ -1854,6 +1854,69 @@ Docs: README new short section "Evaluating the agents" with the command and a li
 
 Done when `pnpm eval:agents` scores the triage and reviewer agents on fixed cases and writes the result to `docs/EVALS.md`.
 
+## T94 · A run log a judge can read in ten seconds
+Kind: agent
+Needs: T92
+Verify: `timeout 1200 pnpm check`
+
+The run log is the qualification evidence for 6 unattended hours. `renderRunLog` in `src/heartbeat/run-log.ts` writes one table row per step: a night of 44 commits gives about 270 rows, most of them 0-second steps of commits without code in scope, and the total time of the run is not stated anywhere.
+
+- First line after the title, in bold: `**Ran for X h Y min**, from <first beat> to <last beat>: N restarts after an interruption, M gaps longer than 3 min.` Times with `localTime`, span with `duration` (`src/heartbeat/format.ts`). It uses the beats of the night only, the same ones as `readTimeline`. No beats: "No heartbeat".
+- In the "Steps" table, consecutive steps that each took under 10 s and ended `done` collapse into one row: Started of the first, Ended of the last, Took the sum, Step `N quick steps (abc1234, def5678, …)` with the short SHAs of the commits involved (at most 5, then `+K more`), Result `done`. A single quick step stays its own row. A step that took 10 s or more, or did not end `done`, is never collapsed and breaks a run of quick steps.
+- Nothing else in the run log changes: the summary lines that exist stay, so do the "Run" and "Agents" sections.
+- Unit tests with fixed beats and ledger entries: the headline with and without restarts and gaps; 6 quick steps of 3 commits become one row; a slow step between quick ones splits them; a parked step is never collapsed; more than 5 commits gives `+K more`.
+
+Docs: README section "What you get in the morning", the run log part: one sentence on the headline and the collapsed rows; a line in `docs/DECISIONS.md`.
+
+Done when a run log opens with how long the run lasted, and a night of mostly empty commits has a short Steps table.
+
+## T95 · The run keeps the machine awake
+Kind: agent
+Needs: T94
+Verify: `timeout 1200 pnpm check`
+
+An unattended run on a laptop stops when the machine sleeps. `doctor` (`src/doctor/local.ts`, `wslCheck`) only warns. The operator script proved that this works in WSL: `powershell.exe -NoProfile -NonInteractive -Command <script>` where the script loads `SetThreadExecutionState` from `kernel32.dll` with `Add-Type -MemberDefinition` and calls it with `1` (ES_SYSTEM_REQUIRED, resets the idle timer) every 30 s until a deadline; the call returns the previous state, non-zero on success.
+
+- New `src/heartbeat/keep-awake.ts`: `startKeepAwake({ until, platform, probes })` returns `{ method: "windows" | "caffeinate" | "systemd-inhibit" | "none", stop(): void }`. Choice: in WSL (`/proc/sys/kernel/osrelease` contains `microsoft`, as `wslChecks` already reads it) and `powershell.exe` on `PATH`: the PowerShell loop above, whose deadline is `until` plus 10 minutes, so it ends by itself even after a `kill -9`. On macOS: `caffeinate -i -w <pid of the run>`. On other Linux with `systemd-inhibit` on `PATH`: `systemd-inhibit --what=sleep:idle --why="Night Audit run" --mode=block sleep <seconds until until>`. Else `none`. Children are spawned with argument arrays and `detached: false`; `stop()` kills them and never throws. Spawning that fails gives `none`, never an error: the run is worth more than staying awake.
+- New config key `keepAwake: true` (default true) in `src/config/schema.ts` and the `init` template (`src/init/templates.ts`), comment `# keep the machine from sleeping while a run with --hours is active`.
+- `src/cli/run.ts`: with `--hours` and `keepAwake: true`, start it right after the planned end is known (`planLimit`/`newLimit`) with `until` = the planned end, and stop it in a `finally` around `withHeartbeat`. Log one line: `keeping the machine awake until HH:MM (windows)`, or `could not keep the machine awake: no tool found`. Without `--hours`, do nothing.
+- The run log gets one summary line: `- Kept the machine awake: windows` (or `no: no tool found`, or `off in nightaudit.yml`). Record the method on the `start` beat (`src/heartbeat/beats.ts`, optional field `awake`), so it survives a restart.
+- `doctor`'s `wsl` warning text says that `run --hours` keeps Windows awake unless `keepAwake: false`, but a closed lid still puts it to sleep.
+- Unit tests with fake probes and a fake spawn: each platform chooses the right command and arguments; a spawn error gives `none`; `stop()` after a dead child does not throw; run without `--hours` starts nothing; the run log line. No real `powershell.exe`, `caffeinate` or `systemd-inhibit` in tests.
+
+Docs: README sections "Every night" and "Windows (WSL2)": what `keepAwake` does and its limit (a closed lid); `docs/DECISIONS.md`.
+
+Done when `nightaudit run --hours N` keeps the machine awake until its planned end on WSL, macOS and Linux with systemd, and says so in its output and the run log.
+
+## T96 · The reviewer setting says what it does
+Kind: agent
+Needs: T95
+Verify: `timeout 1200 pnpm check && ! grep -rn "not used yet" src/init README.md`
+
+`src/init/templates.ts` writes `review: true # not used yet` under `agents`, but the reviewer is used: `src/cli/run.ts` creates it when `config.agents.review` is true. Every fork's `nightaudit.yml` shows the wrong comment to a judge.
+
+- Change the comment to `# a second agent reviews Tirion's change before the pull request; advises, never blocks`.
+- Check every other comment of the generated `nightaudit.yml` against the code that reads that key (`src/config/schema.ts` and its users). Fix any other comment that says less or more than the code does, and list what changed in `docs/DECISIONS.md`.
+- Update the test of the template, and the README section "Configuration" if it shows the same comment.
+
+Done when the generated `nightaudit.yml` has no comment that contradicts the code.
+
+## T97 · Reports say what made them
+Kind: agent
+Needs: T96
+Verify: `timeout 1200 pnpm check`
+
+A report or run log that is shown as evidence does not say which version of Night Audit, Tirion, Omega or which model made it.
+
+- New `src/report/provenance.ts`: `readProvenance(probes)` returns `{ nightAudit, commit?, tirion?, omega, model }`. `nightAudit` from this package's `package.json` (as `src/cli/main.ts` reads it); `commit` from `git rev-parse --short HEAD` in this package's folder, only when it is a git checkout; `tirion` from `tirion --version`, first line (prints e.g. `tirion 0.5.0.983+a793bae22837`); `omega` from `node_modules/@future-agi/omega-core/package.json` resolved with `createRequire(import.meta.url)`; `model` from `agents.model` and `agents.claudeModel` (e.g. `claude-plan (sonnet)`, or `none`). Each child process uses an argument array and a 5 s timeout. Anything that cannot be read is left out, never an error. Read once per run.
+- `formatProvenance(p)` gives one line: `Night Audit 0.1.0 (abc1234) · Tirion 0.5.0.983 · Omega 1.4.0 · agents: claude-plan (sonnet)`.
+- That line is the last line of the Markdown report (`src/report/markdown.ts`), in the footer of the HTML page (`src/report/html.ts`) and the last line of the run log (`src/heartbeat/run-log.ts`), in small print. Not in Slack. Reports rebuilt with `nightaudit report` use the versions at rebuild time and say so: `(rebuilt)`.
+- Unit tests with fake probes: all parts; no git checkout; `tirion` missing; the line in Markdown, HTML and the run log; no child process without a timeout.
+
+Docs: README section "What you get in the morning", one sentence; `docs/DECISIONS.md`.
+
+Done when every report and run log ends with the versions of Night Audit, Tirion, Omega and the model that made it.
+
 ## T20 · Official run, video, submission
 Kind: manual
 

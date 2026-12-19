@@ -137,3 +137,11 @@ open-source SonarJS rules (eslint-plugin-sonarjs) and Python linters, on changed
 | Sat, afternoon | | Set up the pathe fork once T93 is merged |
 | Sat night | stopped | Rehearsal of 2 hours or more on pathe, with a kill |
 | **Sun Dec 20** | Fixes. **Feature freeze at night** | 6-hour rehearsal |
+
+# Fourth phase: T94–T97
+
+Planned on Saturday Dec 19, 2026, 19:30 IST, before the feature freeze. Small changes that a judge sees, chosen by
+the owner: T94 a run log that opens with how long the run lasted and collapses empty steps (it is the
+qualification evidence), T95 `run --hours` keeps the machine awake, T96 the `nightaudit.yml` comments match the
+code (`review: true # not used yet` was wrong), T97 reports and run logs say which versions made them.
+Dropped: a report time zone (the operator sets `TZ`), a Future AGI trace link (API not confirmed), `status --watch`.

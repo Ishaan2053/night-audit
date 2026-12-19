@@ -23,6 +23,8 @@ export interface RenderOptions {
   card?: string;
   /** A note for the reader, such as that this is a demo. Shown near the title, also on a quiet night. */
   notice?: string | undefined;
+  /** What made the report, from `formatProvenance`. Its last line, in small print. */
+  provenance?: string | undefined;
 }
 
 export const QUIET = "Nothing merged. Nothing to audit.";

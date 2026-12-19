@@ -73,16 +73,22 @@ function noticeQuote(notice: string | undefined): string[] {
   return [notice.trimEnd().split("\n").map((line) => (line.trim() === "" ? ">" : `> ${line}`)).join("\n")];
 }
 
+/** What made the report, in small print. The line has only version characters, so it needs no escaping. */
+export function provenanceLine(provenance: string | undefined): string[] {
+  return provenance === undefined ? [] : [`<sub>${provenance}</sub>`];
+}
+
 /** The report as a Markdown file. It has no time of writing, so the same night gives the same text. */
 export function renderMarkdown(report: NightReport, options: RenderOptions = {}): string {
   const card = options.card === undefined ? [] : [cardLine(report, options.card)];
   const title = [`# Night Audit, night of ${report.night}`, ...noticeQuote(options.notice), ...card].join("\n\n");
-  if (isQuiet(report)) return `${title}\n\n${QUIET}\n`;
+  const last = provenanceLine(options.provenance);
+  if (isQuiet(report)) return `${[title, QUIET, ...last].join("\n\n")}\n`;
   const rows = Object.values(facts(report)).map(({ label, value }) => `| ${label} | ${value} |`);
   const table = ["| | |", "|---|---|", ...rows].join("\n");
   const needs = needsSection(report);
   const first = needs === undefined ? [] : [section(needs)];
   const trend = trendSection(options.trends ?? []);
   const rest = [...sections(report), ...(trend === undefined ? [] : [trend])];
-  return `${[title, headline(report), ...first, table, ...rest.map(section)].join("\n\n")}\n`;
+  return `${[title, headline(report), ...first, table, ...rest.map(section), ...last].join("\n\n")}\n`;
 }

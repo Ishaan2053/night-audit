@@ -42,6 +42,13 @@ pre { padding: 12px; overflow-x: auto; }
 
 // Not in `STYLE`: without a notice, the page must not change by a byte.
 const NOTICE_STYLE = "margin-top: 12px; font-size: 22px; color: #ffd479;";
+// Not in `STYLE` either, for the same reason.
+const PROVENANCE_STYLE = "padding: 0 64px 32px; font-size: 12px; color: #a9b2d3;";
+
+/** What made the page, in small print below everything else. */
+function provenanceFooter(provenance: string | undefined): string {
+  return provenance === undefined ? "" : `<footer class="provenance" style="${PROVENANCE_STYLE}"><small>${escape(provenance)}</small></footer>\n`;
+}
 
 function escape(text: string): string {
   return text
@@ -118,7 +125,7 @@ export function renderHtml(report: NightReport, options: RenderOptions = {}): st
 ${quiet ? `<p class="quiet">${QUIET}</p>` : tiles(report)}
 <footer>${footer}<p>${PITCH}</p></footer>
 </section>
-${quiet ? "" : details(report, options)}</body>
+${quiet ? "" : details(report, options)}${provenanceFooter(options.provenance)}</body>
 </html>
 `;
 }

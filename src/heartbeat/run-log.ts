@@ -1,7 +1,7 @@
 import type { LedgerEntry } from "../ledger/entries.ts";
 import { buildReport } from "../report/build.ts";
 import { agentsSection, omegaLine, type Inline, type Table } from "../report/content.ts";
-import { inline, renderTable } from "../report/markdown.ts";
+import { inline, provenanceLine, renderTable } from "../report/markdown.ts";
 import { SLACK_UNCERTAIN } from "../report/needs.ts";
 import { nightOf } from "../report/night.ts";
 import { MAX_SILENCE_MS, type Beat } from "./beats.ts";
@@ -20,6 +20,8 @@ export interface RunLogInput {
   entries: readonly LedgerEntry[];
   /** Removes secrets from text that came from outside. */
   redact: (text: string) => string;
+  /** What made the run, from `formatProvenance`. The last line, in small print. */
+  provenance?: string | undefined;
 }
 
 interface Timeline {
@@ -174,6 +176,7 @@ export function renderRunLog(input: RunLogInput): string {
     "## Steps",
     steps.length === 0 ? "No step was started." : table.join("\n"),
     ...agentsBlocks(input),
+    ...provenanceLine(input.provenance),
   ];
   return `${blocks.join("\n\n")}\n`;
 }

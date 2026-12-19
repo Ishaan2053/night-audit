@@ -27,6 +27,8 @@ export interface HeartbeatOptions {
   cleaned?: LeftoverReport | undefined;
   /** How the machine is kept awake during a run with a time limit. */
   awake?: AwakeState | undefined;
+  /** What made the run, from `formatProvenance`. The last line of the run log. */
+  provenance?: string | undefined;
 }
 
 /** Relative to the repository. */
@@ -34,10 +36,10 @@ export function runLogPath(markdownDir: string, night: string): string {
   return posix.join(markdownDir, `runlog-${night}.md`);
 }
 
-function writeRunLog({ repo, markdownDir, ledger, redact }: HeartbeatOptions, night: string): void {
+function writeRunLog({ repo, markdownDir, ledger, redact, provenance }: HeartbeatOptions, night: string): void {
   const file = join(repo, runLogPath(markdownDir, night));
   const entries = ledger.entries();
-  const text = renderRunLog({ night, beats: readBeats(repo, night), previous: lastBeat(repo, night), entries, redact });
+  const text = renderRunLog({ night, beats: readBeats(repo, night), previous: lastBeat(repo, night), entries, redact, provenance });
   mkdirSync(dirname(file), { recursive: true });
   // Write then rename: a kill during the write leaves the previous log whole.
   writeFileSync(`${file}.tmp`, text);

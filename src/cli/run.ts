@@ -25,6 +25,7 @@ import { watch, type WatchResult } from "../pipeline/watch.ts";
 import { nightOf } from "../report/night.ts";
 import { publishRunLogs } from "../report/publish-run-log.ts";
 import type { SvgToPng } from "../report/png.ts";
+import { formatProvenance, readProvenance, systemProvenanceProbes, type Provenance } from "../report/provenance.ts";
 import { publishReports, unreportedNights } from "../report/publish.ts";
 import { createRedactor } from "../report/redact.ts";
 import { createReviewer } from "../review/reviewer.ts";
@@ -76,6 +77,13 @@ export interface RunOverrides {
   leftovers?: Partial<Pick<LeftoverDeps, "processes" | "platform" | "tmpDir" | "uid">>;
   /** Keeps the machine awake until the planned end. */
   keepAwake?: (until: Date) => KeepAwake;
+  /** What made the run. Read from the machine by default. */
+  provenance?: Provenance;
+}
+
+/** Read once per run: the line at the end of the report and the run log. */
+function provenanceText(config: NightAuditConfig, overrides: RunOverrides): string {
+  return formatProvenance(overrides.provenance ?? readProvenance(systemProvenanceProbes(config.agents)));
 }
 
 interface RunSettings {
@@ -172,6 +180,7 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
     output.out(`${now().toISOString()} ${line}`);
   };
   const redact = createRedactor(Object.values(secrets) as (string | undefined)[]);
+  const provenance = provenanceText(config, overrides);
   const { sink: trace, close: closeTrace } = openTrace(cwd, nightOf(now()), env, log);
   const agents = services.agents ?? createAgents({ config: config.agents, clock, env, redact, trace });
   const reviewer = services.reviewer ?? (agents !== undefined && config.agents.review ? createReviewer(agents) : undefined);
@@ -208,7 +217,7 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
       // Also on a night without a Reporter step: last night's fixes are confirmed tonight. Once per night.
       await confirmFixes(deps);
       const { send, toPng, notice } = overrides;
-      await publishReports({ config, secrets, git, ledger, clock, log, send, toPng, gh, notice, repoUrl: overrides.repoUrl });
+      await publishReports({ config, secrets, git, ledger, clock, log, send, toPng, gh, notice, provenance, repoUrl: overrides.repoUrl });
     }
     if (problem !== undefined) throw problem;
   };
@@ -223,7 +232,7 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
     const start = overrides.keepAwake ?? ((until: Date) => startKeepAwake({ until, probes: systemAwakeProbes(env["PATH"], now) }));
     const awake = keepAwake(config, limit, start, log);
     try {
-      const heartbeat = { repo: cwd, markdownDir: config.report.markdownDir, ledger, clock, log, redact, limit, cleaned, awake: awake.state };
+      const heartbeat = { repo: cwd, markdownDir: config.report.markdownDir, ledger, clock, log, redact, limit, cleaned, awake: awake.state, provenance };
       try {
         await withHeartbeat(heartbeat, () => work(limit));
       } finally {

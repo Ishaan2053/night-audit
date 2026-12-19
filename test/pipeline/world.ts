@@ -13,6 +13,7 @@ import { LEDGER_FILE, type Ledger } from "../../src/ledger/ledger.ts";
 import { readLedger, type LedgerView } from "../../src/ledger/view.ts";
 import type { PipelineDeps } from "../../src/pipeline/types.ts";
 import type { SvgToPng } from "../../src/report/png.ts";
+import type { Provenance } from "../../src/report/provenance.ts";
 import type { Review, ReviewInput, Reviewer, ReviewState } from "../../src/review/reviewer.ts";
 import type { AnalysisTarget, GateCondition, IssueState, QualityGate } from "../../src/sonar/client.ts";
 import { hotspotsOnTouchedLines, type SonarHotspot } from "../../src/sonar/hotspots.ts";
@@ -29,6 +30,9 @@ sonar:
 `;
 
 /** What the fake converter draws: the signature of a PNG. */
+/** What made a run of the world. */
+export const WORLD_PROVENANCE: Provenance = { nightAudit: "0.1.0", commit: "abc1234", tirion: "0.5.0.983+a793bae22837", omega: "1.4.0", model: "none" };
+
 export const FAKE_PNG = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
 
 export const TEST_FILE = "test/price.test.ts";
@@ -299,7 +303,7 @@ export class World {
     return readLedger(join(this.clone, LEDGER_FILE));
   }
 
-  /** One `nightaudit run` process. */
+  /** One `nightaudit run` process. Fixed versions, so that no test starts `git` or `tirion` for them. */
   async run(options: CliOptions = {}): Promise<{ code: number; err: string[] }> {
     const err: string[] = [];
     const output = {
@@ -323,6 +327,7 @@ export class World {
       services,
       send: this.#send,
       toPng: this.toPng,
+      provenance: WORLD_PROVENANCE,
       keepAwake: (until: Date): KeepAwake => {
         this.awakeUntil.push(until);
         const stop = (): void => {

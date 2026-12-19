@@ -1,5 +1,21 @@
 # Decisions
 
+## T97: Reports say what made them
+
+- `src/report/provenance.ts` reads everything through `ProvenanceProbes`, so tests fake the files and programs.
+  `readProvenance` never throws; a part that cannot be read is left out. `model` is always there.
+- `@future-agi/omega-core` has an `exports` map without `./package.json` and without a `require` condition, so
+  `createRequire(import.meta.url).resolve` of its manifest fails. Its folder is found instead with
+  `require.resolve.paths(...)` of that same `createRequire`, and the first `package.json` that exists is read.
+- The commit is read only when this package's folder has a `.git` (folder or file): installed under another
+  project's `node_modules`, `git rev-parse` would name that project's commit.
+- Versions must match `[\w.+-]{1,64}`, so the line needs no escaping in Markdown. Tirion's build metadata after
+  `+` is kept in `Provenance` and dropped in the line.
+- Markdown and the run log end with `<sub>…</sub>`; the HTML page ends with a `<footer class="provenance">` below
+  the details, outside the 1200x630 card, with its style inline so that a page without it is unchanged.
+- `nightaudit run` reads it once at the start and passes the line to the heartbeat (run log) and the reporter;
+  Slack never gets it. `nightaudit report` reads it again and adds `(rebuilt)`.
+
 ## T96: The reviewer setting says what it does
 
 The comments of the `nightaudit.yml` that `init` writes were checked against the code that reads each key:

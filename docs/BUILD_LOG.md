@@ -85,3 +85,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T82 | An interrupted Slack post does not fail the night | 2026-12-18 23:14:04 | sess_7ea15ba89f724c69 | 1 |
 | T83 | A retried fix is pushed | 2026-12-18 23:37:08 | sess_055c996173307989 | 1 |
 | T84 | Doctor checks WSL | 2026-12-18 23:55:04 | sess_f6534c420265b718 | 1 |
+| T93 | Third demo fork: pathe | 2026-12-19 00:14:33 | sess_a4bca4cecf6ee5c2 | 1 |

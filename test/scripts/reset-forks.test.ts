@@ -17,6 +17,7 @@ set -euo pipefail
 echo "gh $*" >>"$WORLD/calls"
 name=ufo
 [[ "$*" != *humanize* ]] || name=humanize
+[[ "$*" != *pathe* ]] || name=pathe
 fork="$WORLD/github.com/Jane/$name.git"
 case "$*" in
   "api user"*) echo Jane ;;
@@ -66,6 +67,7 @@ let world: string;
 let upstreams: TempRepo[];
 let ufo: Fork;
 let humanize: Fork;
+let pathe: Fork;
 
 function environment(): NodeJS.ProcessEnv {
   return {
@@ -141,6 +143,7 @@ beforeEach(() => {
   writeFileSync(join(world, "conclusion"), "success");
   ufo = makeFork("unjs/ufo", { "package.json": JSON.stringify({ devDependencies: { vitest: "4" } }) });
   humanize = makeFork("python-humanize/humanize", { "pytest.ini": "[pytest]\n" });
+  pathe = makeFork("unjs/pathe", { "package.json": JSON.stringify({ devDependencies: { vitest: "4" } }) });
 });
 afterEach(() => {
   for (const repo of upstreams) repo.remove();
@@ -151,7 +154,7 @@ function reset(...args: string[]): { status: number | null; stdout: string; stde
   return spawnSync(SCRIPT, args, {
     encoding: "utf8",
     timeout: 25_000,
-    env: { ...environment(), UFO_BASE: ufo.base, HUMANIZE_BASE: humanize.base },
+    env: { ...environment(), UFO_BASE: ufo.base, HUMANIZE_BASE: humanize.base, PATHE_BASE: pathe.base },
   });
 }
 
@@ -168,10 +171,10 @@ const filesIn = (dir: string) =>
   readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((path) => !/^\.git(\/|$)/.test(path)).sort();
 const archives = (fork: Fork) => readdirSync(join(fork.clone, ".nightaudit-archive"));
 
-it("moves both forks back and archives what was there", () => {
+it("moves every fork back and archives what was there", () => {
   const output = resetOk("--yes");
 
-  for (const [name, { remote, clone, base, old }] of Object.entries({ ufo, humanize })) {
+  for (const [name, { remote, clone, base, old }] of Object.entries({ ufo, humanize, pathe })) {
     const head = git(remote, "rev-parse", "main");
     expect(git(remote, "rev-parse", "main^@")).toBe(base);
     expect(git(remote, "rev-parse", "nightaudit-base")).toBe(head);
@@ -199,8 +202,14 @@ it("moves both forks back and archives what was there", () => {
     "workflow disable 103 --repo Jane/ufo",
     "workflow disable 102 --repo Jane/humanize",
     "workflow disable 103 --repo Jane/humanize",
+    "workflow disable 102 --repo Jane/pathe",
+    "workflow disable 103 --repo Jane/pathe",
   ]);
-  expect(calls().match(/pr close .*/g)).toEqual(["pr close 7 --repo Jane/ufo", "pr close 7 --repo Jane/humanize"]);
+  expect(calls().match(/pr close .*/g)).toEqual([
+    "pr close 7 --repo Jane/ufo",
+    "pr close 7 --repo Jane/humanize",
+    "pr close 7 --repo Jane/pathe",
+  ]);
   expect(calls()).not.toContain(SONAR_TOKEN);
   expect(calls()).not.toContain(GITHUB_TOKEN);
 });
@@ -227,6 +236,20 @@ it("changes no ref the second time, and a retake gets the same commit", () => {
   expect(calls().match(/head_sha=/g)).toHaveLength(3);
 
   expect(refs(humanize.remote)).toContain(`refs/heads/main ${humanize.old}`);
+});
+
+it("resets only pathe with --only pathe", () => {
+  const output = resetOk("--yes", "--only", "pathe");
+
+  expect(git(pathe.remote, "rev-parse", "main^@")).toBe(pathe.base);
+  expect(output).toContain(`replay --upstream upstream/main --from ${pathe.base} `);
+  expect(refs(ufo.remote)).toContain(`refs/heads/main ${ufo.old}`);
+  expect(refs(humanize.remote)).toContain(`refs/heads/main ${humanize.old}`);
+  expect(calls()).not.toMatch(/Jane\/(ufo|humanize)/);
+  expect(calls().match(/workflow disable .*/g)).toEqual([
+    "workflow disable 102 --repo Jane/pathe",
+    "workflow disable 103 --repo Jane/pathe",
+  ]);
 });
 
 it("only prints with --dry-run", () => {

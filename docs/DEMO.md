@@ -35,5 +35,8 @@ Three minutes or less. The outline is that of `PLAN.md` section 11. Every comman
   [ACCEPTANCE.md](ACCEPTANCE.md).
 - The ufo fork is reset again before the official run, which can remove the rehearsal report from `main`.
   Record the 2:20 part before that, or use the report of the official run.
+- A third fork, of `unjs/pathe`, replays 45 upstream commits from `7534c0c`, two of which add SonarQube
+  issues (rule `typescript:S8786`). It is the fork on which a run can fix a SonarQube issue; say that
+  these issues, too, come from replayed upstream history ([FORKS.md](FORKS.md)).
 - Run `scripts/pull-the-plug.sh` and `nightaudit drill --hostile` once before recording. Both need no account.
 - Close every terminal and browser tab that shows a token or the Slack webhook.

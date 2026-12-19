@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -24,7 +24,7 @@ case "$*" in
   *.parent.full_name*)
     name="\${2##*/}"
     [[ -d "$WORLD/github.com/Jane/$name.git" ]] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
-    if [[ $name == ufo ]]; then echo unjs/ufo; else echo python-humanize/humanize; fi ;;
+    case $name in ufo | pathe) echo "unjs/$name" ;; *) echo python-humanize/humanize ;; esac ;;
 esac
 `;
 const FAKE_CURL = `#!/usr/bin/env bash
@@ -49,6 +49,8 @@ let world: string;
 let upstreams: TempRepo[];
 let fix: string;
 let beforeFix: string;
+let patheFix: string;
+let beforePatheFix: string;
 
 function publish(repo: TempRepo, name: string): void {
   repo.run("clone", "--quiet", "--bare", repo.dir, join(world, "github.com", `${name}.git`));
@@ -59,8 +61,8 @@ beforeEach(() => {
   mkdirSync(join(world, "bin"));
   writeFileSync(join(world, "bin/gh"), FAKE_GH, { mode: 0o755 });
   writeFileSync(join(world, "bin/curl"), FAKE_CURL, { mode: 0o755 });
-  const [ufo, humanize] = [new TempRepo(), new TempRepo()];
-  upstreams = [ufo, humanize];
+  const [ufo, humanize, pathe] = [new TempRepo(), new TempRepo(), new TempRepo()];
+  upstreams = [ufo, humanize, pathe];
   ufo.write("package.json", JSON.stringify({ devDependencies: { vitest: "4" } }));
   beforeFix = ufo.commit("first");
   fix = ufo.commit("fix");
@@ -69,24 +71,27 @@ beforeEach(() => {
   humanize.write("pytest.ini", "[pytest]\n");
   humanize.commit("first");
   publish(humanize, "python-humanize/humanize");
+  pathe.write("package.json", JSON.stringify({ devDependencies: { vitest: "4" } }));
+  pathe.write("src/index.ts", "export {};\n");
+  beforePatheFix = pathe.commit("first");
+  patheFix = pathe.commit("fix");
+  pathe.commit("later");
+  publish(pathe, "unjs/pathe");
 });
 afterEach(() => {
   for (const repo of upstreams) repo.remove();
   rmSync(world, { recursive: true, force: true });
 });
 
-function runScript(): string {
-  return execFileSync(SCRIPT, {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-    timeout: 25_000,
-    env: {
+function environment(): NodeJS.ProcessEnv {
+  return {
       ...process.env,
       PATH: `${join(world, "bin")}${delimiter}${process.env["PATH"] ?? ""}`,
       WORLD: world,
       FORKS_DIR: join(world, "forks"),
       POLL_SECONDS: "0",
       UFO_FIX: fix,
+      PATHE_FIX: patheFix,
       GITHUB_TOKEN: "fake-github-token",
       SONAR_TOKEN: TOKEN,
       SONAR_ORGANIZATION: "jane",
@@ -97,14 +102,22 @@ function runScript(): string {
       GIT_CONFIG_COUNT: "1",
       GIT_CONFIG_KEY_0: `url.file://${join(world, "github.com")}/.insteadOf`,
       GIT_CONFIG_VALUE_0: "https://github.com/",
-    },
+  };
+}
+
+function runScript(...args: string[]): string {
+  return execFileSync(SCRIPT, args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout: 25_000,
+    env: environment(),
   });
 }
 
 const git = (dir: string, ...args: string[]) =>
   execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", timeout: 10_000 }).trim();
 
-it("sets up both forks, and a second run keeps what was pushed since", () => {
+it("sets up every fork, and a second run keeps what was pushed since", () => {
   const ufo = join(world, "github.com/Jane/ufo.git");
   const first = runScript();
 
@@ -113,6 +126,12 @@ it("sets up both forks, and a second run keeps what was pushed since", () => {
   expect(git(ufo, "show", "main:nightaudit.yml")).toContain("projectKey: jane_ufo\n");
   expect(git(ufo, "show", "main:sonar-project.properties")).toContain("sonar.projectKey=jane_ufo\n");
   expect(git(join(world, "github.com/Jane/humanize.git"), "rev-list", "--count", "main")).toBe("2");
+  const pathe = join(world, "github.com/Jane/pathe.git");
+  expect(git(pathe, "rev-parse", "main^")).toBe(beforePatheFix);
+  const patheConfig = git(pathe, "show", "main:nightaudit.yml");
+  expect(patheConfig).toContain("projectKey: jane_pathe\n");
+  expect(patheConfig).toContain("\n  model: claude-plan #");
+  expect(git(pathe, "show", "main:.github/workflows/nightaudit.yml")).toMatch(/- run: \S+ (--no-install )?vitest run /);
   expect(readFileSync(join(world, "secret"), "utf8")).toBe(TOKEN);
 
   const checkout = join(world, "forks/ufo");
@@ -125,7 +144,27 @@ it("sets up both forks, and a second run keeps what was pushed since", () => {
   expect(runScript()).toContain(replayed);
   expect(git(ufo, "rev-parse", "main")).toBe(replayed);
   const calls = readFileSync(join(world, "calls"), "utf8");
-  expect(calls.match(/repo fork/g)).toHaveLength(2);
-  expect(calls.match(/projects\/create/g)).toHaveLength(2);
+  expect(calls.match(/repo fork/g)).toHaveLength(3);
+  expect(calls.match(/projects\/create/g)).toHaveLength(3);
   expect(calls).not.toContain(TOKEN);
+});
+
+it("sets up one fork with --only and leaves the others alone", () => {
+  const output = runScript("--only", "pathe");
+
+  expect(output).toContain("[Jane/pathe]");
+  expect(output).not.toContain("Jane/ufo");
+  expect(existsSync(join(world, "github.com/Jane/ufo.git"))).toBe(false);
+  expect(existsSync(join(world, "github.com/Jane/humanize.git"))).toBe(false);
+  expect(git(join(world, "github.com/Jane/pathe.git"), "rev-parse", "main^")).toBe(beforePatheFix);
+  expect(readFileSync(join(world, "calls"), "utf8")).not.toMatch(/ufo|humanize/);
+});
+
+it("does nothing with options it does not know", () => {
+  for (const args of [["--only"], ["--only", "other"], ["--only", "ufo", "--only", "pathe"], ["--force"]]) {
+    const { status, stderr } = spawnSync(SCRIPT, args, { encoding: "utf8", timeout: 25_000, env: environment() });
+    expect(status).toBe(2);
+    expect(stderr).toContain("Usage:");
+  }
+  expect(existsSync(join(world, "calls"))).toBe(false);
 });

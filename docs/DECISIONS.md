@@ -1,5 +1,19 @@
 # Decisions
 
+## T88: Spans for SonarQube, Tirion and the gate (stopped at the spike)
+
+- **withCustomSpan inside a workflow tool step: FAIL.** With `@future-agi/omega-core` 1.4.0, `runBatch` with an
+  `InMemoryTraceSink` and a step that calls `withCustomSpan` records the workflow's step events but no
+  `span.custom`. The workflow runner wraps a tool step in `runWithActiveTraceHeaders` and opens no trace recorder
+  (only an agent run, or a tool called by `OmegaRuntime.run`, does: `runWithActiveTraceRecorder`), so
+  `activeSpanContext()` is undefined and `withCustomSpan` just runs its callback.
+- As the ticket says, the rest was not built: no `sonar.analysis`, `tirion.run`, `mutation.run`, `gate.check` or
+  `merge.decision` spans, no README "Traces" chain, no `OMEGA_FI_CAPTURE_CONTENT` line in `nightaudit doctor`.
+  Spans that never record would only look like tracing.
+- The spike stays as a test in `test/trace.test.ts` that asserts the current behaviour, so it fails on the Omega
+  upgrade that records spans in tool steps; then T88 can be built. The `sonarqube.mcp` spans of T86 are not
+  affected: they run inside the analyst's agent run, which has a recorder.
+
 ## T87: README says what the agents really are
 
 - The README section is now "Six stages, three agents": four stages are fixed code, the Fixer runs Tirion, and

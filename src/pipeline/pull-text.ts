@@ -1,6 +1,8 @@
 import type { Mutant } from "../adapters/types.ts";
 import type { AnalystBrief } from "../agents/analyst-brief.ts";
+import { hasAdvice, type RepairBrief } from "../agents/repair-brief.ts";
 import { describeSonarCalls } from "../agents/sonar-tools.ts";
+import { REPAIR_ADVICE_TITLE } from "../tirion/prompts.ts";
 import type { SonarIssue } from "../sonar/issues.ts";
 import { shortSha, type Fix, type IntakeResult } from "./types.ts";
 
@@ -64,6 +66,28 @@ function adviceLines(brief: AnalystBrief | undefined): string[] {
   // Without a model there was no advice; an older ledger did not record the calls.
   if (brief?.use.source !== "model" || (brief.sonarCalls as AnalystBrief["sonarCalls"] | undefined) === undefined) return [];
   return section("The analyst's advice", [describeSonarCalls(brief.sonarCalls)]);
+}
+
+/** What the repair agent advised, or why Tirion gets the failures alone. */
+function repairAdviceLines(brief: RepairBrief | undefined): string[] {
+  if (brief === undefined) return [];
+  if (!hasAdvice(brief)) {
+    const why = brief.use.reason === undefined ? "" : `: ${code(brief.use.reason)}`;
+    return [`The repair agent gave no advice${why}. Tirion gets the failures alone.`];
+  }
+  const items = [
+    ...(brief.cause === "" ? [] : [`Likely cause: ${code(brief.cause)}`]),
+    ...brief.steps.map((step, index) => `Step ${String(index + 1)}: ${code(step)}`),
+    ...(brief.issueKeys.length === 0 ? [] : [`Issues to fix first: ${brief.issueKeys.map(code).join(", ")}`]),
+    describeSonarCalls(brief.sonarCalls, "The repair agent"),
+  ];
+  return [...section(REPAIR_ADVICE_TITLE, items), "The advice only adds to the failures that Tirion reads; the merge policy decides as without it."];
+}
+
+/** The comment that announces the repair: the pull request goes back to Tirion once. */
+export function repairComment(first: string, brief: RepairBrief | undefined): string {
+  const intro = `Night Audit sends this pull request back to Tirion for one repair: ${code(first)}.`;
+  return [intro, ...repairAdviceLines(brief)].join("\n\n");
 }
 
 export function pullText(fix: PushedFix, sha: string, { subject }: IntakeResult, brief?: AnalystBrief): { title: string; body: string } {

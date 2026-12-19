@@ -77,6 +77,7 @@ Who answered for each agent of Omega: a model, or the fixed rules when there was
 | analyst | 2 | 0 | 2 | 4 | 0 | `claude reported an error` |
 | triage | 2 | 0 | 2 | 2 | 0 | `claude reported an error` |
 | reviewer | 1 | 0 | 1 | 1 | 0 | `claude reported an error` |
+| repair-brief | 0 | 0 | 0 | 0 | 0 |  |
 
 ## Limits of this report
 

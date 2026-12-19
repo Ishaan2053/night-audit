@@ -70,6 +70,7 @@ Who answered for each agent of Omega: a model, or the fixed rules when there was
 | analyst | 2 | 1 | 1 | 4 | 20k | `claude reported an error` |
 | triage | 2 | 1 | 1 | 3 | 21k | `the limit of 12 model calls for this commit is reached` |
 | reviewer | 0 | 0 | 0 | 0 | 0 |  |
+| repair-brief | 0 | 0 | 0 | 0 | 0 |  |
 
 ## Limits of this report
 

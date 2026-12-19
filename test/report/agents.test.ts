@@ -20,7 +20,14 @@ describe("agentRows", () => {
       { name: "analyst", commits: 2, model: 1, rules: 1, calls: 2, tokens: 1000, lastReason: "busy" },
       { name: "triage", commits: 2, model: 0, rules: 3, calls: 0, tokens: 0, lastReason: "second" },
       { name: "reviewer", commits: 1, model: 2, rules: 0, calls: 2, tokens: 200 },
+      { name: "repair-brief", commits: 0, model: 0, rules: 0, calls: 0, tokens: 0 },
     ]);
+  });
+
+  it("counts the repair agent of each repair", () => {
+    const rows = agentRows([{ sha: "a", repairs: [model("repair-brief", 1, 50), rules("repair-brief", "timed out")] }]);
+    expect(rows.map(({ name }) => name)).toEqual(["analyst", "triage", "reviewer", "repair-brief"]);
+    expect(rows[3]).toEqual({ name: "repair-brief", commits: 1, model: 1, rules: 1, calls: 1, tokens: 50, lastReason: "timed out" });
   });
 
   it("does not count an agent that was not needed for a commit as fixed rules", () => {

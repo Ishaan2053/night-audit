@@ -89,6 +89,19 @@ describe("buildReport", () => {
     expect(labels).toContain("CI failed:");
   });
 
+  it.each(["model", "rules"] as const)("shows a repair brief of the %s in the chain and the Agents table", (source) => {
+    const use = { name: "repair-brief", source, calls: 1, tokens: source === "model" ? 70 : 0 };
+    const brief = { use, cause: "", steps: [], issueKeys: [], sonarCalls: [] };
+    const entries = evidenceNight().map((item) =>
+      item.type === "effect" && item.state === "done" && item.key.endsWith(":analyst:repair") ? { ...item, result: { ...(item.result as object), brief } } : item,
+    ) as LedgerEntry[];
+    const report = buildReport(entries, NIGHT);
+    const labels = report.chains.items[1]?.links.map(({ label }) => label);
+    expect(labels).toEqual(["SonarQube issues", "Omega step", "Tirion", "#12", `repair brief: ${source}`, "repaired once", "CI passed", "gate passed", "waiting:"]);
+    expect(report.agentRows.find(({ name }) => name === "repair-brief")).toMatchObject({ commits: 1, [source]: 1, calls: 1 });
+    expect(report.agents).toMatchObject({ runs: 1, calls: 1 });
+  });
+
   it("has one evidence chain per fix with a finding, in the order of the commits", () => {
     const { chains } = buildReport(evidenceNight(), NIGHT);
     const labels = chains.items.map(({ sha, source, links }) => [sha, source, links.map(({ label }) => label)]);

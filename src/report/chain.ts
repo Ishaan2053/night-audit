@@ -86,8 +86,10 @@ function repairLink(view: LedgerView, sha: string, source: FixSource): ChainLink
   const status = view.effectStatus(`${sha}:${source}:repair`);
   if (status.state !== "done") return [];
   // Only `repairFix` records this key.
-  const { state } = status.result as unknown as RepairResult;
-  return [{ label: state === "fixed" ? "repaired once" : "one repair tried" }];
+  const { state, brief } = status.result as unknown as RepairResult;
+  const repaired: ChainLink = { label: state === "fixed" ? "repaired once" : "one repair tried" };
+  // Missing without agents and in older ledgers.
+  return brief === undefined ? [repaired] : [{ label: `repair brief: ${brief.use.source}` }, repaired];
 }
 
 /** Never guessed: what was not read is `not recorded`, and after red CI the gate was not asked. */

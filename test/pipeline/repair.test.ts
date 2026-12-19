@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { AgentAnswer, AgentJob, AgentRunner } from "../../src/agents/run-agent.ts";
 import { CI_TIMEOUT_MS } from "../../src/pipeline/analyst.ts";
 import type { GatekeeperResult } from "../../src/pipeline/types.ts";
 import { buildReport } from "../../src/report/build.ts";
@@ -59,6 +60,33 @@ function repairWrites(world: World, path: string, text: string): void {
     write(request.cwd, path, text);
     return DONE;
   };
+}
+
+/** The repair agent answers; every other agent gives the fixed rules. */
+class RepairAgents implements AgentRunner {
+  readonly jobs: AgentJob<unknown>[] = [];
+
+  ask<T>(job: AgentJob<T>): Promise<AgentAnswer<T>> {
+    this.jobs.push(job);
+    if (job.name !== "repair-brief") return Promise.resolve({ source: "rules", use: { name: job.name, source: "rules", calls: 0, tokens: 0, reason: "not in this test" } });
+    const value = job.parse({ cause: "The new test misses a case", steps: ["Add the case"], issueKeys: ["unknown"] });
+    return Promise.resolve({ source: "model", value, use: { name: job.name, source: "model", calls: 1, tokens: 5 } });
+  }
+
+  askText(): Promise<AgentAnswer<string>> {
+    return Promise.resolve({ source: "rules", use: { name: "text", source: "rules", calls: 0, tokens: 0, reason: "not in this test" } });
+  }
+}
+
+/** Collects the repair prompts and keeps the rest of the work. */
+function repairPrompts(world: World): string[] {
+  const prompts: string[] = [];
+  const work = world.tirion;
+  world.tirion = (request, prompt, call) => {
+    if (isRepairPrompt(prompt)) prompts.push(prompt);
+    return work(request, prompt, call);
+  };
+  return prompts;
 }
 
 describe("a red pull request", { timeout: 60_000 }, () => {
@@ -175,6 +203,44 @@ describe("a red pull request", { timeout: 60_000 }, () => {
     expect(world.state).toMatchObject({ merges: 0, tirionCalls: ["mutants"] });
     expect(parkedReason(world)).toContain(": CI is not green");
     expect(world.ledger.effectStatus(`${sha}:mutator:repair`).state).toBe("none");
+  });
+
+  it("goes back to Tirion with the brief of the repair agent, which the pull request and the report show", async () => {
+    const world = newWorld();
+    const agents = new RepairAgents();
+    world.agents = agents;
+    redUntilRepaired(world, "gate");
+    const prompts = repairPrompts(world);
+    expect(await world.run()).toEqual({ code: 0, err: [] });
+    expect(world.state).toMatchObject({ merges: 1, tirionCalls: ["mutants", "repair"] });
+    const job = agents.jobs.find(({ name }) => name === "repair-brief");
+    expect(job?.input).toContain('"failedConditions":[{"metric":"new_coverage"');
+    expect(prompts[0]).toContain('## Advice from the repair agent\n\n- Likely cause: "The new test misses a case"\n- Step 1: "Add the case"\n');
+    expect(prompts[0]).toContain("## Failed conditions of the quality gate");
+    const comments = world.gh.pulls[0]?.comments.map(({ body }) => body) ?? [];
+    expect(comments.filter((body) => body.includes("back to Tirion for one repair"))).toHaveLength(1);
+    expect(comments.join("\n")).toContain("- Likely cause: `The new test misses a case`");
+    expect(world.ledger.effectStatus(`${sha}:mutator:repair`)).toMatchObject({ result: { brief: { cause: "The new test misses a case", use: { source: "model" } } } });
+
+    const entries = world.ledger.entries();
+    const report = buildReport(entries, nightOf(entries.at(-1)?.at ?? ""));
+    expect(report.chains.items[0]?.links.map(({ label }) => label)).toContain("repair brief: model");
+    expect(report.agentRows.find(({ name }) => name === "repair-brief")).toMatchObject({ commits: 1, model: 1 });
+  });
+
+  it("does the same as before without a model: the fixed prompt goes alone", async () => {
+    const world = newWorld();
+    redUntilRepaired(world, "gate");
+    const prompts = repairPrompts(world);
+    expect(await world.run()).toEqual({ code: 0, err: [] });
+    expect(world.state).toMatchObject({ merges: 1, tirionCalls: ["mutants", "repair"] });
+    expect(prompts[0]).not.toContain("repair agent");
+    expect(world.ledger.effectStatus(`${sha}:mutator:repair`)).not.toMatchObject({ result: { brief: expect.anything() as unknown } });
+    const comments = world.gh.pulls[0]?.comments.map(({ body }) => body) ?? [];
+    expect(comments.find((body) => body.includes("back to Tirion for one repair"))).not.toContain("Advice");
+    const entries = world.ledger.entries();
+    const labels = buildReport(entries, nightOf(entries.at(-1)?.at ?? "")).chains.items[0]?.links.map(({ label }) => label) ?? [];
+    expect(labels.filter((label) => label.startsWith("repair brief"))).toEqual([]);
   });
 
   it("is not repaired with repair: false", async () => {

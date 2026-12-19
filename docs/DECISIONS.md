@@ -1,5 +1,21 @@
 # Decisions
 
+## T96: The reviewer setting says what it does
+
+The comments of the `nightaudit.yml` that `init` writes were checked against the code that reads each key:
+
+- `agents.review`: `not used yet` became the ticket's text; `src/cli/run.ts` creates the reviewer when it is true.
+- `agents.model`: names what needs `claude-plan` (the brief, the triage, the reviewer), since the reviewer
+  is only created with a model.
+- `agents.timeoutSec`: `one call` now says seconds, and that it is a call of `claude`.
+- `agents.maxCallsPerCommit`: the count is of all agents together (`run-agent.ts`).
+- `agents.remember`: says the 30 days of `MEMORY_DAYS` and that it needs no model.
+- `budgets.planWaitHours`: any refusal of the model provider counts, not only a plan limit, and `0` still
+  gives the three short waits (1, 5 and 15 minutes).
+- `report.image`: the picture goes to `report.markdownDir`, not always `reports/`; the README row too.
+- The JSDoc of `NightAuditConfig` said `Not used yet` for `maxCallsPerCommit`, `review`, `remember` and
+  `fuzz`; all are used, so it now says what they do.
+
 ## T95: The run keeps the machine awake
 
 - `src/heartbeat/keep-awake.ts` finds `powershell.exe`, `caffeinate` and `systemd-inhibit` in fixed system

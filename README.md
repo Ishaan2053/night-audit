@@ -381,7 +381,7 @@ block with the command's output, so it cannot go stale.
 | `report.markdownDir` | `reports` | where reports go |
 | `report.slackWebhookEnv` | `NIGHTAUDIT_SLACK_WEBHOOK` | **name** of the variable with the webhook, not the webhook |
 | `report.html` | `true` | also write and commit the HTML page |
-| `report.image` | `true` | Draw `reports/YYYY-MM-DD.png`, a 1200x630 picture of the night, show it in the report, commit it with the report and, for a public repository, show it in Slack |
+| `report.image` | `true` | Draw `<markdownDir>/YYYY-MM-DD.png`, a 1200x630 picture of the night, show it in the report, commit it with the report and, for a public repository, show it in Slack |
 | `agents.model` | `none` | `none` or `claude-plan`: ask Claude through the `claude` command, which must be installed and signed in to a Claude plan. Then the Analyst's brief, the triage and the reviewer can ask it |
 | `agents.claudeModel` | `sonnet` | the Claude model: an alias or a full name |
 | `agents.timeoutSec` | `120` | seconds for one call of `claude` |

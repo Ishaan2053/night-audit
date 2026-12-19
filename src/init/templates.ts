@@ -38,19 +38,19 @@ budgets:
   mutantsPerCommit: 80
   maxAttemptsPerMutant: 2
   mutationWorkers: 2
-  planWaitHours: 6 # how long to wait when the model plan has reached its limit
+  planWaitHours: 6 # hours to wait for a model provider that refuses, such as at a plan limit; 0: three short waits, 21 minutes in all
 report:
   markdownDir: reports
   slackWebhookEnv: NIGHTAUDIT_SLACK_WEBHOOK # the variable's name, not the webhook
   html: true
-  image: true # a 1200x630 picture of the night, reports/<night>.png
+  image: true # a 1200x630 picture of the night, <markdownDir>/<night>.png
 agents:
-  model: none # none | claude-plan (asks Claude through the claude command, on your plan)
+  model: none # none | claude-plan (asks Claude through the claude command, on your plan; the brief, the triage and the reviewer need it)
   claudeModel: sonnet
-  timeoutSec: 120 # one call
-  maxCallsPerCommit: 12 # model calls, then the fixed rules decide
-  review: true # not used yet
-  remember: true # skip mutants that Tirion could not kill on an earlier night
+  timeoutSec: 120 # seconds for one call of claude
+  maxCallsPerCommit: 12 # model calls of all agents together, then the fixed rules decide
+  review: true # a second agent reviews Tirion's change before the pull request; advises, never blocks
+  remember: true # for 30 days, skip mutants that Tirion could not kill on an earlier night; needs no model
 fuzz: # property tests that Tirion writes for changed functions; off by default
   enabled: false
   maxFunctions: 3 # functions per commit

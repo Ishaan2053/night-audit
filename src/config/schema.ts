@@ -45,14 +45,14 @@ export interface NightAuditConfig {
     claudeModel: string;
     /** Limit of one call. */
     timeoutSec: number;
-    /** Not used yet. */
+    /** Model calls per commit, of all agents together; then the fixed rules decide. */
     maxCallsPerCommit: number;
-    /** Not used yet. */
+    /** With a model, a second agent reviews each finished fix. It advises, never blocks. */
     review: boolean;
-    /** Not used yet. */
+    /** Skip for 30 days the mutants that Tirion could not kill on an earlier night. Needs no model. */
     remember: boolean;
   };
-  /** Property tests that Tirion writes for changed functions. Not used yet. */
+  /** Property tests that Tirion writes for changed functions. Off by default. */
   fuzz: {
     enabled: boolean;
     /** Most functions to write properties for, per commit. */

@@ -30,29 +30,38 @@ With `fuzz.enabled`, Tirion also writes property tests (fast-check or Hypothesis
 as the last job of the Fixer. Only a property that fails twice is reported, as a suspected bug. This is off
 by default, because a wrong property is a false alarm.
 
-## The six agents
+## Six stages, three agents
 
-The pipeline is a checkpointed Omega workflow with one step per commit and stage. The Fixer asks a
-model; with `agents.model: claude-plan` the Analyst and the Fixer can ask one too, but only for advice that
-Tirion reads: the Analyst writes a brief, and the Fixer has a triage agent rank the surviving mutants, name
-what of `scope.mustNeverBreak` each may break and say which are likely equivalent. The triage changes
-only the order and text of Tirion's prompt and the attempts of a likely equivalent mutant; it never
-hides a survivor. With `agents.review: true` (the default when there is a model), a second agent then reads each
-finished fix: Tirion's prompt and answer, the diff, and facts that Night Audit's own checks wrote. It approves,
-objects or is unsure; that is shown on the pull request and in the report, and never changes the merge. The issues
-and the lines that may change always come from fixed code, as do the decisions of the other agents, so they do not
-depend on a prompt.
+The pipeline is a checkpointed Omega workflow with six stages and one step per commit and stage. Intake,
+Mutator, Gatekeeper and Reporter are fixed code. The Fixer runs Tirion, which writes the tests and fixes. The
+Analyst collects the SonarQube issues in fixed code. Besides that, three Omega agents ask a model for advice,
+and only those three: the analyst brief, the mutant triage and the reviewer.
 
-Three agents can ask a model: the Analyst's brief (`analyst`), the Fixer's `triage` and the second agent
-(`reviewer`). When the model fails, times out, gives no usable answer or the limit of `agents.maxCallsPerCommit` is reached, the
+| Agent | May decide | May not decide | File |
+|---|---|---|---|
+| Analyst brief (`analyst`) | The order of the issues, why each matters and an approach; test gaps and duplication, kept only when it really called that SonarQube tool | Which issues are fixed, which lines may change | `src/agents/analyst-brief.ts` |
+| Mutant triage (`triage`) | The order of the surviving mutants, what of `scope.mustNeverBreak` each may break, which are likely equivalent (fewer attempts for those) | To hide or drop a survivor, which lines may change | `src/agents/triage.ts` |
+| Reviewer (`reviewer`) | Approve, object or be unsure about a finished fix; with an objection, send the work back to Tirion once | To block or allow a merge, to relax a rule | `src/review/reviewer.ts` |
+
+The brief and the triage change only the order and text of Tirion's prompt. With `agents.review: true` (the
+default when there is a model) the reviewer reads each finished fix: Tirion's prompt and answer, the diff, and facts
+that Night Audit's own checks wrote. Its verdict is shown on the pull request and in the report.
+
+The decisions that matter are fixed code, on purpose: which lines may change (`src/pipeline/fix-checks.ts`,
+`src/pipeline/test-rules.ts`) and what merges (`src/pipeline/guardrails.ts`, `src/pipeline/gatekeeper.ts`). The
+result of a night must not depend on a prompt: the same commit, tests and quality gate give the same merge,
+whatever a model says.
+
+The agents are off unless `agents.model: claude-plan`. `nightaudit init` writes `agents.model: none`; the demo
+forks set `claude-plan` ([docs/FORKS.md](docs/FORKS.md)). When the model fails, times out, gives no usable answer or the limit of `agents.maxCallsPerCommit` is reached, the
 fixed rules decide instead: no brief, the survivors in the Mutator's order without labels, and a fix that is marked
 `not reviewed`. The commit goes on; the reason is kept in the ledger and shown in the report's **Agents** table.
-With `agents.model: none` no agent is asked at all.
+With `agents.model: none` no agent is asked at all, and the fixed rules decide alone.
 The brief records every SonarQube MCP call of the Analyst's agent, keeps a test gap or duplication only when the agent
 really called the tool for that file, and shows the calls in Tirion's prompt, the pull request, the report's evidence
 chain and the trace.
 
-| Agent | Job | Works with |
+| Stage | Job | Works with |
 |---|---|---|
 | Intake | Lists the commits on `main` since the last audited one and finds their lines in the current `main` | git |
 | Analyst | Collects the SonarQube issues on those lines | SonarQube |
@@ -495,8 +504,10 @@ Each `nightaudit run` writes Omega's events of the workflow and of the agents to
 `.nightaudit/traces/<night>.json` in the audited repository: one file per night, continued by a second run or after
 a restart. The events hold no prompts, answers or tool arguments. The file is never committed.
 
-With `FI_API_KEY` and `FI_SECRET_KEY` in `~/.nightaudit.env`, the same events also go to Future AGI;
-`FI_PROJECT_NAME=night-audit` names the project there. A trace that cannot be written or sent is logged and never
+With `FI_API_KEY` and `FI_SECRET_KEY` in `~/.nightaudit.env`, the same events also go to Future AGI
+(`src/trace.ts`); `FI_PROJECT_NAME=night-audit` names the project there. Omega sends prompts, answers and tool
+input and output there only with `OMEGA_FI_CAPTURE_CONTENT=1`; content capture is off by default, and Night
+Audit does not turn it on. A trace that cannot be written or sent is logged and never
 fails the audit.
 
 ## The pull-the-plug drill

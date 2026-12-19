@@ -88,3 +88,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T93 | Third demo fork: pathe | 2026-12-19 00:14:33 | sess_a4bca4cecf6ee5c2 | 1 |
 | T85 | Honest labels in the report | 2026-12-19 00:40:21 | sess_f776e9093f674382 | 1 |
 | T86 | The analyst shows which SonarQube tools it called | 2026-12-19 01:05:51 | sess_e3c5452faa1792da | 1 |
+| T87 | README says what the agents really are | 2026-12-19 01:22:25 | sess_9df7201014004209 | 1 |

@@ -1,5 +1,15 @@
 # Decisions
 
+## T87: README says what the agents really are
+
+- The README section is now "Six stages, three agents": four stages are fixed code, the Fixer runs Tirion, and
+  only the analyst brief, the mutant triage and the reviewer ask a model. Which lines may change and what merges
+  stay fixed code, so the result does not depend on a prompt.
+- Amends T37: traces hold no prompts or answers. Neither the local trace file nor Future AGI gets content unless
+  `OMEGA_FI_CAPTURE_CONTENT=1`, which Omega reads and Night Audit never sets (`src/trace.ts`).
+- The README had no table of contents and no link to the old anchor `#the-six-agents`, so no link changed.
+- `test/docs/readme.test.ts` checks that the README's table names exactly these three agents.
+
 ## T86: The analyst shows which SonarQube tools it called
 
 - Amends T40: a test gap needs an **answered** call of `sonar_coverage` for its file, a duplication one of
@@ -775,7 +785,9 @@
 - `claude` is looked up at the first job. If it is missing, each job ends with `rules` and the run goes on.
 - The flags come from `claude --help` of 2.1.351. The real command was not called while building; see the live test
   in `docs/ACCEPTANCE.md`.
-- With the `FI_` keys set, the traces of these agents go to Future AGI like those of the workflow, with the prompts.
+- With the `FI_` keys set, the traces of these agents go to Future AGI like those of the workflow. They hold no
+  prompts or answers: Omega's content capture is off unless `OMEGA_FI_CAPTURE_CONTENT=1` (T87; see `src/trace.ts`
+  and `futureagi-tracing.d.ts` of `@future-agi/omega-core`).
 
 ## T36: Preview the replay supply
 

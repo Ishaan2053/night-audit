@@ -49,6 +49,14 @@ describe("README.md", () => {
     expect(readme).toContain(usage);
   });
 
+  it("names exactly three agents that ask a model", () => {
+    const section = readme.split("## Six stages, three agents")[1]?.split("\n## ")[0] ?? "";
+    const agents = [...section.matchAll(/^\| [^|]+ \(`(\w+)`\) \|/gm)].map((match) => match[1]);
+    expect(agents).toEqual(["analyst", "triage", "reviewer"]);
+    expect(readme).not.toContain("six agents");
+    expect(readme).not.toContain("The Fixer asks a");
+  });
+
   const config = parseConfig({ repo: "acme/shop", sonar: { organization: "acme", projectKey: "acme_shop" } });
   it.each(flatten(config))("documents the config key %s", (key) => {
     expect(readme).toContain(`\`${key}\``);

@@ -26,6 +26,8 @@ describe("renderRunLog", () => {
     expect(render([beat("20:00", "start", { hours: 7 }), beat("20:01"), beat("20:02", "beat", { doing: "abc1234 fixer" }), beat("20:03", "end")])).toBe(
       `# Night Audit run log, night of 2026-12-18
 
+**Ran for 3 min**, from 2026-12-18 20:00:00 to 2026-12-18 20:03:00: 0 restarts after an interruption, 0 gaps longer than 3 min.
+
 Written by the run itself. Times are local (UTC+00:00).
 
 - Ended: 2026-12-18 20:03:00
@@ -123,7 +125,8 @@ No step was started.
     const runLog = (entries: LedgerEntry[]): string =>
       renderRunLog({ night: REPORT_NIGHT, beats: [], entries, redact: (text) => text });
     const lines = runLog(busyNightWithAgents()).split("\n");
-    expect(lines.slice(4, 10)).toEqual([
+    expect(lines[2]).toBe("No heartbeat");
+    expect(lines.slice(6, 12)).toEqual([
       "- No heartbeat",
       "- Longest time without a restart or gap: 0 s",
       "- Restarts after an interruption: 0",
@@ -153,6 +156,68 @@ No step was started.
       ].join("\n"),
     );
     expect(runLog(busyNight())).not.toContain("## Agents");
+  });
+
+  it("opens with how long the run lasted, with its restarts and gaps", () => {
+    const headline = (beats: Beat[]): string | undefined => render(beats).split("\n")[2];
+    expect(headline([beat("20:00", "start"), beat("20:01"), beat("20:02", "start"), beat("20:10"), beat("20:11"), beat("21:35", "end")])).toBe(
+      "**Ran for 1 h 35 min**, from 2026-12-18 20:00:00 to 2026-12-18 21:35:00: 1 restarts after an interruption, 2 gaps longer than 3 min.",
+    );
+    expect(headline([beat("20:00", "start"), beat("20:01"), beat("20:02", "end")])).toBe(
+      "**Ran for 2 min**, from 2026-12-18 20:00:00 to 2026-12-18 20:02:00: 0 restarts after an interruption, 0 gaps longer than 3 min.",
+    );
+    expect(headline([])).toBe("No heartbeat");
+  });
+
+  describe("collapses quick steps", () => {
+    const seconds = (from: number): string => new Date(Date.parse(at("20:00")) + from * 1000).toISOString();
+    /** A step of commit `sha` that starts `from` seconds after 20:00 and takes `took` seconds. */
+    const step = (sha: string, stage: string, from: number, took: number, end: "done" | "parked" = "done"): LedgerEntry[] => {
+      const key = `${sha}000:${stage}`;
+      const ended: LedgerEntry =
+        end === "done" ? { at: seconds(from + took), type: "step", key, state: "done", result: {} } : { at: seconds(from + took), type: "step", key, state: "parked", reason: "why" };
+      return [{ at: seconds(from), type: "step", key, state: "started" }, ended];
+    };
+    const quick = (shas: string[], from = 0): LedgerEntry[] =>
+      shas.flatMap((sha, index) => [...step(sha, "intake", from + index * 4, 1), ...step(sha, "analyst", from + index * 4 + 2, 2)]);
+    const rows = (entries: LedgerEntry[]): string[] => render([beat("20:00", "start")], entries).split("\n").filter((line) => line.startsWith("| 2026"));
+
+    it("makes one row of six quick steps of three commits", () => {
+      expect(rows(quick(["aaaaaaa", "bbbbbbb", "ccccccc"]))).toEqual([
+        "| 2026-12-18 20:00:00 | 2026-12-18 20:00:12 | 9 s | 6 quick steps (aaaaaaa, bbbbbbb, ccccccc) | done |",
+      ]);
+    });
+
+    it("splits them at a slow step, and keeps a single quick step as its own row", () => {
+      const entries = [...quick(["aaaaaaa", "bbbbbbb"]), ...step("bbbbbbb", "fixer", 8, 10), ...step("ccccccc", "intake", 18, 1)];
+      expect(rows(entries)).toEqual([
+        "| 2026-12-18 20:00:00 | 2026-12-18 20:00:08 | 6 s | 4 quick steps (aaaaaaa, bbbbbbb) | done |",
+        "| 2026-12-18 20:00:08 | 2026-12-18 20:00:18 | 10 s | bbbbbbb fixer | done |",
+        "| 2026-12-18 20:00:18 | 2026-12-18 20:00:19 | 1 s | ccccccc intake | done |",
+      ]);
+    });
+
+    it("never collapses a parked step", () => {
+      const entries = [...quick(["aaaaaaa"]), ...step("bbbbbbb", "gatekeeper", 4, 1, "parked"), ...quick(["ccccccc"], 6)];
+      expect(rows(entries)).toEqual([
+        "| 2026-12-18 20:00:00 | 2026-12-18 20:00:04 | 3 s | 2 quick steps (aaaaaaa) | done |",
+        "| 2026-12-18 20:00:04 | 2026-12-18 20:00:05 | 1 s | bbbbbbb gatekeeper | parked: `why` |",
+        "| 2026-12-18 20:00:06 | 2026-12-18 20:00:10 | 3 s | 2 quick steps (ccccccc) | done |",
+      ]);
+    });
+
+    it("names at most five commits", () => {
+      const shas = ["1111111", "2222222", "3333333", "4444444", "5555555", "6666666", "7777777"];
+      expect(rows(quick(shas))[0]).toContain("| 14 quick steps (1111111, 2222222, 3333333, 4444444, 5555555, +2 more) | done |");
+    });
+
+    it("names no commit for quick steps of a batch", () => {
+      const batch = (from: number): LedgerEntry[] => [
+        { at: seconds(from), type: "step", key: "batch-aaa:reporter", state: "started" },
+        { at: seconds(from + 1), type: "step", key: "batch-aaa:reporter", state: "done", result: {} },
+      ];
+      expect(rows([...batch(0), ...batch(2)])[0]).toContain("| 2 quick steps | done |");
+    });
   });
 
   it("says why a run failed", () => {

@@ -7,6 +7,7 @@ import { nightOf } from "../report/night.ts";
 import { MAX_SILENCE_MS, type Beat } from "./beats.ts";
 import { clockTime, duration, localTime, utcOffset } from "./format.ts";
 import { cleanedText } from "./leftovers.ts";
+import { quickLabel, stepRows, type StepRow } from "./quick-steps.ts";
 import { stepRuns, type StepRun } from "./steps.ts";
 
 export interface RunLogInput {
@@ -92,6 +93,20 @@ function stepRow(step: StepRun, redact: RunLogInput["redact"]): string {
   return `| ${localTime(startedAt)} | ${endedAt === undefined ? "" : localTime(endedAt)} | ${took} | ${label} | ${resultText(step, redact)} |`;
 }
 
+function rowText(row: StepRow, redact: RunLogInput["redact"]): string {
+  if (row.kind === "step") return stepRow(row.step, redact);
+  return `| ${localTime(row.startedAt)} | ${localTime(row.endedAt)} | ${duration(row.tookMs)} | ${quickLabel(row)} | done |`;
+}
+
+/** How long the run lasted, from the first to the last beat of the night. */
+function headline({ beats }: RunLogInput, { restarts, gaps }: Timeline): string {
+  const first = beats[0];
+  const last = beats.at(-1);
+  if (first === undefined || last === undefined) return "No heartbeat";
+  const span = `**Ran for ${duration(between(first, last))}**, from ${localTime(first.at)} to ${localTime(last.at)}`;
+  return `${span}: ${String(restarts)} restarts after an interruption, ${String(gaps)} gaps longer than ${duration(MAX_SILENCE_MS)}.`;
+}
+
 /** The same lines as in the report, from the commits that the night finished. */
 function reportItems({ entries, night }: RunLogInput): string[] {
   const report = buildReport(entries, night);
@@ -132,9 +147,10 @@ export function renderRunLog(input: RunLogInput): string {
   const timeline = readTimeline(input);
   const steps = stepRuns(entries).filter(({ startedAt }) => nightOf(startedAt) === night);
   const zone = beats[0] === undefined ? "" : ` (${utcOffset(beats[0].at)})`;
-  const table = ["| Started | Ended | Took | Step | Result |", "|---|---|---|---|---|", ...steps.map((step) => stepRow(step, redact))];
+  const table = ["| Started | Ended | Took | Step | Result |", "|---|---|---|---|---|", ...stepRows(steps).map((row) => rowText(row, redact))];
   const blocks = [
     `# Night Audit run log, night of ${night}`,
+    headline(input, timeline),
     `Written by the run itself. Times are local${zone}.`,
     summary(input, timeline).join("\n"),
     "## Run",

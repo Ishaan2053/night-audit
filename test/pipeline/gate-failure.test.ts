@@ -103,6 +103,8 @@ function fakeDeps({ logs = {}, gate = { status: "passed", conditions: [] }, issu
       },
       qualityGate: () => Promise.resolve(gate),
       newIssues: () => Promise.resolve(issues),
+      issueStates: () => Promise.resolve(new Map()),
+      newHotspots: () => Promise.resolve([]),
     },
   };
 }

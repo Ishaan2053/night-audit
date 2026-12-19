@@ -1,5 +1,35 @@
 # Decisions
 
+## T90: SonarQube confirms the fixes, and security hotspots
+
+- `SonarClient.issueStates(keys)` sends `GET api/issues/search` with `issues=<keys>` and `ps=500`, at most 500
+  keys per request, so one page holds every answer. `statuses` is deprecated and not sent. `issueStatus` (SonarQube
+  Cloud) is read first: `FIXED` is `closed`, `OPEN` and `CONFIRMED` are `open`. Without it, `resolution` `FIXED`
+  or `REMOVED` is `closed`, no resolution with status `OPEN`, `CONFIRMED` or `REOPENED` is `open`. Everything
+  else, also `ACCEPTED` and `FALSE_POSITIVE`, is `unknown`: that is a person's word, not a fix. A key that
+  SonarQube does not return (its housekeeping removes closed issues after some days) is `unknown`.
+- `confirmFixes` (`src/pipeline/confirm.ts`) runs at the start of the Reporter step, and also before the report
+  of a run without one (a quiet night), since the night after a merge may have no commits. It asks about every
+  issue of a merged `analyst` fix (merge effect on this night or the night before) that has no `closed` answer
+  yet and no answer this night. Each answer is the effect `${night}:${issueKey}:confirmed` with the commit, the
+  merge night, rule, file, line and link. No answer from SonarQube records nothing and only logs, so the next
+  run asks again; the Reporter never parks for it.
+- Not in the ticket: an `open` answer on the night of the merge counts as waiting. The Reporter runs minutes
+  after the merge, usually before SonarQube analysed the merge commit, so `open` then says nothing. Only an
+  `open` on the night after the merge goes to Needs you. Waiting for the analysis of the merge commit was not
+  chosen: it would add up to 30 minutes per merge to the Reporter.
+- The report counts the issues of the night's commits: found, confirmed closed (merged fix and a `closed`
+  answer), waiting (fix waiting, or merged without a `closed` or decisive `open` answer). What SonarQube said this
+  night about the fixes of the night before is added after a `;` on the same line.
+- `SonarClient.newHotspots(touched)` sends `GET api/hotspots/search` with `projectKey`, `sinceLeakPeriod=true`,
+  `status=TO_REVIEW`, `files` and pages of 500. It has no `branch` on SonarQube Cloud, so only the Analyst calls
+  it, for `main`. It keeps hotspots on touched lines with the same rule as the issues (`touches` in
+  `src/sonar/issues.ts`). The rule is `ruleKey` in Cloud's reply. A failed hotspot search logs and goes on with
+  none: the hotspots only inform a person.
+- Hotspots are stored in the Analyst's result (`hotspots`), passed to the analyst brief as `securityHotspots`
+  with an instruction not to have them changed, never given to Tirion, and listed under Needs you.
+- Links go to `https://sonarcloud.io` (`src/sonar/links.ts`): the Free plan has no other host.
+
 ## T89: An agent writes the repair brief after a failed gate
 
 - `src/agents/repair-brief.ts` (`repair-brief`) runs through `askAgent` like the analyst brief. Input: the

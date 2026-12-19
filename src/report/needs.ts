@@ -1,4 +1,4 @@
-import type { NightReport, ReportedPull, ReportedSurvivor, SuspectedBug } from "./build.ts";
+import type { NightReport, ReportedHotspot, ReportedOpenIssue, ReportedPull, ReportedSurvivor, SuspectedBug } from "./build.ts";
 
 type Parked = NightReport["parked"][number];
 
@@ -15,6 +15,10 @@ export interface NeedsYou {
   parked: Parked[];
   /** Survivors that may break a `mustNeverBreak` item and that no agent called equivalent. */
   survivors: ReportedSurvivor[];
+  /** SonarQube issues still open after their fix was merged. */
+  issues: ReportedOpenIssue[];
+  /** New security hotspots on changed lines: only a person can review them. */
+  hotspots: ReportedHotspot[];
   /** Fixed lines about the outputs of the night, such as the Slack message. */
   notes: string[];
 }
@@ -67,10 +71,16 @@ export function needsYou(report: NightReport): NeedsYou {
     return reason === undefined ? { pull } : { pull, parked: reason.join(SEPARATOR) };
   });
   const notes = report.slackUncertain ? [SLACK_UNCERTAIN] : [];
-  return { bugs: report.bugs, pulls, parked, survivors: survivorsForYou(report), notes };
+  const { openIssues: issues, hotspots } = report;
+  return { bugs: report.bugs, pulls, parked, survivors: survivorsForYou(report), issues, hotspots, notes };
 }
 
 /** How many items `needsYou` has. */
-export function needsCount({ bugs, pulls, parked, survivors, notes }: NeedsYou): number {
-  return bugs.length + pulls.length + parked.length + survivors.length + notes.length;
+export function needsCount({ bugs, pulls, parked, survivors, issues, hotspots, notes }: NeedsYou): number {
+  return [bugs, pulls, parked, survivors, issues, hotspots, notes].reduce((total, items) => total + items.length, 0);
+}
+
+/** Such as `src/a.ts:3`, or only the path for an item about the whole file. */
+export function placeOf({ path, line }: { path: string; line?: number | undefined }): string {
+  return line === undefined ? path : `${path}:${String(line)}`;
 }

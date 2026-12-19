@@ -17,6 +17,7 @@ import { newLimit, planLimit, type TimeLimit } from "../heartbeat/planned-end.ts
 import { LedgerLockedError } from "../ledger/lock.ts";
 import { LEDGER_FILE, openLedger } from "../ledger/ledger.ts";
 import { retryParkedByMachine } from "../pipeline/auto-retry.ts";
+import { confirmFixes } from "../pipeline/confirm.ts";
 import { runPipeline } from "../pipeline/run.ts";
 import type { PipelineDeps } from "../pipeline/types.ts";
 import { watch, type WatchResult } from "../pipeline/watch.ts";
@@ -180,6 +181,8 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
     // Not a step of the workflow: one night can have many workflows, but has one report.
     // The finished commits can also be those of a run that was killed before it reported them.
     if (isQuiet || unreportedNights(ledger.entries()).length > 0) {
+      // Also on a night without a Reporter step: last night's fixes are confirmed tonight. Once per night.
+      await confirmFixes(deps);
       const { send, toPng, notice } = overrides;
       await publishReports({ config, secrets, git, ledger, clock, log, send, toPng, gh, notice, repoUrl: overrides.repoUrl });
     }

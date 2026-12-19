@@ -426,8 +426,14 @@ With every policy, also `none`, Night Audit pushes its report and its run log st
   posting to Slack, the message is not sent again and **Needs you** says `The Slack message may not have been
   posted; check the channel.`, without failing the night. Then come the facts, among them
   **Time used** (`working 1 h 40 min, waiting 55 min`: the budget's minutes, and the rest of the time between start
-  and end of the commits' steps), and the other sections. SonarQube issues count as "with a fix merged", not
-  fixed, since SonarQube is not asked again after the merge. **Commits audited** says who wrote them, such as
+  and end of the commits' steps), and the other sections. An issue counts as fixed only when SonarQube itself
+  says so: at the start of the Reporter, Night Audit asks SonarQube (`api/issues/search` with the issue keys)
+  about every issue with a fix merged this night or the night before, once per night, and records the answer
+  in the ledger. The line reads `SonarQube issues: 3 found, 2 fixed and confirmed closed by SonarQube, 1
+  waiting`. An issue that SonarQube still has open the night after its fix was merged goes to **Needs you** with
+  its link. New security hotspots on changed lines of `main` (`api/hotspots/search`, status `TO_REVIEW`) are
+  listed under **Needs you** with their probability, rule, file and line and a link: a person reviews them,
+  Tirion is never asked to change them. The Analyst's agent sees them as context. **Commits audited** says who wrote them, such as
   `31 (15 human, 16 bot)`: only coding agents (Claude, Codex, Cursor, Aider, OpenHands, Copilot's coding agent,
   Devin, Jules, Tirion) count as agent-written; Renovate, Dependabot, `github-actions[bot]` and other `[bot]`
   authors count as `bot`, and the commit list shows `(bot)`. A person's commit with an agent as co-author is
@@ -649,6 +655,11 @@ nightaudit replay --once                    # one more commit, then stop
 | Environments | Linux, macOS, Windows through WSL2 | native Windows |
 
 - The free plan of SonarQube Cloud analyses only `main` and pull requests that target it.
+- SonarQube's word on a merged fix is asked for on the night of the merge and the night after. An answer of
+  `open` on the night of the merge counts as waiting, since SonarQube may not have analysed the merge yet; an
+  issue that SonarQube no longer returns, or that a person marked as accepted or a false positive, stays
+  waiting. Security hotspots are read for `main` only: `api/hotspots/search` on SonarQube Cloud has no branch or
+  pull request parameter.
 - Lines that a later commit replaced are not audited.
 - Some mutants cannot be killed, because they do not change what the code does. They cost
   `maxAttemptsPerMutant` attempts and are reported as not killed.

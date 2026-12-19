@@ -27,7 +27,7 @@ A suspected bug is a new test that fails on the current code. It was not edited 
 | Commits audited | 3 (1 human, 1 agent-written, 1 unknown), 1 not finished yet |
 | Mutants | 22 generated, 18 killed, 3 survived, 1 inconclusive |
 | New tests | 1 pull request, 1 merged, killing 1 surviving mutant |
-| SonarQube issues | 1 found, 0 with a fix merged, 1 with a fix waiting |
+| SonarQube issues | 1 found, 0 fixed and confirmed closed by SonarQube, 1 waiting |
 | Pull requests waiting | 1 |
 | Suspected bugs | 1 |
 | Commits parked | 2 |

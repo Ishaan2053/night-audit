@@ -1,6 +1,9 @@
 import type { FileRanges } from "../adapters/types.ts";
 import { writeBrief, type AnalystBrief } from "../agents/analyst-brief.ts";
+import { createRedactor } from "../report/redact.ts";
+import type { SonarHotspot } from "../sonar/hotspots.ts";
 import type { SonarIssue } from "../sonar/issues.ts";
+import { describeError } from "./failure.ts";
 import { resultOf, type AnalystResult, type PipelineDeps, type StageContext } from "./types.ts";
 
 /** For the analysis of `main`, and for CI and the analysis of a pull request. */
@@ -16,7 +19,12 @@ function changesSource({ adapters, git }: PipelineDeps, files: readonly FileRang
 }
 
 /** Asks the Analyst's agent for advice. Undefined when there is nothing to advise on. */
-async function askForBrief(context: StageContext, issues: SonarIssue[], files: FileRanges[]): Promise<AnalystBrief | undefined> {
+async function askForBrief(
+  context: StageContext,
+  issues: SonarIssue[],
+  files: FileRanges[],
+  hotspots: SonarHotspot[],
+): Promise<AnalystBrief | undefined> {
   const { deps, sha } = context;
   const { agents, sonarMcp, config, log } = deps;
   if (agents === undefined) return undefined;
@@ -29,6 +37,7 @@ async function askForBrief(context: StageContext, issues: SonarIssue[], files: F
     branch: config.mainBranch,
     issues,
     files,
+    hotspots,
   });
   const { source, reason } = brief.use;
   // Advice only: without it, the fixed rules decide and the commit goes on.
@@ -37,7 +46,20 @@ async function askForBrief(context: StageContext, issues: SonarIssue[], files: F
   return brief;
 }
 
-/** Asks SonarQube for the issues on the lines of the commit, and an agent for advice on them. */
+/**
+ * The hotspots on the lines of the commit. They are only for a person, so without an answer the commit
+ * goes on with none.
+ */
+async function readHotspots({ sonar, log, redact = createRedactor() }: PipelineDeps, files: FileRanges[]): Promise<SonarHotspot[]> {
+  try {
+    return await sonar.newHotspots(files);
+  } catch (error) {
+    log(`analyst: no security hotspots: ${redact(describeError(error))}`);
+    return [];
+  }
+}
+
+/** Asks SonarQube for the issues and hotspots on the lines of the commit, and an agent for advice on them. */
 export async function analystStage(context: StageContext): Promise<AnalystResult> {
   const { config, sonar } = context.deps;
   const { base, files } = resultOf(context, "intake");
@@ -46,6 +68,9 @@ export async function analystStage(context: StageContext): Promise<AnalystResult
   // The line numbers in `files` are those of `base`.
   await sonar.waitForAnalysis(target, base, CI_TIMEOUT_MS);
   const issues = await sonar.newIssues(target, files);
-  const brief = await askForBrief(context, issues, files);
-  return brief === undefined ? { issues } : { issues, brief, agents: [brief.use] };
+  // Only on `main`: the hotspot search has no pull requests.
+  const hotspots = await readHotspots(context.deps, files);
+  const brief = await askForBrief(context, issues, files, hotspots);
+  const found = { issues, ...(hotspots.length > 0 && { hotspots }) };
+  return brief === undefined ? found : { ...found, brief, agents: [brief.use] };
 }

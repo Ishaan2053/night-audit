@@ -1,7 +1,7 @@
-import type { NightReport, ReportedSurvivor, SuspectedBug } from "./build.ts";
+import type { NightReport, ReportedHotspot, ReportedOpenIssue, ReportedSurvivor, SuspectedBug } from "./build.ts";
 import { facts, FIX_KIND, isQuiet, QUIET, triedText, type Fact } from "./content.ts";
 import { headline } from "./headline.ts";
-import { needsCount, needsYou, type WaitingPull } from "./needs.ts";
+import { needsCount, needsYou, placeOf, type WaitingPull } from "./needs.ts";
 
 /** Slack's limits for one message of blocks, from its Block Kit reference. */
 export const SLACK_LIMITS = {
@@ -109,14 +109,25 @@ function survivorLine(survivor: ReportedSurvivor): string {
   return `• Surviving mutant: ${code(`${file}:${String(line)}`)} in ${code(commit)}, may break ${code(mayBreak)}: ${escape(triedText(survivor))}`;
 }
 
-/** Bugs first, then pull requests, parked commits and survivors. Whole lines are dropped to stay within a section. */
+function openIssueLine(issue: ReportedOpenIssue): string {
+  return `• SonarQube issue still open after its fix: ${link(issue.url, issue.key)} ${code(issue.rule)} at ${code(placeOf(issue))} from ${code(issue.sha)}`;
+}
+
+function hotspotLine(hotspot: ReportedHotspot): string {
+  const { key, url, rule, sha, vulnerabilityProbability } = hotspot;
+  const where = `${code(rule)} at ${code(placeOf(hotspot))} in ${code(sha)}`;
+  return `• Security hotspot to review: ${link(url, key)} (${outside(vulnerabilityProbability.toLowerCase())} probability) ${where}`;
+}
+
+/** Bugs first, then pull requests, parked commits, survivors, issues and hotspots. Whole lines are dropped to stay within a section. */
 function needsBlock(report: NightReport): SlackBlock | undefined {
   const needs = needsYou(report);
   const total = needsCount(needs);
   if (total === 0) return undefined;
   const notes = needs.notes.map((note) => `• ${escape(note)}`);
   const survivors = needs.survivors.map(survivorLine);
-  const all = [...needs.bugs.map(bugLine), ...needs.pulls.map(pullLine), ...needs.parked.map(parkedLine), ...survivors, ...notes];
+  const sonar = [...needs.issues.map(openIssueLine), ...needs.hotspots.map(hotspotLine)];
+  const all = [...needs.bugs.map(bugLine), ...needs.pulls.map(pullLine), ...needs.parked.map(parkedLine), ...survivors, ...sonar, ...notes];
   const render = (shown: number): string => {
     const more = total - shown;
     const tail = more > 0 ? [`+${String(more)} more in the report`] : [];

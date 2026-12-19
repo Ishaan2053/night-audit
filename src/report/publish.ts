@@ -36,12 +36,14 @@ export interface PublishDeps {
   gh?: Gh | undefined;
   /** Shown in the report, such as that this is a demo. */
   notice?: string | undefined;
+  /** What made the report, from `formatProvenance`. Its last line; not in Slack. */
+  provenance?: string | undefined;
   /** Where links to the repository point. `https://github.com/<repo>` by default. */
   repoUrl?: string | undefined;
 }
 
 /** What a commit to `main` needs. */
-export type CommitDeps = Omit<PublishDeps, "secrets" | "send" | "toPng" | "gh" | "notice">;
+export type CommitDeps = Omit<PublishDeps, "secrets" | "send" | "toPng" | "gh" | "notice" | "provenance">;
 
 /** Where a text of the night was committed. */
 export interface Committed {
@@ -203,7 +205,11 @@ async function publishNight(deps: PublishDeps, night: string): Promise<string[]>
   const known = Object.values(secrets) as (string | undefined)[];
   const report = buildReport(ledger.entries(), night, known);
   // Only the ledger up to this night, so the same night keeps the same text and effect key.
-  const options: RenderOptions = { trends: buildTrends(ledger.entries(), night, known), ...(deps.notice !== undefined && { notice: deps.notice }) };
+  const options: RenderOptions = {
+    trends: buildTrends(ledger.entries(), night, known),
+    ...(deps.notice !== undefined && { notice: deps.notice }),
+    ...(deps.provenance !== undefined && { provenance: deps.provenance }),
+  };
   const problems: string[] = [];
   const attempt = async <T>(what: string, work: () => T | Promise<T>): Promise<T | undefined> => {
     try {

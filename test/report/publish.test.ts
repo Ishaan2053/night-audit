@@ -8,8 +8,9 @@ import { LEDGER_FILE } from "../../src/ledger/ledger.ts";
 import { renderHtml } from "../../src/report/html.ts";
 import { SLACK_UNCERTAIN } from "../../src/report/needs.ts";
 import { NO_FONT, type SvgToPng } from "../../src/report/png.ts";
+import { formatProvenance } from "../../src/report/provenance.ts";
 import { rawUrl } from "../../src/report/publish.ts";
-import { CONFIG, FAKE_PNG, parked, SOURCE_FILE, World } from "../pipeline/world.ts";
+import { CONFIG, FAKE_PNG, parked, SOURCE_FILE, World, WORLD_PROVENANCE } from "../pipeline/world.ts";
 import { TempFork } from "../replay/fork.ts";
 
 // The real function, unless a test makes it fail.
@@ -398,7 +399,7 @@ describe("nightaudit report", () => {
   async function report(options: Record<string, string> = {}, toPng: SvgToPng = fakePng) {
     const [out, err]: [string[], string[]] = [[], []];
     const output = { out: (line: string) => out.push(line), err: (line: string) => err.push(line) };
-    return { code: await runReport(fork.clone.dir, {}, options, output, world.clock, toPng), out, err };
+    return { code: await runReport(fork.clone.dir, {}, options, output, world.clock, toPng, () => WORLD_PROVENANCE), out, err };
   }
 
   async function auditOneNight(): Promise<void> {
@@ -410,7 +411,10 @@ describe("nightaudit report", () => {
   it("writes the files of the last night with a commit, and publishes nothing", async () => {
     await auditOneNight();
     expect(await report()).toEqual({ code: 0, out: [`wrote ${MD}`, `wrote ${HTML}`, `wrote ${PNG}`], err: [] });
-    expect(readFileSync(join(fork.clone.dir, MD), "utf8").trim()).toBe(onMain(MD));
+    // Rebuilt with the versions of now, and it says so.
+    const made = formatProvenance(WORLD_PROVENANCE);
+    expect(readFileSync(join(fork.clone.dir, MD), "utf8").trim()).toBe(onMain(MD).replace(made, `${made} (rebuilt)`));
+    expect(onMain(MD).trim().split("\n").at(-1)).toBe(`<sub>${made}</sub>`);
     expect(readFileSync(join(fork.clone.dir, PNG))).toEqual(Buffer.from(PNG_BYTES));
     expect(readFileSync(join(fork.clone.dir, MD), "utf8")).toContain(`](${NIGHT}.png)`);
     expect(drawn.at(-1)).toContain(`Night of ${NIGHT}`);

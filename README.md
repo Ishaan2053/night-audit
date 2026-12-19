@@ -468,6 +468,10 @@ With every policy, also `none`, Night Audit pushes its report and its run log st
 
 ## What you get in the morning
 
+Every report and run log ends with one line in small print that says what made it, such as `Night Audit 0.1.0
+(abc1234) · Tirion 0.5.0.983 · Omega 1.4.0 · agents: claude-plan (sonnet)`; a report rebuilt with `nightaudit report`
+shows the versions at rebuild time and adds `(rebuilt)`.
+
 - `reports/YYYY-MM-DD.md`, committed to `main` on GitHub. These commits are not audited. It opens with one
   sentence that says what you must do, then the numbers, such as `1 suspected bug and 2 more items need you. 18
   commits audited, 7 fixes merged.` or `Nothing needs you. 18 commits audited and no gap found.` Fixed code writes

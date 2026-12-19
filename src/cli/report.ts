@@ -1,6 +1,7 @@
 import { join, posix } from "node:path";
 import { systemClock, type Clock } from "../clock.ts";
 import { CONFIG_FILE, loadConfig, type Env } from "../config/load.ts";
+import type { NightAuditConfig } from "../config/schema.ts";
 import type { LedgerEntry } from "../ledger/entries.ts";
 import { LEDGER_FILE } from "../ledger/ledger.ts";
 import { readLedger } from "../ledger/view.ts";
@@ -9,6 +10,7 @@ import { renderCardSvg } from "../report/card.ts";
 import { reportPath, writeReportFile } from "../report/files.ts";
 import { renderHtml } from "../report/html.ts";
 import { renderMarkdown } from "../report/markdown.ts";
+import { formatProvenance, readProvenance, systemProvenanceProbes, type Provenance } from "../report/provenance.ts";
 import { finishedCommits, isNight, nightOf } from "../report/night.ts";
 import { svgToPng, type SvgToPng } from "../report/png.ts";
 import { buildTrends } from "../report/trends.ts";
@@ -48,6 +50,7 @@ export async function runReport(
   output: CliOutput,
   clock: Clock = systemClock,
   toPng: SvgToPng = svgToPng,
+  readMade: (config: NightAuditConfig) => Provenance = (config) => readProvenance(systemProvenanceProbes(config.agents)),
 ): Promise<number> {
   const date = typeof options["date"] === "string" ? options["date"] : undefined;
   if (date !== undefined && !isNight(date)) {
@@ -60,7 +63,9 @@ export async function runReport(
     const night = chooseNight(entries, date, clock.now());
     const known = Object.values(secrets) as (string | undefined)[];
     const report = buildReport(entries, night, known);
-    const options = { trends: buildTrends(entries, night, known) };
+    // The versions now, not those of the night: the line says so.
+    const provenance = formatProvenance(readMade(config), { rebuilt: true });
+    const options = { trends: buildTrends(entries, night, known), provenance };
     const write = (extension: "md" | "html" | "png", content: string | Uint8Array): void => {
       const path = reportPath(config.report.markdownDir, night, extension);
       writeReportFile(cwd, path, content);

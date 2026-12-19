@@ -1,4 +1,4 @@
-import type { JsonValue } from "@future-agi/omega-core";
+import type { JsonValue, ToolDefinition } from "@future-agi/omega-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AnalystBrief } from "../../src/agents/analyst-brief.ts";
 import type { AgentAnswer, AgentJob, AgentRunner, AgentUse } from "../../src/agents/run-agent.ts";
@@ -17,17 +17,20 @@ const ANSWER = {
 };
 const USE: AgentUse = { name: "analyst", source: "model", calls: 1, tokens: 7 };
 
-/** Answers every job with `answer`, or fails with it. */
+/** Answers every job with `answer`, or fails with it, after it looked up the coverage of the gap. */
 class FakeAgents implements AgentRunner {
   answer: JsonValue | Error = ANSWER;
   readonly jobs: AgentJob<unknown>[] = [];
 
-  ask<T>(job: AgentJob<T>): Promise<AgentAnswer<T>> {
+  async ask<T>(job: AgentJob<T>): Promise<AgentAnswer<T>> {
     this.jobs.push(job);
+    const coverage = job.tools?.find(({ name }) => name === "sonar_coverage");
+    const context = {} as Parameters<ToolDefinition["execute"]>[1];
+    await Promise.resolve(coverage?.execute({ path: SOURCE_FILE }, context)).catch(() => undefined);
     if (this.answer instanceof Error) {
-      return Promise.resolve({ source: "rules", use: { ...USE, source: "rules", reason: this.answer.message } });
+      return { source: "rules", use: { ...USE, source: "rules", reason: this.answer.message } };
     }
-    return Promise.resolve({ source: "model", value: job.parse(this.answer), use: USE });
+    return { source: "model", value: job.parse(this.answer), use: USE };
   }
 
   askText(): Promise<AgentAnswer<string>> {
@@ -100,8 +103,10 @@ describe("the Analyst's brief", () => {
     expect(prompts.issues[0]).toContain('- Summary: "The smell on line 2 matters most"');
     expect(prompts.issues[0]).toContain('approach: "remove the word"');
     expect(prompts.mutants[0]).toContain('- No test covers "src/price.ts" line 1: "nothing tests weak"');
+    expect(prompts.mutants[0]).toContain("- The analyst read SonarQube: get_file_coverage_details (1).");
     const brief: AnalystBrief | undefined = analystResult(sha).brief;
     expect(brief?.testGaps).toHaveLength(1);
+    expect(brief?.sonarCalls).toMatchObject([{ tool: "sonar_coverage", path: SOURCE_FILE, answered: true }]);
     expect(analystResult(sha).agents).toEqual([USE]);
     expect(server.closed).toBe(true);
   });

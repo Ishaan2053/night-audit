@@ -1,6 +1,7 @@
 import type { FuzzLibrary } from "../adapters/fuzz.ts";
 import type { FileRanges, Mutant, RepoAdapter } from "../adapters/types.ts";
 import type { AnalystBrief } from "../agents/analyst-brief.ts";
+import { describeSonarCalls } from "../agents/sonar-tools.ts";
 import { modelTriage, triageOf, type Triage } from "../agents/triage.ts";
 import type { LineRange } from "../git/diff.ts";
 import type { FailedCheck, GateFailure } from "../pipeline/gate-failure.ts";
@@ -96,6 +97,11 @@ function summaryNote({ summary }: AnalystBrief): string[] {
   return summary === "" ? [] : [`Summary: ${JSON.stringify(summary)}`];
 }
 
+/** Which SonarQube tools the agent really called. Missing in briefs of older ledgers. */
+function sonarNote({ sonarCalls }: Partial<Pick<AnalystBrief, "sonarCalls">>): string[] {
+  return sonarCalls === undefined ? [] : [describeSonarCalls(sonarCalls)];
+}
+
 function priorityNotes({ priorities }: AnalystBrief, issues: readonly SonarIssue[]): string[] {
   return priorities.flatMap(({ issueKey, why, approach }, index) => {
     const issue = issues.find(({ key }) => key === issueKey);
@@ -110,14 +116,14 @@ function issueNotes(job: FixIssuesJob): Section {
   const brief = modelBrief(job.brief);
   if (brief === undefined) return [NOTES_TITLE, []];
   const duplication = brief.duplication.map(({ path, note }) => `Duplicated code in ${JSON.stringify(path)}: ${JSON.stringify(note)}`);
-  return [NOTES_TITLE, [...summaryNote(brief), ...priorityNotes(brief, job.issues), ...duplication]];
+  return [NOTES_TITLE, [...summaryNote(brief), ...priorityNotes(brief, job.issues), ...duplication, ...sonarNote(brief)]];
 }
 
 function mutantNotes(job: KillMutantsJob): Section {
   const brief = modelBrief(job.brief);
   if (brief === undefined) return [NOTES_TITLE, []];
   const gaps = brief.testGaps.map(({ path, lines, why }) => `No test covers ${JSON.stringify(path)} ${describeRange(lines)}: ${JSON.stringify(why)}`);
-  return [NOTES_TITLE, [...summaryNote(brief), ...gaps]];
+  return [NOTES_TITLE, [...summaryNote(brief), ...gaps, ...sonarNote(brief)]];
 }
 
 /** The job "write tests that kill these surviving mutants". */

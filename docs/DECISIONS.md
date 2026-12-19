@@ -1,5 +1,21 @@
 # Decisions
 
+## T95: The run keeps the machine awake
+
+- `src/heartbeat/keep-awake.ts` finds `powershell.exe`, `caffeinate` and `systemd-inhibit` in fixed system
+  directories (also `/mnt/c/Windows/System32/WindowsPowerShell/v1.0`) and then in the absolute entries of the
+  run's `PATH`; relative entries are skipped, since they can point into the audited repository (as S4036 asks).
+- The PowerShell deadline is passed as Unix milliseconds (`FromUnixTimeMilliseconds`), so no date is parsed in
+  a Windows locale. The loop's deadline is the planned end plus 10 minutes.
+- Each child also gets a Node `timeout` of the time left plus 15 minutes, and is `unref`ed so that it cannot
+  keep the run's process alive; `stop()` kills it in a `finally` around `withHeartbeat`. A missing pid after
+  `spawn` (the program could not start) gives `none`, as does a throwing spawn.
+- In WSL without `powershell.exe`, `systemd-inhibit` is tried next, because WSL may run systemd.
+- The `start` beat's `awake` is written only with a time limit: one of the methods, `none`, or `off` when
+  `keepAwake: false`. The run log takes it from the last start of the night that has it.
+- The `none` line in the output names the reason (such as a spawn error); the run log always says
+  `no: no tool found`, as the ticket words it.
+
 ## T94: A run log a judge can read in ten seconds
 
 - The headline is `**Ran for …**` from the first to the last beat of the night, with the restarts and gaps that

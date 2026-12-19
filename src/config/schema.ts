@@ -16,6 +16,8 @@ export interface NightAuditConfig {
   merge: MergePolicy;
   /** Let Tirion repair a red pull request of a fix once. */
   repair: boolean;
+  /** Keep the machine from sleeping while a run with `--hours` is active. */
+  keepAwake: boolean;
   scope: { include: string[]; mustNeverBreak: string[] };
   /** Names of the check jobs that must pass for a merge. Empty: every check. */
   requiredChecks: string[];
@@ -195,7 +197,7 @@ class Section {
   }
 }
 
-const ROOT_KEYS = ["repo", "mainBranch", "language", "merge", "repair", "scope", "requiredChecks", "sonar", "budgets", "report", "agents", "fuzz"];
+const ROOT_KEYS = ["repo", "mainBranch", "language", "merge", "repair", "keepAwake", "scope", "requiredChecks", "sonar", "budgets", "report", "agents", "fuzz"];
 const BUDGET_KEYS = ["minutesPerCommit", "mutantsPerCommit", "maxAttemptsPerMutant", "mutationWorkers", "planWaitHours"];
 const AGENT_KEYS = ["model", "claudeModel", "timeoutSec", "maxCallsPerCommit", "review", "remember"];
 const FUZZ_KEYS = ["enabled", "maxFunctions", "runsPerProperty", "minutesPerCommit"];
@@ -217,6 +219,7 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
     language: root.optional("language", oneOf(LANGUAGES), "auto"),
     merge: root.optional("merge", oneOf(MERGE_POLICIES), "tests-only"),
     repair: root.optional("repair", BOOLEAN, true),
+    keepAwake: root.optional("keepAwake", BOOLEAN, true),
     scope: {
       include: scope.optional("include", textList("must be a list of one or more glob patterns", 1), ["src/**"]),
       mustNeverBreak: scope.optional("mustNeverBreak", textList("must be a list of short descriptions", 0), []),

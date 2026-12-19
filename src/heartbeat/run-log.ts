@@ -6,6 +6,7 @@ import { SLACK_UNCERTAIN } from "../report/needs.ts";
 import { nightOf } from "../report/night.ts";
 import { MAX_SILENCE_MS, type Beat } from "./beats.ts";
 import { clockTime, duration, localTime, utcOffset } from "./format.ts";
+import type { AwakeState } from "./keep-awake.ts";
 import { cleanedText } from "./leftovers.ts";
 import { quickLabel, stepRows, type StepRow } from "./quick-steps.ts";
 import { stepRuns, type StepRun } from "./steps.ts";
@@ -125,6 +126,20 @@ function agentsBlocks({ entries, night, redact }: RunLogInput): string[] {
   return table === undefined ? [] : ["## Agents", renderTable(redactCells(table, redact))];
 }
 
+const AWAKE_TEXT: Readonly<Record<AwakeState, string>> = {
+  windows: "windows",
+  caffeinate: "caffeinate",
+  "systemd-inhibit": "systemd-inhibit",
+  none: "no: no tool found",
+  off: "off in nightaudit.yml",
+};
+
+/** From the last start of the night that recorded it; none without a time limit. */
+function awakeItems(beats: readonly Beat[]): string[] {
+  const awake = beats.findLast(({ event, awake }) => event === "start" && awake !== undefined)?.awake;
+  return awake === undefined ? [] : [`- Kept the machine awake: ${AWAKE_TEXT[awake]}`];
+}
+
 function summary(input: RunLogInput, { restarts, gaps, gapMs, longestMs }: Timeline): string[] {
   const { beats } = input;
   const last = beats.at(-1);
@@ -137,6 +152,7 @@ function summary(input: RunLogInput, { restarts, gaps, gapMs, longestMs }: Timel
     `- Restarts after an interruption: ${String(restarts)}`,
     `- Gaps longer than ${duration(MAX_SILENCE_MS)}: ${silent}`,
     `- Heartbeats, one per minute: ${String(total)}, of which ${String(idle)} while waiting because nothing was merged`,
+    ...awakeItems(beats),
     ...reportItems(input),
   ];
 }

@@ -8,6 +8,7 @@ import { runRun } from "../../src/cli/run.ts";
 import { CommandError } from "../../src/git/command.ts";
 import { findGit } from "../../src/git/executable.ts";
 import { PullRequests } from "../../src/git/github.ts";
+import type { KeepAwake } from "../../src/heartbeat/keep-awake.ts";
 import { LEDGER_FILE, type Ledger } from "../../src/ledger/ledger.ts";
 import { readLedger, type LedgerView } from "../../src/ledger/view.ts";
 import type { PipelineDeps } from "../../src/pipeline/types.ts";
@@ -256,6 +257,10 @@ export class World {
   repoUrl: string | undefined;
   /** Called for every line of output and for some moments within a step. */
   onEvent: (event: string) => void = () => undefined;
+  /** The planned ends that the run kept the machine awake until; no real program is started. */
+  readonly awakeUntil: Date[] = [];
+  awakeStops = 0;
+  awakeMethod: KeepAwake["method"] = "windows";
   /** The lines that Tirion writes into `FUZZ_FILE`. */
   properties = "holds\n";
   /** Does the work in the worktree. `call` counts from 1. An answer to an objection changes nothing. */
@@ -318,6 +323,13 @@ export class World {
       services,
       send: this.#send,
       toPng: this.toPng,
+      keepAwake: (until: Date): KeepAwake => {
+        this.awakeUntil.push(until);
+        const stop = (): void => {
+          this.awakeStops += 1;
+        };
+        return this.awakeMethod === "none" ? { method: "none", reason: "no tool found", stop } : { method: this.awakeMethod, stop };
+      },
       ...(this.notice !== undefined && { notice: this.notice }),
       ...(this.repoUrl !== undefined && { repoUrl: this.repoUrl }),
     };

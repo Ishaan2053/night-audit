@@ -7,6 +7,9 @@ table below; it is safe to run again. State on 2026-12-17:
 |---|---|---|---|---|
 | [Ishaan2053/ufo](https://github.com/Ishaan2053/ufo) | [`ishaan2053_ufo`](https://sonarcloud.io/project/overview?id=ishaan2053_ufo) | `f6990bc8c24f8980e90f521dbeeb8cf9b19f997b` | [success](https://github.com/Ishaan2053/ufo/actions/runs/50042222224) | OK |
 | [Ishaan2053/humanize](https://github.com/Ishaan2053/humanize) | [`ishaan2053_humanize`](https://sonarcloud.io/project/overview?id=ishaan2053_humanize) | `7c1d7add3802fd0d310ac7935573e2def8aac1f3` | [success](https://github.com/Ishaan2053/humanize/actions/runs/50042521581) | OK |
+| Ishaan2053/pathe | `ishaan2053_pathe` | not set up yet | not set up yet | not set up yet |
+
+The pathe fork is set up on its own, without touching the others: `scripts/setup-forks.sh --only pathe`.
 
 - "CI" is the `Night Audit CI` workflow only. Other workflows of humanize fail, see below.
 - The gate judges new code, and `main` has none yet: `OK` comes from a second analysis of the same
@@ -30,6 +33,26 @@ This was done on 2026-12-17 (see [ACCEPTANCE.md](ACCEPTANCE.md)), so `main` is n
 Humanize was at the tip of upstream when it was set up, so it has nothing to replay. A longer run needs a
 `main` that starts further back, see the next section.
 
+### pathe, the third fork
+
+ufo and humanize use the profile "Sonar way core", and nothing left in their replayable history raises an
+issue it checks, so no live run has had a SonarQube issue to fix. In `unjs/pathe`, the upstream commits
+`1492827` (2 hits) and `55a21be` (4 hits) add regular expressions with super-linear runtime (rule
+`typescript:S8786`, in "Sonar way core"), so the issues the fixer meets come from real upstream history.
+
+`main` of the pathe fork is the parent of `7534c0c` (`c885fe6`) plus one setup commit with the agents on.
+The replay window is the 45 first-parent commits from `7534c0c` to upstream's tip `bc7477a`; 18 of them
+touch `src/`:
+
+```sh
+cd ~/code/forks/pathe
+node ~/code/night-audit/src/cli/index.ts replay --upstream upstream/main \
+  --from 7534c0cba5c688c255d39b338847f7a99ca406d1 --count 45
+```
+
+pathe's own `test` script runs `pnpm lint` first; the `Night Audit CI` workflow and the adapter run
+`vitest run` directly, as for ufo.
+
 ## Reset
 
 `scripts/reset-forks.sh` moves `main` back, so that there is enough to replay. **It force-pushes: only the
@@ -39,13 +62,14 @@ operator runs it**, with no `run` or `replay` active until it has ended. It was 
 ```sh
 scripts/reset-forks.sh --dry-run            # prints every command that would change something
 scripts/reset-forks.sh --yes                # both forks
-scripts/reset-forks.sh --yes --only ufo     # or humanize
+scripts/reset-forks.sh --yes --only ufo     # or humanize, or pathe
 ```
 
 | Fork | `main` becomes one setup commit on |
 |---|---|
 | ufo | `f2857c73037af061718a777f521533432ac52504` (July 2024) |
 | humanize | `471cd9b3492318ef639973d29ba929ca458068db` |
+| pathe | `c885fe6adf89b7e54b445a219d54f7602ca92e84` (the parent of `7534c0c`) |
 
 What happens to each fork:
 

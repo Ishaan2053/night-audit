@@ -3,18 +3,20 @@
 # FORCE-PUSHES and closes pull requests: only the operator runs it, while no run or replay is active.
 #
 #   GITHUB_TOKEN=... SONAR_TOKEN=... SONAR_ORGANIZATION=... scripts/reset-forks.sh --dry-run
-#   GITHUB_TOKEN=... SONAR_TOKEN=... SONAR_ORGANIZATION=... scripts/reset-forks.sh --yes [--only ufo]
+#   GITHUB_TOKEN=... SONAR_TOKEN=... SONAR_ORGANIZATION=... scripts/reset-forks.sh --yes [--only ufo|humanize|pathe]
 #
 # The old `main` stays on the fork as `archive-<date>-<sha>`, local state in `.nightaudit-archive/`.
 # The new `main` is the branch `nightaudit-base`, so every reset gives the same commit. Safe to run
 # again, also after it stopped half way. Needs the clones of setup-forks.sh.
-# Optional: FORKS_DIR, POLL_SECONDS (see forks-lib.sh), UFO_BASE and HUMANIZE_BASE (for tests).
+# Optional: FORKS_DIR, POLL_SECONDS (see forks-lib.sh), UFO_BASE, HUMANIZE_BASE and PATHE_BASE (for tests).
 set -euo pipefail
 
 # shellcheck source=scripts/forks-lib.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/forks-lib.sh"
 ufo_base="${UFO_BASE:-f2857c73037af061718a777f521533432ac52504}"
 humanize_base="${HUMANIZE_BASE:-471cd9b3492318ef639973d29ba929ca458068db}"
+# The parent of 7534c0c, the first commit of pathe's replay window.
+pathe_base="${PATHE_BASE:-c885fe6adf89b7e54b445a219d54f7602ca92e84}"
 mode=""
 only=""
 new_head="" # set by choose_new_head
@@ -22,7 +24,7 @@ scratch=""
 trap '[[ -z "$scratch" ]] || rm -rf "$scratch"' EXIT
 
 usage() {
-  log "Usage: scripts/reset-forks.sh --yes|--dry-run [--only ufo|humanize]"
+  log "Usage: scripts/reset-forks.sh --yes|--dry-run [--only ufo|humanize|pathe]"
   log "It force-pushes to main of the forks. Look at --dry-run first."
   exit 2
 }
@@ -221,8 +223,10 @@ while [[ $# -gt 0 ]]; do
       [[ -z "$mode" ]] || usage
       mode="${1#--}" ;;
     --only)
-      [[ "${2:-}" == ufo || "${2:-}" == humanize ]] || usage
-      only="$2"
+      case "${2:-}" in
+        ufo | humanize | pathe) only="$2" ;;
+        *) usage ;;
+      esac
       shift ;;
     *) usage ;;
   esac
@@ -231,5 +235,7 @@ done
 [[ -n "$mode" ]] || usage
 
 check_environment
-[[ "$only" == humanize ]] || reset_fork unjs/ufo "$ufo_base"
-[[ "$only" == ufo ]] || reset_fork python-humanize/humanize "$humanize_base"
+wanted() { [[ -z "$only" || "$only" == "$1" ]]; }
+! wanted ufo || reset_fork unjs/ufo "$ufo_base"
+! wanted humanize || reset_fork python-humanize/humanize "$humanize_base"
+! wanted pathe || reset_fork unjs/pathe "$pathe_base"

@@ -1,19 +1,27 @@
 #!/usr/bin/env bash
-# Sets up the two demo forks: GitHub fork, local clone, GitHub Actions, SonarQube Cloud project and
+# Sets up the demo forks: GitHub fork, local clone, GitHub Actions, SonarQube Cloud project and
 # the files of `nightaudit init` on `main`. Then waits for CI and prints one table row per fork for
 # docs/FORKS.md. Progress goes to stderr.
 #
-#   GITHUB_TOKEN=... SONAR_TOKEN=... SONAR_ORGANIZATION=... scripts/setup-forks.sh
+#   GITHUB_TOKEN=... SONAR_TOKEN=... SONAR_ORGANIZATION=... scripts/setup-forks.sh [--only ufo|humanize|pathe]
 #
-# Safe to run twice: what exists is kept. The history of the ufo fork is reset only while its `main`
-# holds nothing but upstream commits, so replayed commits and merged fixes are never lost.
-# Optional: FORKS_DIR (default ~/code/forks), POLL_SECONDS (default 15), UFO_FIX (for tests).
+# Safe to run twice: what exists is kept. The history of the ufo and pathe forks is reset only while
+# their `main` holds nothing but upstream commits, so replayed commits and merged fixes are never lost.
+# Optional: FORKS_DIR (default ~/code/forks), POLL_SECONDS (default 15), UFO_FIX and PATHE_FIX (for tests).
 set -euo pipefail
 
 # shellcheck source=scripts/forks-lib.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/forks-lib.sh"
 # Replay must be able to feed this upstream fix first, so the ufo fork starts at its parent.
 ufo_fix="${UFO_FIX:-5cd9e676711af3f4e4b5398ddf6ca8d52c1c7e1f}"
+# pathe starts at the parent of the first commit of its replay window, 7534c0c..bc7477a.
+pathe_fix="${PATHE_FIX:-7534c0cba5c688c255d39b338847f7a99ca406d1}"
+only=""
+
+usage() {
+  log "Usage: scripts/setup-forks.sh [--only ufo|humanize|pathe]"
+  exit 2
+}
 
 set_secret() { printf '%s' "$SONAR_TOKEN" | gh secret set SONAR_TOKEN --repo "$1" >&2; }
 
@@ -57,10 +65,10 @@ reset_main() { # <dir> <base>
   git -C "$1" fetch -q origin
 }
 
-commit_setup() { # <dir> <sonar key>
+commit_setup() { # <dir> <sonar key> [<agents.model>]
   require_clean "$1"
   git -C "$1" checkout -q -B main origin/main
-  write_setup "$1" "$2"
+  write_setup "$1" "$2" "${3:-}"
   git -C "$1" push -q origin main
 }
 
@@ -85,7 +93,7 @@ analyse_again() { # <fork> <sha> <run url>
   wait_for_ci "$1" "$2"
 }
 
-setup() { # <upstream> [<commit whose parent becomes main>]
+setup() { # <upstream> [<commit whose parent becomes main> [<agents.model>]]
   local name="${1#*/}"
   local fork="$owner/$name" dir="$forks_dir/$name" key="${SONAR_ORGANIZATION}_$name"
   log "== $fork"
@@ -98,7 +106,7 @@ setup() { # <upstream> [<commit whose parent becomes main>]
     log "main is already set up"
   else
     [[ -z "${2:-}" ]] || reset_main "$dir" "$(git -C "$dir" rev-parse "$2^")"
-    commit_setup "$dir" "$key"
+    commit_setup "$dir" "$key" "${3:-}"
   fi
 
   local sha ci gate="not read"
@@ -115,8 +123,24 @@ setup() { # <upstream> [<commit whose parent becomes main>]
     "$fork" "$fork" "$key" "$key" "$sha" "${ci%% *}" "${ci#* }" "$gate"
 }
 
+wanted() { [[ -z "$only" || "$only" == "$1" ]]; }
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --only)
+      [[ "${2:-}" == ufo || "${2:-}" == humanize || "${2:-}" == pathe ]] || usage
+      [[ -z "$only" ]] || usage
+      only="$2"
+      shift ;;
+    *) usage ;;
+  esac
+  shift
+done
+
 check_environment
 mkdir -p "$forks_dir"
 printf '| Fork | SonarQube project | `main` | CI | Quality gate |\n|---|---|---|---|---|\n'
-setup unjs/ufo "$ufo_fix"
-setup python-humanize/humanize
+! wanted ufo || setup unjs/ufo "$ufo_fix"
+! wanted humanize || setup python-humanize/humanize
+# Set up with the agents on, as reset-forks.sh does for the others.
+! wanted pathe || setup unjs/pathe "$pathe_fix" claude-plan

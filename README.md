@@ -563,6 +563,11 @@ the upstream commit. Only the timing and the commit SHA are ours, and each messa
 `(cherry picked from commit <upstream sha>)`, so every commit can be traced. Any demo that uses replay
 says so.
 
+The demo uses three forks ([docs/FORKS.md](docs/FORKS.md)): `unjs/ufo`, `python-humanize/humanize` and
+`unjs/pathe`. The pathe fork replays 45 upstream commits from `7534c0c`; two of them add regular
+expressions that SonarQube flags (rule `typescript:S8786`), so the SonarQube issues it fixes are real
+upstream history too.
+
 ```sh
 git remote add upstream https://github.com/unjs/ufo.git
 nightaudit replay --plan --upstream upstream/main --from <sha>   # only look at what is left

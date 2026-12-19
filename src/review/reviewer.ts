@@ -1,4 +1,4 @@
-import { createModelAdversarialVerifier, type AdversarialVerifyResult } from "@future-agi/omega-core";
+import { buildAdversarialVerifyPrompt, createModelAdversarialVerifier, type AdversarialVerifyResult } from "@future-agi/omega-core";
 import type { AgentRunner, AgentUse } from "../agents/run-agent.ts";
 import { describeError } from "../pipeline/failure.ts";
 
@@ -8,7 +8,7 @@ export const MAX_DIFF_LENGTH = 30_000;
 export const MAX_REVIEW_REASON_LENGTH = 500;
 /** What Omega writes when the skeptic named no flaw. */
 const STOCK_REFUTATION = "The independent verifier could not confirm the task is fully and verifiably solved.";
-const ONE_LINE = "Write the FLAW on a single line: only the first line is read.";
+export const ONE_LINE = "Write the FLAW on a single line: only the first line is read.";
 
 export type ReviewState = "approved" | "objected" | "unsure" | "unavailable";
 /** A type alias, so that it fits into the ledger. */
@@ -30,6 +30,17 @@ export interface ReviewInput {
 /** Only advises. Never throws: without a judgement, the state is `unavailable`. */
 export interface Reviewer {
   review(input: ReviewInput): Promise<Review>;
+}
+
+/** The prompt that the reviewer's model gets for a change: Omega's skeptic prompt and the one-line rule. */
+export function reviewPrompt(input: Pick<ReviewInput, "task" | "claim" | "diff" | "evidence">): string {
+  const prompt = buildAdversarialVerifyPrompt({
+    task: input.task,
+    claimedSolution: input.claim,
+    evidence: input.evidence,
+    turnEvidence: { workspaceDiff: cutDiff(input.diff) },
+  });
+  return `${prompt}\n${ONE_LINE}`;
 }
 
 /** Cuts the diff so that it fits, and says so in its last line. */

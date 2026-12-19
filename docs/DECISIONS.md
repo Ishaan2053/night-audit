@@ -1,5 +1,34 @@
 # Decisions
 
+## T92: Evaluate the agents with Omega evals
+
+- The ticket's `run(suite, { repeats })` is `EvalRunner.runSuite(suite, { repeats })` in Omega 1.4.0. No
+  `judgeProvider` is passed: no case uses `model.judge`, the verdicts are scored by `output.regex`.
+- `src/agents/evals.ts` holds the logic; `scripts/eval-agents.ts` only wires the real `claudeModel` (the model and
+  timeout are the defaults of `agents` in `nightaudit.yml`, today `sonnet` and 120 s) and writes `docs/EVALS.md`.
+  Without `NIGHTAUDIT_LIVE=1` the script stops with exit code 2 before it starts `claude`.
+- A case in `evals/*.json` keeps its data in `metadata` (`mutant`, `source`, `mustNeverBreak` for the triage;
+  `change` with task, claim, diff and evidence for the reviewer). `prepareSuite` replaces each `input` with the
+  real input of the agent: `buildTriageInput` for the triage, and for the reviewer the new `reviewPrompt`
+  (Omega's `buildAdversarialVerifyPrompt` plus our one-line rule), which is what `createModelAdversarialVerifier`
+  sends through `askText`. So the evals see the prompts of a night, and the JSON stays readable. Omega's
+  credential masking of the skeptic prompt is not applied in the evals; the cases hold no credentials.
+- The agents run on a bare `OmegaRuntime` with the triage's instructions and output schema (from `agent()`, so the
+  model gets the same `responseFormat`) or the reviewer's "Answer with plain text.". There is no call limit per
+  commit, no busy retry and no `NO_SECRETS` guardrail: they would measure `ClaudeAgents`, not the model's answers.
+- Verdicts: triage `breaks` means `"equivalent": "no"`, `equivalent` means `"likely"`; `maybe` fails both.
+  Reviewer `object` needs `VERDICT: WRONG` and a `FLAW:` with text, which is what `mapVerdict` turns into
+  `objected`; `approve` needs `VERDICT: CORRECT`.
+- Cases: three real survivors (`total > 50` in the ts-sample Stryker fixture, the same mutant in py-sample, and
+  the ufo rehearsal's `Regex` at `src/utils.ts:333`) break behaviour. No fixture has a real equivalent mutant, so
+  the three equivalent cases are constructed (a loop bound `<` to `!==`, a redundant empty-list guard, a Python
+  `<= 0` guard before `range`). The reviewer's cases are the kills of those three survivors (approve) and three
+  weakened tests of ts-sample: a removed assertion, `expect(true)`, and `it.skip` (object).
+- The ticket names `tool.called` for analyst cases where a tool must be called. Neither suite is of the Analyst,
+  and the triage and the reviewer have no tools, so no case uses `tool.called`.
+- `triage.ts` now exports `TRIAGE_INSTRUCTIONS`, `TRIAGE_SCHEMA` and `Listed`, and `reviewer.ts` exports
+  `ONE_LINE` and `reviewPrompt`, so the evals use the production text.
+
 ## T91: Workflow diagram and guardrails from Omega
 
 - `defineBatchWorkflow(shas)` in `src/pipeline/workflow.ts` returns the `AgentWorkflow` alone; `runBatch` uses it.

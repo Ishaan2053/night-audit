@@ -560,6 +560,19 @@ input and output there only with `OMEGA_FI_CAPTURE_CONTENT=1`; content capture i
 Audit does not turn it on. A trace that cannot be written or sent is logged and never
 fails the audit.
 
+## Evaluating the agents
+
+```sh
+NIGHTAUDIT_LIVE=1 pnpm eval:agents
+```
+
+Runs Omega's `EvalRunner` on two fixed suites in `evals/`: `triage.json`, surviving mutants with the expected
+verdict (`breaks` or `equivalent`), and `reviewer.json`, changes by Tirion of which three weaken a test and must
+be objected to. Each case runs three times on the Claude plan model of `src/agents/claude-model.ts`, with the
+prompts a night uses. The result, a score per suite and a pass rate per case, goes to
+[docs/EVALS.md](docs/EVALS.md). It uses the plan, so `pnpm check` never runs it; a unit test runs both suites
+with a fake model.
+
 ## The pull-the-plug drill
 
 ```sh
@@ -678,7 +691,8 @@ nightaudit replay --once                    # one more commit, then stop
 - **Omega** is the agent runtime inside the product. It is not used to write code for this repository.
 - **Claude**: the product itself can call it at run time through Omega, with the `claude` command on your
   Claude plan, when `agents.model` is `claude-plan` (`src/agents/claude-model.ts`). Then the Analyst's brief, the
-  triage and the reviewer ask it for advice. This is off by default. `claude` gets no tools of its own, no API key
+  triage and the reviewer ask it for advice. This is off by default. `pnpm eval:agents` also calls it, to score
+  the triage and the reviewer (see "Evaluating the agents"). `claude` gets no tools of its own, no API key
   and an empty directory instead of the repository; the Analyst's SonarQube tools are run by Omega in code.
 - `OPERATOR.md` is a runbook for an AI assistant, such as Claude Code, that watches `autobuild.sh` and
   restarts it. It forbids the assistant to write code, tests or docs.

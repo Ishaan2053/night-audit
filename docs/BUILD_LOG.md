@@ -94,3 +94,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T90 | SonarQube confirms the fixes, and security hotspots | 2026-12-19 02:38:23 | sess_117df5ff6e551d8f | 1 |
 | T91 | Workflow diagram and guardrails from Omega | 2026-12-19 03:07:02 | sess_97385caf362c7496 | 1 |
 | T92 | Evaluate the agents with Omega evals | 2026-12-19 03:30:19 | sess_e79071a8a716a073 | 1 |
+| T94 | A run log a judge can read in ten seconds | 2026-12-19 17:19:48 | sess_33ddbd0d0ba598fe | 2 |

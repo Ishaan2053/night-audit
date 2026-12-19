@@ -5,6 +5,8 @@ import { shortSha } from "../pipeline/types.ts";
 export interface StepRun {
   /** Such as `abc1234 fixer`. */
   label: string;
+  /** The short SHA of its commit; none for a step that covers several commits. */
+  sha?: string;
   startedAt: string;
   endedAt?: string;
   /**
@@ -21,6 +23,11 @@ function labelOf(key: string): string {
   return sha.startsWith("batch-") ? stage : `${shortSha(sha)} ${stage}`;
 }
 
+function shaOf(key: string): string | undefined {
+  const [sha = ""] = key.split(":");
+  return sha === "" || sha.startsWith("batch-") ? undefined : shortSha(sha);
+}
+
 /** Every start of a step in the ledger, oldest first. */
 export function stepRuns(entries: readonly LedgerEntry[]): StepRun[] {
   const runs: StepRun[] = [];
@@ -31,6 +38,8 @@ export function stepRuns(entries: readonly LedgerEntry[]): StepRun[] {
     if (entry.state === "started") {
       if (previous?.state === "open") previous.state = "interrupted";
       const run: StepRun = { label: labelOf(entry.key), startedAt: entry.at, state: "open" };
+      const sha = shaOf(entry.key);
+      if (sha !== undefined) run.sha = sha;
       latest.set(entry.key, run);
       runs.push(run);
     } else if (previous !== undefined) {

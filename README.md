@@ -242,6 +242,7 @@ own checks, and the others are still printed.
 | quality gate | | the gate of the main branch failed, or there is none |
 | Tirion provider | a check of `tirion doctor --only provider` failed, or it exited with another code than 0 (for example when Tirion is signed out) | the reply is not the expected JSON |
 | replay supply | | no commit is left, none has code in scope, or the clean ones last less than `--hours` at one per 20 minutes |
+| wsl | `%UserProfile%\.wslconfig` sets a `vmIdleTimeout` below `--hours` | `--hours` above 1: WSL stops when Windows sleeps or the last terminal closes |
 
 The SonarQube checks are left out when `SONAR_TOKEN` is missing; the local `SONAR_TOKEN` check already
 fails then. Doctor never prints the GitHub or SonarQube user, the project's badge token or the URL of
@@ -251,6 +252,9 @@ Tirion runs `tirion doctor --json --only provider` without any GitHub, SonarQube
 does not show an exhausted plan limit. `--probe` adds Tirion's `--probe`, which sends a small request to
 the model and starts the enabled MCP servers, with 120 s for it. It uses your plan, so it is off by
 default and the line says `not probed`.
+
+The wsl line appears only in WSL (`/proc/sys/kernel/osrelease` contains `microsoft`); see
+[Windows (WSL2)](#windows-wsl2). Without `--hours` it shows the kernel version.
 
 The replay supply line appears only when `.nightaudit/replay.jsonl` exists, which means a demo fork. It
 runs `replay --plan` (up to 120 s): it fetches, but writes no ledger entry and pushes nothing. It shows how
@@ -532,6 +536,11 @@ Native Windows is not supported. In PowerShell, run `wsl --install -d Ubuntu-24.
 - Keep repositories in the Linux file system, such as `~/code`, not under `/mnt/c`.
 - For a run over night, switch off sleep in Windows and keep WSL alive, for example with
   `wsl -d Ubuntu-24.04 -- sleep infinity` in a window that stays open.
+  `nightaudit doctor --hours 7` warns about this in WSL: keep a WSL terminal open for the whole run,
+  switch off sleep on mains power (`powercfg /change standby-timeout-ac 0` in Windows), and do not set a
+  short `vmIdleTimeout` in `%UserProfile%\.wslconfig`. It fails when that file sets `vmIdleTimeout` below the
+  hours asked for. To let doctor find the file, pass your Windows profile into WSL, for example with
+  `setx WSLENV USERPROFILE/p` in Windows; without it that part is skipped.
 - For `nightaudit schedule`, the cron service must be running inside Ubuntu. `nightaudit schedule status`
   shows whether it is. cron cannot start WSL: at the start time, Windows must be awake and WSL running.
 

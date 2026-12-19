@@ -28,6 +28,7 @@ function fakeProbes(overrides: Partial<LocalProbes> = {}): LocalProbes {
     isIgnored: () => Promise.resolve(true),
     isAlive: () => false,
     nodeVersion: "22.18.0",
+    readText: () => undefined,
     ...overrides,
   };
 }
@@ -194,12 +195,92 @@ describe("local checks", () => {
   });
 });
 
+describe("wsl check", () => {
+  const KERNEL = "6.6.87.2-microsoft-standard-WSL2";
+  const WSLCONFIG = "/mnt/c/Users/ada/.wslconfig";
+  const WSL_ENV: Env = { ...ENV, WSLENV: "USERPROFILE/p", USERPROFILE: "/mnt/c/Users/ada" };
+
+  function wslProbes(files: Record<string, string> = {}, read: string[] = []): LocalProbes {
+    const all: Record<string, string> = { "/proc/sys/kernel/osrelease": `${KERNEL}\n`, ...files };
+    return fakeProbes({
+      readText: (path) => {
+        read.push(path);
+        return all[path];
+      },
+    });
+  }
+
+  async function wsl(probes: LocalProbes, hours?: number, env: Env = WSL_ENV): Promise<Finding | undefined> {
+    const found = await runChecks(localChecks(dir, env, readDoctorConfig(dir, env), probes, hours));
+    return found.find(({ name }) => name === "wsl");
+  }
+
+  it("is not listed outside WSL", async () => {
+    const linux = fakeProbes({ readText: (path) => (path === "/proc/sys/kernel/osrelease" ? "6.8.0-45-generic\n" : undefined) });
+    expect(await wsl(linux, 7)).toBeUndefined();
+    expect(await wsl(fakeProbes(), 7)).toBeUndefined();
+  });
+
+  it("is ok with the kernel version without --hours", async () => {
+    expect(await wsl(wslProbes())).toEqual({ name: "wsl", status: "ok", detail: `WSL kernel ${KERNEL}` });
+    expect(await wsl(fakeProbes({ readText: () => "5.15.0-MICROSOFT-standard" }))).toMatchObject({ status: "ok" });
+  });
+
+  it("warns with --hours 7 and says what keeps WSL alive", async () => {
+    const result = await wsl(wslProbes(), 7);
+    expect(result).toMatchObject({ status: "warn" });
+    expect(result?.fix).toContain("keep a WSL terminal open");
+    expect(result?.fix).toContain("powercfg /change standby-timeout-ac 0");
+    expect(result?.fix).toContain("vmIdleTimeout");
+    expect(await wsl(wslProbes(), 1)).toMatchObject({ status: "ok" });
+  });
+
+  it("fails when .wslconfig sets a vmIdleTimeout below the hours", async () => {
+    const probes = wslProbes({ [WSLCONFIG]: "[wsl2]\nmemory=8GB\nvmIdleTimeout=60000\n" });
+    const result = await wsl(probes, 7);
+    expect(result).toMatchObject({ status: "fail" });
+    expect(result?.detail).toContain("vmIdleTimeout=60000");
+    expect(result?.detail).toContain(WSLCONFIG);
+    const windowsPath = await wsl(probes, 7, { ...ENV, WSLENV: "USERPROFILE", USERPROFILE: "C:\\Users\\ada" });
+    expect(windowsPath).toMatchObject({ status: "fail" });
+  });
+
+  it("warns only when the vmIdleTimeout outlasts the run, is off or is in another section", async () => {
+    const long = wslProbes({ [WSLCONFIG]: "[wsl2]\nvmIdleTimeout = 36000000\n" });
+    expect(await wsl(long, 7)).toMatchObject({ status: "warn" });
+    expect(await wsl(wslProbes({ [WSLCONFIG]: "[wsl2]\nvmIdleTimeout=-1\n" }), 7)).toMatchObject({ status: "warn" });
+    expect(await wsl(wslProbes({ [WSLCONFIG]: "[experimental]\nvmIdleTimeout=60000\n# vmIdleTimeout=1\n" }), 7)).toMatchObject({ status: "warn" });
+  });
+
+  it("does not fail when /mnt/c is missing or the Windows user is unknown", async () => {
+    const read: string[] = [];
+    expect(await wsl(wslProbes({}, read), 7)).toMatchObject({ status: "warn" });
+    expect(read).toContain(WSLCONFIG);
+    const unread: string[] = [];
+    expect(await wsl(wslProbes({ [WSLCONFIG]: "[wsl2]\nvmIdleTimeout=1\n" }, unread), 7, ENV)).toMatchObject({ status: "warn" });
+    expect(unread).toEqual(["/proc/sys/kernel/osrelease"]);
+  });
+
+  it("gets --hours from nightaudit doctor", async () => {
+    const out: string[] = [];
+    const output = { out: (line: string) => out.push(line), err: (line: string) => out.push(line) };
+    const deps = { probes: wslProbes(), remote: () => undefined, tirion: () => undefined };
+    expect(await runDoctor(dir, WSL_ENV, output, deps, { hours: "7" })).toBe(0);
+    expect(out.some((line) => line.startsWith("WARN  wsl:"))).toBe(true);
+  });
+
+  it("reads files from disk, and nothing for a missing file", () => {
+    expect(systemProbes.readText(join(dir, "package.json"))).toContain("vitest");
+    expect(systemProbes.readText(join(dir, "missing"))).toBeUndefined();
+  });
+});
+
 describe("runDoctor", () => {
   it("prints one line per check, exits 0 with only warnings and 1 with a fail", async () => {
     const warned = await doctor(fakeProbes({ memory: () => GB }));
     expect(warned.code).toBe(0);
     expect(warned.out[0]).toMatch(/^WARN {2}memory:/);
-    expect(warned.out.filter((line) => !line.startsWith(" "))).toHaveLength(localChecks(dir, ENV, readDoctorConfig(dir, ENV)).length);
+    expect(warned.out.filter((line) => !line.startsWith(" "))).toHaveLength(localChecks(dir, ENV, readDoctorConfig(dir, ENV), fakeProbes()).length);
     expect((await doctor(fakeProbes({ nodeVersion: "20.0.0" }))).code).toBe(1);
   });
 

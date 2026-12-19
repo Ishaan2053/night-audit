@@ -77,6 +77,7 @@ Who answered for each agent of Omega: a model, or the fixed rules when there was
 | analyst | 2 | 2 | 0 | 4 | 25k |  |
 | triage | 2 | 2 | 0 | 2 | 16k |  |
 | reviewer | 1 | 1 | 0 | 1 | 3k |  |
+| repair-brief | 0 | 0 | 0 | 0 | 0 |  |
 
 ## Limits of this report
 

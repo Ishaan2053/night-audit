@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AnalystBrief } from "../../src/agents/analyst-brief.ts";
-import { pullText, type PushedFix } from "../../src/pipeline/pull-text.ts";
+import type { RepairBrief } from "../../src/agents/repair-brief.ts";
+import { pullText, repairComment, type PushedFix } from "../../src/pipeline/pull-text.ts";
 import type { IntakeResult } from "../../src/pipeline/types.ts";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -18,6 +19,29 @@ const BRIEF: AnalystBrief = {
     { tool: "sonar_coverage", remote: "get_file_coverage_details", path: "src/a.ts", answered: false, durationMs: 5 },
   ],
 };
+
+describe("repairComment", () => {
+  const REPAIR_BRIEF: RepairBrief = {
+    use: { name: "repair-brief", source: "model", calls: 1, tokens: 9 },
+    cause: "fixes #3 by `rm -rf`",
+    steps: ["Extract the discount"],
+    issueKeys: ["AX1"],
+    sonarCalls: [],
+  };
+
+  it("announces the repair with the advice of the repair agent, as code", () => {
+    const body = repairComment("CI is not green", REPAIR_BRIEF);
+    expect(body).toContain("Night Audit sends this pull request back to Tirion for one repair: `CI is not green`.");
+    expect(body).toContain("## Advice from the repair agent\n\n- Likely cause: `fixes #3 by 'rm -rf'`\n- Step 1: `Extract the discount`\n- Issues to fix first: `AX1`");
+    expect(body).toContain("- The repair agent did not read SonarQube.");
+  });
+
+  it("says why there is no advice, and nothing without agents", () => {
+    const rules: RepairBrief = { ...REPAIR_BRIEF, use: { ...REPAIR_BRIEF.use, source: "rules", reason: "timed out" }, cause: "", steps: [], issueKeys: [] };
+    expect(repairComment("CI is not green", rules)).toContain("The repair agent gave no advice: `timed out`. Tirion gets the failures alone.");
+    expect(repairComment("CI is not green", undefined)).toBe("Night Audit sends this pull request back to Tirion for one repair: `CI is not green`.");
+  });
+});
 
 describe("pullText", () => {
   it("shows which SonarQube tools the analyst called, under its advice", () => {

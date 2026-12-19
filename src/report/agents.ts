@@ -2,7 +2,7 @@ import type { AgentUse } from "../agents/run-agent.ts";
 import type { AnalystResult, FixerResult } from "../pipeline/types.ts";
 
 /** The agents of Omega that the table shows, in this order. */
-export const AGENT_NAMES = ["analyst", "triage", "reviewer"] as const;
+export const AGENT_NAMES = ["analyst", "triage", "reviewer", "repair-brief"] as const;
 
 export type AgentName = (typeof AGENT_NAMES)[number];
 
@@ -11,6 +11,8 @@ export interface AgentResults {
   sha: string;
   analyst?: Pick<AnalystResult, "agents"> | undefined;
   fixer?: Pick<FixerResult, "agents"> | undefined;
+  /** The repair agent of each repair of the commit. Missing without a repair. */
+  repairs?: readonly AgentUse[] | undefined;
 }
 
 /** One row of the table of agents. */
@@ -43,12 +45,13 @@ function rowOf(name: AgentName, uses: readonly { sha: string; use: AgentUse }[])
 }
 
 /**
- * One row for each of `analyst`, `triage` and `reviewer`, counted from the `agents` of the Analyst's and
- * the Fixer's results, oldest commit first. Empty when no agent ran, such as with `agents.model: none`.
+ * One row for each of `analyst`, `triage`, `reviewer` and `repair-brief`, counted from the `agents` of the
+ * Analyst's and the Fixer's results and from the repairs, oldest commit first. Empty when no agent ran, such
+ * as with `agents.model: none`.
  */
 export function agentRows(results: readonly AgentResults[]): AgentRow[] {
-  const uses = results.flatMap(({ sha, analyst, fixer }) =>
-    [...(analyst?.agents ?? []), ...(fixer?.agents ?? [])].map((use) => ({ sha, use })),
+  const uses = results.flatMap(({ sha, analyst, fixer, repairs }) =>
+    [...(analyst?.agents ?? []), ...(fixer?.agents ?? []), ...(repairs ?? [])].map((use) => ({ sha, use })),
   );
   if (uses.length === 0) return [];
   return AGENT_NAMES.map((name) => rowOf(name, uses));

@@ -30,20 +30,23 @@ With `fuzz.enabled`, Tirion also writes property tests (fast-check or Hypothesis
 as the last job of the Fixer. Only a property that fails twice is reported, as a suspected bug. This is off
 by default, because a wrong property is a false alarm.
 
-## Six stages, three agents
+## Six stages, four agents
 
 The pipeline is a checkpointed Omega workflow with six stages and one step per commit and stage. Intake,
 Mutator, Gatekeeper and Reporter are fixed code. The Fixer runs Tirion, which writes the tests and fixes. The
-Analyst collects the SonarQube issues in fixed code. Besides that, three Omega agents ask a model for advice,
-and only those three: the analyst brief, the mutant triage and the reviewer.
+Analyst collects the SonarQube issues in fixed code. Besides that, four Omega agents ask a model for advice,
+and only those four: the analyst brief, the mutant triage, the reviewer and the repair brief.
 
 | Agent | May decide | May not decide | File |
 |---|---|---|---|
 | Analyst brief (`analyst`) | The order of the issues, why each matters and an approach; test gaps and duplication, kept only when it really called that SonarQube tool | Which issues are fixed, which lines may change | `src/agents/analyst-brief.ts` |
 | Mutant triage (`triage`) | The order of the surviving mutants, what of `scope.mustNeverBreak` each may break, which are likely equivalent (fewer attempts for those) | To hide or drop a survivor, which lines may change | `src/agents/triage.ts` |
 | Reviewer (`reviewer`) | Approve, object or be unsure about a finished fix; with an objection, send the work back to Tirion once | To block or allow a merge, to relax a rule | `src/review/reviewer.ts` |
+| Repair brief (`repair-brief`) | After red CI or a failed quality gate: the likely cause, up to five steps and which of the given SonarQube issues come first; it may look up the failed rules with `show_rule` | Whether a repair happens, the failures that Tirion reads, which lines may change, what merges | `src/agents/repair-brief.ts` |
 
-The brief and the triage change only the order and text of Tirion's prompt. With `agents.review: true` (the
+The briefs and the triage change only the order and text of Tirion's prompt. The repair brief is a section
+`Advice from the repair agent` after the fixed facts of the failure, and is also shown in the comment that
+announces the repair, the report's evidence chain (`repair brief: model` or `rules`) and its **Agents** table. With `agents.review: true` (the
 default when there is a model) the reviewer reads each finished fix: Tirion's prompt and answer, the diff, and facts
 that Night Audit's own checks wrote. Its verdict is shown on the pull request and in the report.
 
@@ -54,8 +57,8 @@ whatever a model says.
 
 The agents are off unless `agents.model: claude-plan`. `nightaudit init` writes `agents.model: none`; the demo
 forks set `claude-plan` ([docs/FORKS.md](docs/FORKS.md)). When the model fails, times out, gives no usable answer or the limit of `agents.maxCallsPerCommit` is reached, the
-fixed rules decide instead: no brief, the survivors in the Mutator's order without labels, and a fix that is marked
-`not reviewed`. The commit goes on; the reason is kept in the ledger and shown in the report's **Agents** table.
+fixed rules decide instead: no brief, the survivors in the Mutator's order without labels, a fix that is marked
+`not reviewed`, and a repair prompt with the failures alone. The commit goes on; the reason is kept in the ledger and shown in the report's **Agents** table.
 With `agents.model: none` no agent is asked at all, and the fixed rules decide alone.
 The brief records every SonarQube MCP call of the Analyst's agent, keeps a test gap or duplication only when the agent
 really called the tool for that file, and shows the calls in Tirion's prompt, the pull request, the report's evidence

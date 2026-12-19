@@ -5,6 +5,7 @@ import type { LedgerEntry } from "../ledger/entries.ts";
 import { LedgerView } from "../ledger/view.ts";
 import { isAutoRetryOf } from "../pipeline/auto-retry.ts";
 import { mutantKey, NOTHING_USED, spend, type CommitBudget, type MutantAttempts } from "../pipeline/guardrails.ts";
+import type { AgentUse } from "../agents/run-agent.ts";
 import type { TriagedMutant } from "../agents/triage.ts";
 import type { RepairResult } from "../pipeline/repair.ts";
 import type { Review } from "../review/reviewer.ts";
@@ -100,7 +101,7 @@ export interface NightReport {
   used: CommitBudget;
   /** The time between start and end of the steps of these commits, in milliseconds. */
   stepMs: number;
-  /** The agent runs of the Analyst and the Fixer. `rules` counts those that ended with the fixed rules. */
+  /** The agent runs of the Analyst, the Fixer and the repairs. `rules` counts those that ended with the fixed rules. */
   agents: AgentsUsed;
   /** The evidence of each fix, from finding to decision. */
   chains: Chains;
@@ -146,6 +147,8 @@ interface Audit {
   results: Partial<StageResults>;
   pulls: ReportedPull[];
   used: Partial<CommitBudget>;
+  /** The repair agent of each repair of the commit. */
+  repairs: AgentUse[];
 }
 
 function resultsOf(view: LedgerView, sha: string): Partial<StageResults> {
@@ -199,6 +202,11 @@ function repairOf(view: LedgerView, sha: string, source: FixSource): RepairResul
   return status.state === "done" ? (status.result as unknown as RepairResult) : undefined;
 }
 
+/** What the repair agent used for each repair of the commit. */
+function repairUses(view: LedgerView, sha: string, fixer: Partial<StageResults>["fixer"]): AgentUse[] {
+  return (fixer?.fixes ?? []).flatMap(({ source }) => repairOf(view, sha, source)?.brief?.use ?? []);
+}
+
 /** For a parked Gatekeeper, which has no outcome of the pull request. */
 function describeRepair(repair: RepairResult | undefined): string | undefined {
   if (repair === undefined) return undefined;
@@ -214,7 +222,8 @@ function usedOf(view: LedgerView, sha: string, results: Partial<StageResults>): 
 function auditOf(view: LedgerView, sha: string): Audit {
   const results = resultsOf(view, sha);
   const fixes = results.fixer?.fixes ?? [];
-  return { sha, results, pulls: fixes.flatMap((fix) => pullOf(view, sha, fix, results)), used: usedOf(view, sha, results) };
+  const pulls = fixes.flatMap((fix) => pullOf(view, sha, fix, results));
+  return { sha, results, pulls, used: usedOf(view, sha, results), repairs: repairUses(view, sha, results.fixer) };
 }
 
 function describeCommit({ sha, results: { intake, mutator } }: Audit): ReportedCommit {
@@ -318,7 +327,7 @@ function fuzzedOf({ sha, results }: Audit): ReportedFuzz[] {
 
 /** From the ledger only. Older entries have no `agents`. */
 function agentsUsed(audits: readonly Audit[]): AgentsUsed {
-  const uses = audits.flatMap(({ results: { analyst, fixer } }) => [...(analyst?.agents ?? []), ...(fixer?.agents ?? [])]);
+  const uses = audits.flatMap(({ results: { analyst, fixer }, repairs }) => [...(analyst?.agents ?? []), ...(fixer?.agents ?? []), ...repairs]);
   return {
     runs: uses.length,
     calls: uses.reduce((total, { calls }) => total + calls, 0),
@@ -386,7 +395,7 @@ export function buildReport(
     },
     survivors: byTriage(audits.flatMap(remainingSurvivors)),
     briefs: audits.flatMap(briefOf),
-    agentRows: agentRows(audits.map(({ sha, results: { analyst, fixer } }) => ({ sha, analyst, fixer }))),
+    agentRows: agentRows(audits.map(({ sha, results: { analyst, fixer }, repairs }) => ({ sha, analyst, fixer, repairs }))),
     untested: audits.filter(isUntested).map(({ sha }) => shortSha(sha)),
     skippedLines: sum(({ results }) =>
       (results.mutator?.skipped ?? []).reduce((lines, { start, end }) => lines + end - start + 1, 0),

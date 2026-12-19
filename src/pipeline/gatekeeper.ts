@@ -174,7 +174,7 @@ async function handlePull(
   if (decision.action === "park" && recorded === undefined) {
     const failure = await failureToRepair(context, fix, pull.number, evidence, used);
     if (failure !== undefined) {
-      const repair = await repairFix({ context, fix, first: decision.reason, failure, used });
+      const repair = await repairFix({ context, fix, number: pull.number, first: decision.reason, failure, used });
       context.deps.log(`${pull.url}: repair ${repair.state}`);
       return afterRepair(context, fix, pull, repair, evidence);
     }

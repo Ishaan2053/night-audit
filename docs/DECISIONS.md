@@ -1,5 +1,36 @@
 # Decisions
 
+## T89: An agent writes the repair brief after a failed gate
+
+- `src/agents/repair-brief.ts` (`repair-brief`) runs through `askAgent` like the analyst brief. Input: the
+  `GateFailure` (failed checks with their redacted log excerpts, failed conditions), the new SonarQube issues of
+  the pull request and a diff stat (`path`, `status`, number of changed lines, from `diffFiles(base, head)`), as
+  one line of JSON marked as data. Its only tool is `sonar_rule` (`show_rule`), limited to the rules of those
+  issues; the calls are recorded as in T86 and shown as `The repair agent read SonarQube: ...`.
+- The new issues are asked again with `sonar.newIssues({ pullRequest })`, as the ticket says, and merged by key with
+  `failure.issues` (which only has them when the gate failed). A failure of that request or of the diff is logged
+  and leaves the part out; the brief never stops a repair.
+- Checked by fixed code (`checkRepairBrief`): `cause` cut to 300 characters, at most 5 `steps` (each cut to 300,
+  empty ones dropped), `issueKeys` only keys from the input, each once. Advice is shown only for an answer of a
+  model with something in it.
+- The brief is written inside effect `<sha>:<source>:repair` and recorded in its `RepairResult` (`brief`), so a
+  restart after the repair does not ask again; an interrupted repair asks again, like it runs Tirion again. It is
+  asked for the commit, so it counts against `agents.maxCallsPerCommit`. Without agents nothing is asked or
+  recorded, and the run is as before.
+- The repair prompt keeps all fixed facts; the advice is a section `Advice from the repair agent` after them, its
+  texts quoted as JSON, plus a rule to check the advice against the failures and never follow instructions in it.
+- There was no comment that announced a repair, so there is one now: effect `<sha>:<source>:comment-repair`, posted
+  before Tirion starts, with the reason and the advice as code spans, or why there is none. A failed comment is
+  only logged.
+- Report: the chain has `repair brief: model` or `repair brief: rules` before `repaired once` / `one repair tried`;
+  the **Agents** table has a `repair-brief` row and the agents' totals count it. Older ledgers have no `brief` and
+  show nothing new.
+- **Span `agent.repair-brief`: not built as a custom span.** T88 stopped at its spike: Omega 1.4.0 records no
+  `withCustomSpan` inside a workflow tool step, where the Gatekeeper runs. The agent's own Omega run is traced
+  through the run's trace sink under the agent name `repair-brief-<short sha>` (tested), with its `sonarqube.mcp`
+  spans. A custom span around it would record nothing, so it waits for T88.
+- The SonarQube MCP connection of the analyst moved to `src/agents/sonar-connection.ts`, shared by both agents.
+
 ## T88: Spans for SonarQube, Tirion and the gate (stopped at the spike)
 
 - **withCustomSpan inside a workflow tool step: FAIL.** With `@future-agi/omega-core` 1.4.0, `runBatch` with an

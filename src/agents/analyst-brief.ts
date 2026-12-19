@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue, ToolDefinition } from "@future-agi/omega-core";
+import type { JsonObject, JsonValue } from "@future-agi/omega-core";
 import { asArray, asRecord, asText } from "../adapters/json.ts";
 import type { FileRanges } from "../adapters/types.ts";
 import type { LineRange } from "../git/diff.ts";
@@ -7,7 +7,8 @@ import { createRedactor } from "../report/redact.ts";
 import type { SonarIssue } from "../sonar/issues.ts";
 import type { SonarMcp } from "../sonar/mcp.ts";
 import { askAgent, type AgentAnswer, type AgentRunner, type AgentUse } from "./run-agent.ts";
-import { COVERAGE_TOOL, DUPLICATION_TOOL, sonarTools, wasAnswered, type SonarToolCall } from "./sonar-tools.ts";
+import { addProblem, closeQuietly, connectSonar, type SonarConnection } from "./sonar-connection.ts";
+import { COVERAGE_TOOL, DUPLICATION_TOOL, wasAnswered, type SonarToolCall } from "./sonar-tools.ts";
 
 const NAME = "analyst";
 const MAX_TURNS = 5;
@@ -16,7 +17,6 @@ const TIMEOUT_MS = 5 * 60_000;
 const MAX_TEXT_LENGTH = 300;
 /** For `why` and `note`. */
 const MAX_NOTE_LENGTH = 200;
-const MAX_PROBLEM_LENGTH = 300;
 
 /** Advice for Tirion. A type alias, so that it fits into the ledger. */
 export type AnalystBrief = {
@@ -139,42 +139,7 @@ export function checkBrief(
   };
 }
 
-const NO_CALLS = (): SonarToolCall[] => [];
-
-interface Connection {
-  mcp?: SonarMcp;
-  tools: ToolDefinition[];
-  calls: () => SonarToolCall[];
-  /** Why there are no tools. */
-  problem?: string;
-}
-
-async function connect(request: BriefRequest): Promise<Connection> {
-  const { agents, openMcp } = request;
-  // Nobody would use the tools.
-  if (agents === undefined) return { tools: [], calls: NO_CALLS };
-  if (openMcp === undefined) return { tools: [], calls: NO_CALLS, problem: "it is not set up" };
-  let mcp: SonarMcp | undefined;
-  try {
-    mcp = openMcp();
-    const { tools, calls } = await sonarTools({ ...request, mcp });
-    return { mcp, tools, calls, ...(tools.length === 0 && { problem: "it has none of the known tools" }) };
-  } catch (error) {
-    // Redacted before it is cut, so that no half of a secret is left.
-    const problem = createRedactor()(describeError(error)).slice(0, MAX_PROBLEM_LENGTH);
-    return { ...(mcp && { mcp }), tools: [], calls: NO_CALLS, problem };
-  }
-}
-
-async function closeQuietly(mcp: SonarMcp | undefined): Promise<void> {
-  try {
-    await mcp?.close();
-  } catch {
-    // The brief does not depend on it.
-  }
-}
-
-async function ask(request: BriefRequest, { tools, calls }: Connection): Promise<AgentAnswer<BriefContent>> {
+async function ask(request: BriefRequest, { tools, calls }: SonarConnection): Promise<AgentAnswer<BriefContent>> {
   try {
     return await askAgent(request.agents, {
       name: NAME,
@@ -195,18 +160,12 @@ async function ask(request: BriefRequest, { tools, calls }: Connection): Promise
   }
 }
 
-function addProblem(use: AgentUse, problem: string | undefined): AgentUse {
-  if (problem === undefined) return use;
-  const note = `without the SonarQube MCP server: ${problem}`;
-  return { ...use, reason: use.reason === undefined ? note : `${use.reason}; ${note}` };
-}
-
 /**
  * Asks the Analyst's agent which issue comes first and where tests are missing. Never throws: without an
  * answer the brief is empty, and `use` has the reason.
  */
 export async function writeBrief(request: BriefRequest): Promise<AnalystBrief> {
-  const connection = await connect(request);
+  const connection = await connectSonar(request);
   const { mcp, problem } = connection;
   try {
     const answer = await ask(request, connection);

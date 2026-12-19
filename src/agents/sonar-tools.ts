@@ -172,10 +172,10 @@ export function wasAnswered(calls: readonly SonarToolCall[], tool: string, path:
 }
 
 /** `The analyst read SonarQube: show_rule (2), get_file_coverage_details (1).` Counts every call, in the order of the first. */
-export function describeSonarCalls(calls: readonly SonarToolCall[]): string {
-  if (calls.length === 0) return "The analyst did not read SonarQube.";
+export function describeSonarCalls(calls: readonly SonarToolCall[], who = "The analyst"): string {
+  if (calls.length === 0) return `${who} did not read SonarQube.`;
   const counts = new Map<string, number>();
   for (const { remote } of calls) counts.set(remote, (counts.get(remote) ?? 0) + 1);
   const named = [...counts].map(([remote, count]) => `${remote} (${String(count)})`);
-  return `The analyst read SonarQube: ${named.join(", ")}.`;
+  return `${who} read SonarQube: ${named.join(", ")}.`;
 }

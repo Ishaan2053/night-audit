@@ -63,16 +63,31 @@ the server lacks is printed as `not offered by the server` and is no failure.
 On a failure the last line is `sonar-mcp: FAIL - <reason>` and it exits 1. The token and both keys
 are replaced in the output.
 
+## Custom spans: does `withCustomSpan` record inside a workflow tool step?
+
+The test `runBatch > does not record a custom span inside a tool step` in `test/trace.test.ts` runs
+`runBatch` with an `InMemoryTraceSink` and a step that calls `withCustomSpan`, then looks for a
+`span.custom` event in the sink.
+
+```sh
+pnpm vitest run test/trace.test.ts -t "custom span"
+```
+
+**Pass** would be one `span.custom` event per commit step. The test asserts what Omega 1.4.0 does
+today, so it fails on the upgrade that makes the spike pass.
+
 ## Results
 
 | Spike | Date (UTC) | Result | Notes |
 |---|---|---|---|
 | resume | 2026-12-17 | PASS | `kill -9` about 5 s into step-2; the second run printed `resuming at step-2` and exited 0 |
 | sonar-mcp | 2026-12-18 | PASS | 14 tools on the SonarQube Cloud server, among them `search_sonar_issues_in_projects`; results come as text, with no structured content |
+| custom-spans | 2026-12-19 | FAIL | Omega 1.4.0: no `span.custom` event from `withCustomSpan` inside a `runBatch` tool step; the step's own events are recorded |
 | bridge | 2026-12-17 | PASS | `exit code: 0 (ok)`, `final_text: READY`, `outcome: completed`; well inside the 5 minute limit |
 
 resume: PASS - after `kill -9` during step-2, the second run continued at step-2 without repeating step-1, and `spike.log` has exactly three lines with no duplicates.
 bridge: PASS - Omega ran headless Tirion, which answered READY with exit code 0.
+withCustomSpan inside a workflow tool step: FAIL - Omega 1.4.0 records a custom span only under an active trace recorder (an agent run, or a tool of `OmegaRuntime.run`). `AgentWorkflowRunner` runs a tool step through `runWithActiveTraceHeaders` (`dist/workflow.js`) without one, so `activeSpanContext()` is undefined and `withCustomSpan` only runs its callback.
 sonar-mcp: PASS - the hosted server listed 14 tools for project `ishaan2053_ufo` and answered the issue search without an error.
 
 What these runs do not show:

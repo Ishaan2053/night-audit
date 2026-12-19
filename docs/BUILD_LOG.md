@@ -89,3 +89,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T85 | Honest labels in the report | 2026-12-19 00:40:21 | sess_f776e9093f674382 | 1 |
 | T86 | The analyst shows which SonarQube tools it called | 2026-12-19 01:05:51 | sess_e3c5452faa1792da | 1 |
 | T87 | README says what the agents really are | 2026-12-19 01:22:25 | sess_9df7201014004209 | 1 |
+| T88 | Spans for SonarQube, Tirion and the gate in Omega traces | 2026-12-19 01:40:26 | sess_6436ea9f34f7cc9b | 1 |

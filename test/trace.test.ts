@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { closeDefaultTraceEgress, closeFutureAgiTracing, InMemoryTraceSink, type TraceEvent } from "@future-agi/omega-core";
+import { closeDefaultTraceEgress, closeFutureAgiTracing, InMemoryTraceSink, withCustomSpan, type TraceEvent } from "@future-agi/omega-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAgents } from "../src/agents/run-agent.ts";
 import { parseConfig } from "../src/config/schema.ts";
@@ -200,5 +200,19 @@ describe("runBatch", () => {
     const steps = { commit: () => Promise.resolve("done"), reporter: () => Promise.resolve("done") };
     await runBatch(join(dir, "workflow.json"), { id: "batch-1", shas: ["abc"] }, steps, sink);
     expect(sink.events.map(({ kind }) => kind)).toContain("workflow.step.finished");
+  });
+
+  // T88 spike, docs/SPIKES.md: Omega 1.4.0 gives a workflow tool step no recorder, so a custom span in
+  // a step is not recorded. When an upgrade changes that, this test fails and T88 can be built.
+  it("does not record a custom span inside a tool step", async () => {
+    const sink = new InMemoryTraceSink();
+    const steps = {
+      commit: () => withCustomSpan("spike", { probe: true }, () => "done"),
+      reporter: () => Promise.resolve("done"),
+    };
+    await runBatch(join(dir, "workflow.json"), { id: "batch-1", shas: ["abc"] }, steps, sink);
+    const kinds = sink.events.map(({ kind }) => kind);
+    expect(kinds).toContain("workflow.step.finished");
+    expect(kinds).not.toContain("span.custom");
   });
 });

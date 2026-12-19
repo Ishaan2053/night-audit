@@ -1,5 +1,13 @@
 # Decisions
 
+## T94: A run log a judge can read in ten seconds
+
+- The headline is `**Ran for …**` from the first to the last beat of the night, with the restarts and gaps that
+  `readTimeline` counts (so a restart against the `previous` beat counts too); it reads `No heartbeat` without beats.
+  The span uses `duration`, so a short run reads `Ran for 3 min`. Counts are not pluralised (`1 restarts`), as in
+  the ticket's wording. Collapsing is in `src/heartbeat/quick-steps.ts`; a `StepRun` now carries the short SHA of
+  its commit, and quick steps of a batch (such as `reporter`) add no SHA, so a row of only those reads `N quick steps`.
+
 ## T92: Evaluate the agents with Omega evals
 
 - The ticket's `run(suite, { repeats })` is `EvalRunner.runSuite(suite, { repeats })` in Omega 1.4.0. No

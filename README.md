@@ -531,7 +531,10 @@ With every policy, also `none`, Night Audit pushes its report and its run log st
 - `reports/runlog-YYYY-MM-DD.md`, in your checkout and, when the run has ended, in a commit of its own on
   `main`: start and end, every step with its times, restarts, and every **gap** of more than three minutes
   without a heartbeat, whether the process was dead or the computer slept. The log of a killed run is
-  committed by the next run. A run without `--hours` that finds nothing to audit does not commit its log. The
+  committed by the next run. A run without `--hours` that finds nothing to audit does not commit its log. It
+  opens with a bold line on how long the run lasted, from its first to its last heartbeat, with its restarts and
+  gaps; in the Steps table, consecutive steps that each took under 10 s and ended `done` share one row, such as
+  `6 quick steps (abc1234, def5678, ghi9012)`. The
   heartbeats are in `.nightaudit/run-YYYY-MM-DD.log`, one JSON line per minute.
 
 **Do this once in the audited clone**, or `git pull` stops at the HTML page and the run log, which are then both

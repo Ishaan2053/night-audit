@@ -143,12 +143,12 @@ No step was started.
       [
         "## Agents",
         "",
-        "| Agent | Commits | Model | Fixed rules | Calls | Tokens | Last reason for fixed rules |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
-        String.raw`| analyst | 2 | 0 | 2 | 4 | 0 | ${"`"}claude reported an error a \| b [redacted]${"`"} |`,
-        String.raw`| triage | 2 | 0 | 2 | 2 | 0 | ${"`"}claude reported an error a \| b [redacted]${"`"} |`,
-        String.raw`| reviewer | 1 | 0 | 1 | 1 | 0 | ${"`"}claude reported an error a \| b [redacted]${"`"} |`,
-        "| repair-brief | 0 | 0 | 0 | 0 | 0 |  |",
+        "| Agent | Commits | Model | Fixed rules | Guardrail blocks | Calls | Tokens | Last reason for fixed rules |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        String.raw`| analyst | 2 | 0 | 2 | 0 | 4 | 0 | ${"`"}claude reported an error a \| b [redacted]${"`"} |`,
+        String.raw`| triage | 2 | 0 | 2 | 0 | 2 | 0 | ${"`"}claude reported an error a \| b [redacted]${"`"} |`,
+        String.raw`| reviewer | 1 | 0 | 1 | 0 | 1 | 0 | ${"`"}claude reported an error a \| b [redacted]${"`"} |`,
+        "| repair-brief | 0 | 0 | 0 | 0 | 0 | 0 |  |",
         "",
       ].join("\n"),
     );

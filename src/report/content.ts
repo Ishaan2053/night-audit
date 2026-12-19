@@ -302,10 +302,10 @@ function briefItem({ sha, source, reason, summary }: ReportedBrief): Item {
   return { line: [{ code: sha }, ": model", ...(summary === undefined ? [] : [": ", modelText(summary)])] };
 }
 
-const AGENTS_HEAD = ["Agent", "Commits", "Model", "Fixed rules", "Calls", "Tokens", "Last reason for fixed rules"];
+const AGENTS_HEAD = ["Agent", "Commits", "Model", "Fixed rules", "Guardrail blocks", "Calls", "Tokens", "Last reason for fixed rules"];
 
-function agentRow({ name, commits, model, rules, calls, tokens: used, lastReason }: AgentRow): Inline[] {
-  const numbers = [commits, model, rules, calls].map(String);
+function agentRow({ name, commits, model, rules, blocked, calls, tokens: used, lastReason }: AgentRow): Inline[] {
+  const numbers = [commits, model, rules, blocked, calls].map(String);
   return [name, ...numbers, tokens(used), lastReason === undefined ? "" : modelText(lastReason)];
 }
 
@@ -314,7 +314,7 @@ export function agentsSection({ agentRows }: Pick<NightReport, "agentRows">): Se
   if (agentRows.length === 0) return undefined;
   return {
     title: "Agents",
-    intro: "Who answered for each agent of Omega: a model, or the fixed rules when there was no answer. An agent that was not needed for a commit is not counted.",
+    intro: "Who answered for each agent of Omega: a model, or the fixed rules when there was no answer. An agent that was not needed for a commit is not counted. Guardrail blocks are runs that Omega's no-secrets guardrail refused; the fixed rules decided those too.",
     items: [],
     table: { head: AGENTS_HEAD, rows: agentRows.map(agentRow) },
   };

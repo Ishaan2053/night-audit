@@ -9,6 +9,8 @@ import {
   outputStep,
   tool,
   toolStep,
+  workflowToMermaid,
+  type AgentWorkflow,
   type AgentWorkflowCheckpoint,
   type ToolApprovalDecision,
   type TraceSink,
@@ -70,6 +72,29 @@ export function loadUnfinishedBatch(file: string): SavedBatch | undefined {
   return batch.checkpoint?.phase === "finished" ? undefined : batch;
 }
 
+/** The tool that each step of the workflow calls. */
+const STEP_TOOL = "nightaudit_step";
+
+/** The workflow of a batch: one step per commit and stage, then the reporter. Runs nothing. */
+export function defineBatchWorkflow(shas: readonly string[]): AgentWorkflow {
+  return defineWorkflow({
+    id: "nightaudit",
+    name: "Night Audit",
+    steps: [
+      inputStep(),
+      ...shas.flatMap((sha) => COMMIT_STAGES.map((stage) => toolStep(`${sha}-${stage}`, STEP_TOOL, { arguments: { sha, stage } }))),
+      toolStep("reporter", STEP_TOOL, { arguments: { stage: "reporter" } }),
+      outputStep("final"),
+    ],
+  }).workflow;
+}
+
+/** The workflow of a batch of `commits` example commits as Mermaid text, for the README. */
+export function batchDiagram(commits: number): string {
+  const shas = Array.from({ length: commits }, (_, index) => `commit${String(index + 1)}`);
+  return workflowToMermaid(defineBatchWorkflow(shas), { direction: "LR" });
+}
+
 /**
  * Runs a batch as an Omega workflow with one step per commit and stage, or continues it after its
  * last checkpoint. The step that was running when the process died runs again. Without `trace`,
@@ -79,7 +104,7 @@ export async function runBatch(file: string, batch: SavedBatch, steps: BatchStep
   const { id, shas, checkpoint } = batch;
   const problems: unknown[] = [];
   const stageTool = tool({
-    name: "nightaudit_step",
+    name: STEP_TOOL,
     description: "Run one stage of Night Audit for one commit, or the reporter for all.",
     inputSchema: {
       type: "object",
@@ -102,18 +127,7 @@ export async function runBatch(file: string, batch: SavedBatch, steps: BatchStep
       }
     },
   });
-  const { workflow } = defineWorkflow({
-    id: "nightaudit",
-    name: "Night Audit",
-    steps: [
-      inputStep(),
-      ...shas.flatMap((sha) =>
-        COMMIT_STAGES.map((stage) => toolStep(`${sha}-${stage}`, stageTool.name, { arguments: { sha, stage } })),
-      ),
-      toolStep("reporter", stageTool.name, { arguments: { stage: "reporter" } }),
-      outputStep("final"),
-    ],
-  });
+  const workflow = defineBatchWorkflow(shas);
   const runner = new AgentWorkflowRunner({
     runtime: new OmegaRuntime({
       tools: new ToolRegistry().register(stageTool),

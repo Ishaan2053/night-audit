@@ -1,6 +1,8 @@
 import {
   agent,
   createOmega,
+  OmegaGuardrailBlockedError,
+  type GuardrailPolicy,
   type JsonObject,
   type JsonValue,
   type OmegaApp,
@@ -23,6 +25,14 @@ const MAX_REASON_LENGTH = 600;
 /** Only a warning in the trace: see `spendBudget` below. */
 const MAX_RUN_TOKENS = 100_000;
 
+/** Omega's built-in check for credentials, on the input and the answer of every agent. */
+export const NO_SECRETS: GuardrailPolicy = {
+  id: "no-secrets",
+  description: "No credentials in input or answer",
+  severity: "block",
+  builtin: "secrets",
+};
+
 /** What one job used. A type alias, so that it fits into the ledger. */
 export type AgentUse = {
   name: string;
@@ -32,6 +42,8 @@ export type AgentUse = {
   calls: number;
   tokens: number;
   reason?: string;
+  /** The id of the guardrail of Omega that blocked the run. Then the source is `rules`. */
+  guardrail?: string;
 };
 
 export type AgentAnswer<T> = { source: "model"; value: T; use: AgentUse } | { source: "rules"; use: AgentUse };
@@ -131,7 +143,11 @@ class ClaudeAgents implements AgentRunner {
   askText({ name, commit, prompt, timeoutMs }: TextJob): Promise<AgentAnswer<string>> {
     const setup = { name, commit, instructions: "Answer with plain text.", tools: [], maxTurns: 1, timeoutMs };
     return this.#answer(setup, async (app, signal) => {
-      const { content } = await app.run(prompt, { signal });
+      const run = await app.run(prompt, { signal });
+      // Unlike `runJson`, `run` returns the refusal as its content.
+      const blocked = run.guardrails?.find(({ action }) => action === "blocked");
+      if (blocked !== undefined) throw new OmegaGuardrailBlockedError(blocked, run);
+      const { content } = run;
       if (typeof content !== "string" || content.trim() === "") throw new Error("the model gave an empty answer");
       return content;
     });
@@ -153,7 +169,9 @@ class ClaudeAgents implements AgentRunner {
     return createOmega({
       providers: [model],
       // Always with a list of tools: without one, the agent could get others.
-      agents: [agent({ name: `${name}-${shortSha(commit)}`, model: CLAUDE_PLAN, instructions, tools, ...(output && { output }) })],
+      agents: [
+        agent({ name: `${name}-${shortSha(commit)}`, model: CLAUDE_PLAN, instructions, tools, guardrails: [NO_SECRETS], ...(output && { output }) }),
+      ],
       maxTurns,
       ...(trace && { trace }),
       autoTracing: false,
@@ -183,6 +201,12 @@ class ClaudeAgents implements AgentRunner {
       const value = await this.#withSecondTry(start, setup.commit);
       return { source: "model", value, use: { name: setup.name, source: "model", ...count } };
     } catch (error) {
+      const blocked = findCause(error, OmegaGuardrailBlockedError);
+      if (blocked !== undefined) {
+        const guardrail = blocked.outcome.guardrailId;
+        const reason = `guardrail ${guardrail} blocked the ${setup.name} agent`;
+        return { source: "rules", use: { name: setup.name, source: "rules", ...count, reason, guardrail } };
+      }
       const reason = this.#redact(describeError(findCause(error, CallLimitError) ?? error)).slice(0, MAX_REASON_LENGTH);
       return { source: "rules", use: { name: setup.name, source: "rules", ...count, reason } };
     }

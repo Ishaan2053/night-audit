@@ -108,16 +108,16 @@ describe("the outputs", () => {
       "- `src/price.ts:9` `Regex` replaced with `\"<i>\"` in `1111111`: likely equivalent (the triage agent's opinion): `the regex matches the same strings`; Tirion could not kill it",
     ]);
     expect(md).toContain("- `1111111`: model: `Fix the rounding first`\n- `2222222`: model");
-    expect(md).toContain("| analyst | 2 | 2 | 0 | 4 | 25k |  |");
-    expect(md).toContain("| triage | 2 | 2 | 0 | 2 | 16k |  |");
-    expect(md).toContain("| reviewer | 1 | 1 | 0 | 1 | 3k |  |");
+    expect(md).toContain("| analyst | 2 | 2 | 0 | 0 | 4 | 25k |  |");
+    expect(md).toContain("| triage | 2 | 2 | 0 | 0 | 2 | 16k |  |");
+    expect(md).toContain("| reviewer | 1 | 1 | 0 | 0 | 1 | 3k |  |");
   });
 
   it("show the fixed rules and their reason, and no labels, when no model answered", async () => {
     const { md } = render(agentNight("rules"));
     await expect(md).toMatchFileSnapshot("snapshots/agents-rules.md");
     expect(md).toContain("- `1111111`: fixed rules (`claude reported an error`)");
-    expect(md).toContain("| reviewer | 1 | 0 | 1 | 1 | 0 | `claude reported an error` |");
+    expect(md).toContain("| reviewer | 1 | 0 | 1 | 0 | 1 | 0 | `claude reported an error` |");
     expect(md).not.toMatch(/may break|likely equivalent/);
     // Counts and order are those without a triage.
     const plain = render(busyNight()).md;
@@ -188,7 +188,7 @@ describe("the outputs", () => {
       if (answer === "rules") expect(md).toContain("| `claude reported an error a \\| b 'tick' <script>");
       const rows = md.split("\n").filter((line) => line.startsWith("| "));
       // A `|` in a reason does not add a column.
-      for (const row of rows) expect(row.split(/(?<!\\)\|/).length).toBeLessThanOrEqual(9);
+      for (const row of rows) expect(row.split(/(?<!\\)\|/).length).toBeLessThanOrEqual(10);
     }
   });
 

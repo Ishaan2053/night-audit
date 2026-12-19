@@ -122,6 +122,41 @@ describe("ask", () => {
   });
 });
 
+describe("the guardrail no-secrets", () => {
+  // Built at run time, so that no scanner takes the fixture for a real token.
+  const TOKEN = ["ghp", "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ"].join("_");
+  const NOTE_SCHEMA: JsonObject = { type: "object", properties: { note: { type: "string" } }, required: ["note"] };
+  const NOTE_JOB: AgentJob<string> = { ...JOB, schema: NOTE_SCHEMA, parse: (value: JsonValue) => (value as { note: string }).note };
+  const BLOCKED = { source: "rules", use: { source: "rules", guardrail: "no-secrets", reason: "guardrail no-secrets blocked the triage agent" } };
+
+  it("blocks an answer with a token, and the fixed rules decide", async () => {
+    expect(TOKEN).toHaveLength(40);
+    claude.reply(success({ structured_output: { note: `use ${TOKEN}` } }), GOOD);
+    const answer = await agents().ask(NOTE_JOB);
+    expect(answer).toMatchObject({ ...BLOCKED, use: { ...BLOCKED.use, calls: 1 } });
+    expect(JSON.stringify(answer)).not.toContain(TOKEN);
+  });
+
+  it("blocks a text answer with a token", async () => {
+    claude.reply(success({ result: `the token is ${TOKEN}` }));
+    const answer = await agents().askText({ name: "reviewer", commit: JOB.commit, prompt: "Review." });
+    expect(answer).toMatchObject({ source: "rules", use: { guardrail: "no-secrets", reason: "guardrail no-secrets blocked the reviewer agent" } });
+  });
+
+  it("blocks a token in the input before the model is called", async () => {
+    claude.reply(GOOD);
+    expect(await agents().ask({ ...JOB, input: `const key = "${TOKEN}";` })).toMatchObject({ ...BLOCKED, use: { ...BLOCKED.use, calls: 0 } });
+    expect(claude.calls).toEqual([]);
+  });
+
+  it("passes a clean answer", async () => {
+    claude.reply(success({ structured_output: { note: "all good" } }));
+    const answer = await agents().ask(NOTE_JOB);
+    expect(answer).toMatchObject({ source: "model", value: "all good" });
+    expect(answer.use.guardrail).toBeUndefined();
+  });
+});
+
 describe("the limit of model calls", () => {
   const LIMIT_REASON = "the limit of 12 model calls for this commit is reached";
 

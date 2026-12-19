@@ -63,14 +63,14 @@ These tests gave different results on the same code and were not trusted.
 
 ## Agents
 
-Who answered for each agent of Omega: a model, or the fixed rules when there was no answer. An agent that was not needed for a commit is not counted.
+Who answered for each agent of Omega: a model, or the fixed rules when there was no answer. An agent that was not needed for a commit is not counted. Guardrail blocks are runs that Omega's no-secrets guardrail refused; the fixed rules decided those too.
 
-| Agent | Commits | Model | Fixed rules | Calls | Tokens | Last reason for fixed rules |
-| --- | --- | --- | --- | --- | --- | --- |
-| analyst | 2 | 1 | 1 | 4 | 20k | `claude reported an error` |
-| triage | 2 | 1 | 1 | 3 | 21k | `the limit of 12 model calls for this commit is reached` |
-| reviewer | 0 | 0 | 0 | 0 | 0 |  |
-| repair-brief | 0 | 0 | 0 | 0 | 0 |  |
+| Agent | Commits | Model | Fixed rules | Guardrail blocks | Calls | Tokens | Last reason for fixed rules |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| analyst | 2 | 1 | 1 | 0 | 4 | 20k | `claude reported an error` |
+| triage | 2 | 1 | 1 | 0 | 3 | 21k | `the limit of 12 model calls for this commit is reached` |
+| reviewer | 0 | 0 | 0 | 0 | 0 | 0 |  |
+| repair-brief | 0 | 0 | 0 | 0 | 0 | 0 |  |
 
 ## Limits of this report
 

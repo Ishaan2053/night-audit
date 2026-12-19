@@ -39,6 +39,7 @@ export const COMMANDS = {
     options: ["at", "hours"],
     actions: ["install", "remove", "status", "tick"],
   },
+  workflow: { summary: "print the workflow of a batch as a Mermaid diagram; runs nothing", options: ["commits"], flags: ["diagram"] },
 } as const satisfies Record<string, CommandSpec>;
 
 export type CommandName = keyof typeof COMMANDS;

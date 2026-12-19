@@ -70,14 +70,14 @@ The advice that the Analyst's agent gave Tirion for each commit, and who wrote i
 
 ## Agents
 
-Who answered for each agent of Omega: a model, or the fixed rules when there was no answer. An agent that was not needed for a commit is not counted.
+Who answered for each agent of Omega: a model, or the fixed rules when there was no answer. An agent that was not needed for a commit is not counted. Guardrail blocks are runs that Omega's no-secrets guardrail refused; the fixed rules decided those too.
 
-| Agent | Commits | Model | Fixed rules | Calls | Tokens | Last reason for fixed rules |
-| --- | --- | --- | --- | --- | --- | --- |
-| analyst | 2 | 2 | 0 | 4 | 25k |  |
-| triage | 2 | 2 | 0 | 2 | 16k |  |
-| reviewer | 1 | 1 | 0 | 1 | 3k |  |
-| repair-brief | 0 | 0 | 0 | 0 | 0 |  |
+| Agent | Commits | Model | Fixed rules | Guardrail blocks | Calls | Tokens | Last reason for fixed rules |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| analyst | 2 | 2 | 0 | 0 | 4 | 25k |  |
+| triage | 2 | 2 | 0 | 0 | 2 | 16k |  |
+| reviewer | 1 | 1 | 0 | 0 | 1 | 3k |  |
+| repair-brief | 0 | 0 | 0 | 0 | 0 | 0 |  |
 
 ## Limits of this report
 

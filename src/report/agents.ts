@@ -24,6 +24,8 @@ export interface AgentRow {
   model: number;
   /** Runs without an answer, in which the fixed rules decided. */
   rules: number;
+  /** Runs that a guardrail of Omega blocked. They are counted in `rules` too. */
+  blocked: number;
   calls: number;
   tokens: number;
   /** Why the fixed rules decided, the last time they did. Missing when they never did or gave no reason. */
@@ -38,6 +40,7 @@ function rowOf(name: AgentName, uses: readonly { sha: string; use: AgentUse }[])
     commits: new Set(own.map(({ sha }) => sha)).size,
     model: own.filter(({ use }) => use.source === "model").length,
     rules: own.filter(({ use }) => use.source === "rules").length,
+    blocked: own.filter(({ use }) => use.guardrail !== undefined).length,
     calls: own.reduce((total, { use }) => total + use.calls, 0),
     tokens: own.reduce((total, { use }) => total + use.tokens, 0),
     ...(lastReason !== undefined && { lastReason }),

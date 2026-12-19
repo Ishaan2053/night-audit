@@ -1,5 +1,25 @@
 # Decisions
 
+## T91: Workflow diagram and guardrails from Omega
+
+- `defineBatchWorkflow(shas)` in `src/pipeline/workflow.ts` returns the `AgentWorkflow` alone; `runBatch` uses it.
+  The steps only name the tool `nightaudit_step`, so the definition needs no runner and no tool.
+- `nightaudit workflow --diagram [--commits N]` prints `workflowToMermaid(workflow, { direction: "LR" })` for the
+  example commits `commit1` ... `commitN` (default 2, at most 10). Without `--diagram` it is a usage error (exit 2):
+  the command has no other output yet. Omega is loaded only for this command, as for `run`.
+- The README block under "Every night" is the command's output for two commits; `test/pipeline/workflow-diagram.test.ts`
+  compares the two, so a change to the stages fails the tests until the README is updated.
+- Every agent gets `NO_SECRETS` (`src/agents/run-agent.ts`): `{ id: "no-secrets", severity: "block", builtin:
+  "secrets" }`. It is set once in the Omega app that all four agents share, so the repair brief and the reviewer
+  have it too. Omega checks the input (before the model is called, so a token in a diff costs no call) and the
+  answer. At the tool stages Omega's default for `secrets` redacts and continues; that is kept.
+- `runJson` throws `OmegaGuardrailBlockedError`; `run` (the reviewer's `askText`) returns the refusal as its
+  content, so `askText` turns a `blocked` outcome into the same error. Either way the use is `source: "rules"`,
+  `guardrail: "no-secrets"`, reason `guardrail no-secrets blocked the <agent> agent`, which the Analyst and Fixer
+  log after `the fixed rules decide:`. A block is not busy, so there is no second try.
+- The report's **Agents** table has a column "Guardrail blocks": uses with a `guardrail`. They are counted under
+  "Fixed rules" too. Old ledgers have no `guardrail`, so they count 0.
+
 ## T90: SonarQube confirms the fixes, and security hotspots
 
 - `SonarClient.issueStates(keys)` sends `GET api/issues/search` with `issues=<keys>` and `ps=500`, at most 500

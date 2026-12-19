@@ -96,13 +96,13 @@ fatal: </code></li>
 <li><code>2222222</code>: model</li>
 </ul>
 <h2>Agents</h2>
-<p>Who answered for each agent of Omega: a model, or the fixed rules when there was no answer. An agent that was not needed for a commit is not counted.</p>
+<p>Who answered for each agent of Omega: a model, or the fixed rules when there was no answer. An agent that was not needed for a commit is not counted. Guardrail blocks are runs that Omega&#39;s no-secrets guardrail refused; the fixed rules decided those too.</p>
 <table>
-<tr><th>Agent</th><th>Commits</th><th>Model</th><th>Fixed rules</th><th>Calls</th><th>Tokens</th><th>Last reason for fixed rules</th></tr>
-<tr><td>analyst</td><td>2</td><td>2</td><td>0</td><td>4</td><td>25k</td><td></td></tr>
-<tr><td>triage</td><td>2</td><td>2</td><td>0</td><td>2</td><td>16k</td><td></td></tr>
-<tr><td>reviewer</td><td>1</td><td>1</td><td>0</td><td>1</td><td>3k</td><td></td></tr>
-<tr><td>repair-brief</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td></td></tr>
+<tr><th>Agent</th><th>Commits</th><th>Model</th><th>Fixed rules</th><th>Guardrail blocks</th><th>Calls</th><th>Tokens</th><th>Last reason for fixed rules</th></tr>
+<tr><td>analyst</td><td>2</td><td>2</td><td>0</td><td>0</td><td>4</td><td>25k</td><td></td></tr>
+<tr><td>triage</td><td>2</td><td>2</td><td>0</td><td>0</td><td>2</td><td>16k</td><td></td></tr>
+<tr><td>reviewer</td><td>1</td><td>1</td><td>0</td><td>0</td><td>1</td><td>3k</td><td></td></tr>
+<tr><td>repair-brief</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td></td></tr>
 </table>
 <h2>Limits of this report</h2>
 <ul>

@@ -1,5 +1,22 @@
 # Decisions
 
+## T86: The analyst shows which SonarQube tools it called
+
+- Amends T40: a test gap needs an **answered** call of `sonar_coverage` for its file, a duplication one of
+  `sonar_duplication`. A call that threw (a refused path or rule, an error of the server) is recorded with
+  `answered: false` and supports nothing. The check is in `checkBrief`, which runs after the agent's last call.
+- `sonarTools` returns `{ tools, calls() }`. A call records the agent's tool name, the MCP name (`remote`), the
+  path when it is one of the changed files, `answered` and `durationMs`. `calls()` returns copies.
+- The line counts every call by its MCP name, in the order of the first, answered or not: it shows what was
+  called. With no call it reads `The analyst did not read SonarQube.`
+- The prompt and the pull request show the line only for a brief of a model; the chain shows
+  `SonarQube MCP: N calls` for any brief that has the record, before the Omega step. Briefs of older ledgers
+  have no `sonarCalls` and show nothing. With `agents.model: none` there is no brief, so nothing changes.
+- **Trace**: each call runs inside Omega's `withCustomSpan("sonarqube.mcp", { tool, remote }, ...)`, a
+  `span.custom` event of the agent's run through its existing trace sink, with duration and OK/ERROR status.
+  Outside a run (the fake runner in tests) nothing is recorded. The ticket asked for attributes of the agent's
+  trace; Omega has no API to add attributes to a run after it started, so each call is a child span instead.
+
 ## T85: Honest labels in the report
 
 - `authorKind` replaces `isAgentAuthored`. An agent is a known agent address or name, or the GitHub app of
@@ -707,7 +724,8 @@
   as `{}`, for tools that take none. In the last turn Omega forbids tools, and the plain schema is asked for.
 - An unknown tool or bad argument JSON ends the job, as the ticket says. Omega could let the model try again.
 - **A claim needs its tool.** If the server has some of the tools but not the one for coverage or duplication, that
-  list is emptied too. Whether the agent really called the tool is not checked.
+  list is emptied too. ~~Whether the agent really called the tool is not checked.~~ Amended by T86: a test gap needs
+  an answered call of `sonar_coverage` for its file, a duplication one of `sonar_duplication`. See T86 below.
 - A test gap that is only partly on changed lines is cut to them, from the first to the last one that it covers.
 - Without agents, no connection to the MCP server is opened.
 - **The MCP tools were only tried against a fake server.** The T39 spike has not run, so names, arguments and result

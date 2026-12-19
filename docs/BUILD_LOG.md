@@ -87,3 +87,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T84 | Doctor checks WSL | 2026-12-18 23:55:04 | sess_f6534c420265b718 | 1 |
 | T93 | Third demo fork: pathe | 2026-12-19 00:14:33 | sess_a4bca4cecf6ee5c2 | 1 |
 | T85 | Honest labels in the report | 2026-12-19 00:40:21 | sess_f776e9093f674382 | 1 |
+| T86 | The analyst shows which SonarQube tools it called | 2026-12-19 01:05:51 | sess_e3c5452faa1792da | 1 |

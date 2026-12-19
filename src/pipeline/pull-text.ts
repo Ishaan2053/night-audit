@@ -1,4 +1,6 @@
 import type { Mutant } from "../adapters/types.ts";
+import type { AnalystBrief } from "../agents/analyst-brief.ts";
+import { describeSonarCalls } from "../agents/sonar-tools.ts";
 import type { SonarIssue } from "../sonar/issues.ts";
 import { shortSha, type Fix, type IntakeResult } from "./types.ts";
 
@@ -57,8 +59,15 @@ function reviewLine(fix: PushedFix): string[] {
   return [`${said}\n\nThe review only advises; the merge policy decides as without it.${again}`];
 }
 
-export function pullText(fix: PushedFix, sha: string, { subject }: IntakeResult): { title: string; body: string } {
+/** Which SonarQube tools the Analyst's agent called for the advice that Tirion read. */
+function adviceLines(brief: AnalystBrief | undefined): string[] {
+  // Without a model there was no advice; an older ledger did not record the calls.
+  if (brief?.use.source !== "model" || (brief.sonarCalls as AnalystBrief["sonarCalls"] | undefined) === undefined) return [];
+  return section("The analyst's advice", [describeSonarCalls(brief.sonarCalls)]);
+}
+
+export function pullText(fix: PushedFix, sha: string, { subject }: IntakeResult, brief?: AnalystBrief): { title: string; body: string } {
   const { title, parts } = details(fix);
   const intro = `Night Audit checked ${sha} (${code(subject)}). Tirion wrote this change without supervision.`;
-  return { title: `${title} ${shortSha(sha)}`, body: [intro, ...parts, ...reviewLine(fix)].join("\n\n") };
+  return { title: `${title} ${shortSha(sha)}`, body: [intro, ...parts, ...adviceLines(brief), ...reviewLine(fix)].join("\n\n") };
 }

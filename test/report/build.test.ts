@@ -138,6 +138,29 @@ describe("buildReport", () => {
     expect(last(parked)).toEqual({ label: "parked:", values: ["timed out"] });
   });
 
+  it("counts the Analyst's calls of the SonarQube MCP server per commit", () => {
+    const ready = { state: "ready", branch: "b", head: "h", note: "", killed: [], unkilled: [], issues: [] };
+    const call = { tool: "sonar_rule", remote: "show_rule", answered: true, durationMs: 1 };
+    const brief = (sonarCalls?: object[]) => ({
+      use: { name: "analyst", source: "model", calls: 1, tokens: 1 }, summary: "", priorities: [], testGaps: [], duplication: [],
+      ...(sonarCalls && { sonarCalls }),
+    });
+    const night = (analyst: object) => [
+      entry({ type: "queued", sha: "a" }),
+      done("a:analyst", analyst),
+      done("a:mutator", { baseline: { flaky: [], failing: [] }, counts: {}, survivors: [mutant(1)], skipped: [], used: {} }),
+      done("a:fixer", { fixes: [{ source: "mutator", ...ready }], used: { minutes: 1, mutants: 1, tirionRuns: 1 } }),
+      done("a:gatekeeper", { pulls: [] }),
+    ];
+    const second = (analyst: object) => buildReport(night(analyst), NIGHT).chains.items[0]?.links[1]?.label;
+    expect(second({ issues: [], brief: brief([call, call, { ...call, answered: false }]) })).toBe("SonarQube MCP: 3 calls");
+    expect(second({ issues: [], brief: brief([call]) })).toBe("SonarQube MCP: 1 call");
+    expect(second({ issues: [], brief: brief([]) })).toBe("SonarQube MCP: 0 calls");
+    // Without agents there is no brief; an older ledger did not record the calls.
+    expect(second({ issues: [] })).toBe("Omega step");
+    expect(second({ issues: [], brief: brief() })).toBe("Omega step");
+  });
+
   it("has a commit in the night in which it finished, and ignores later entries", () => {
     const next = "2026-12-19T20:00:00.000Z";
     const entries = [...busyNight(), parkedStep(`${"4".repeat(40)}:analyst`, "no analysis", next)];

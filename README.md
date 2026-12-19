@@ -48,6 +48,9 @@ Three agents can ask a model: the Analyst's brief (`analyst`), the Fixer's `tria
 fixed rules decide instead: no brief, the survivors in the Mutator's order without labels, and a fix that is marked
 `not reviewed`. The commit goes on; the reason is kept in the ledger and shown in the report's **Agents** table.
 With `agents.model: none` no agent is asked at all.
+The brief records every SonarQube MCP call of the Analyst's agent, keeps a test gap or duplication only when the agent
+really called the tool for that file, and shows the calls in Tirion's prompt, the pull request, the report's evidence
+chain and the trace.
 
 | Agent | Job | Works with |
 |---|---|---|

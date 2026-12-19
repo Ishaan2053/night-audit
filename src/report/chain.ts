@@ -143,12 +143,20 @@ function outcomeLinks(view: LedgerView, sha: string, fix: Fix): ChainLink[] {
   }
 }
 
+/** How often the Analyst's agent called the SonarQube MCP server. None without a brief, or in an older ledger. */
+function sonarLinks({ analyst }: Partial<StageResults>): ChainLink[] {
+  const calls = analyst?.brief?.sonarCalls as unknown[] | undefined;
+  if (calls === undefined) return [];
+  return [{ label: `SonarQube MCP: ${String(calls.length)} ${calls.length === 1 ? "call" : "calls"}` }];
+}
+
 function fixChain(view: LedgerView, { sha, results }: ChainInput, fix: Fix): EvidenceChain | undefined {
   const names = findings(fix.source, results);
   // The Fixer had nothing to do for this source. Property tests without a finding have their own section.
   if (fix.state === "none" && (names.length === 0 || fix.source === "fuzzer")) return undefined;
   const short = shortSha(sha);
-  const links = [findingLink(fix.source, names), { label: "Omega step", values: [`${short}-fixer`] }, tirionLink(fix)];
+  const step = { label: "Omega step", values: [`${short}-fixer`] };
+  const links = [findingLink(fix.source, names), ...sonarLinks(results), step, tirionLink(fix)];
   return { sha: short, source: fix.source, links: [...links, ...outcomeLinks(view, sha, fix)] };
 }
 

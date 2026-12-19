@@ -1,7 +1,8 @@
-import type { JsonObject, JsonValue, ToolDefinition } from "@future-agi/omega-core";
+import { InMemoryTraceSink, type JsonObject, type JsonValue, type ToolDefinition } from "@future-agi/omega-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { checkBrief, writeBrief, type BriefRequest } from "../../src/agents/analyst-brief.ts";
 import { createAgents, type AgentAnswer, type AgentJob, type AgentRunner } from "../../src/agents/run-agent.ts";
+import type { SonarToolCall } from "../../src/agents/sonar-tools.ts";
 import { parseConfig } from "../../src/config/schema.ts";
 import type { SonarIssue } from "../../src/sonar/issues.ts";
 import { sonarMcpClient, type SonarMcp } from "../../src/sonar/mcp.ts";
@@ -35,11 +36,29 @@ const ANSWER = {
 const LEFT_OUT = { issueKey: "I1", why: "", approach: "" };
 const USE = { name: "analyst", source: "model", calls: 1, tokens: 9 } as const;
 
+const called = (tool: string, remote: string, path: string, answered = true): SonarToolCall =>
+  ({ tool, remote, path, answered, durationMs: expect.any(Number) as number });
+/** The calls that support `GAP` and `COPY`. */
+const SUPPORT = [called("sonar_coverage", "get_file_coverage_details", GAP.path), called("sonar_duplication", "get_duplications", COPY.path)];
+
+/** Runs the named tools, as a model would; a tool that throws is passed over. */
+function runTools(calls: [name: string, input: JsonObject][]): (tools: ToolDefinition[]) => Promise<void> {
+  return async (tools) => {
+    const context = {} as Parameters<ToolDefinition["execute"]>[1];
+    for (const [name, input] of calls) {
+      const found = tools.find((candidate) => candidate.name === name);
+      await Promise.resolve(found?.execute(input, context)).catch(() => undefined);
+    }
+  };
+}
+
+const SUPPORTING_CALLS = runTools([["sonar_coverage", { path: GAP.path }], ["sonar_duplication", { path: COPY.path }]]);
+
 /** Gives a prepared answer, after it ran `useTools`. */
 class FakeAgents implements AgentRunner {
   answer: JsonValue | Error = ANSWER;
   throws = false;
-  useTools: (tools: ToolDefinition[]) => Promise<void> = () => Promise.resolve();
+  useTools: (tools: ToolDefinition[]) => Promise<void> = SUPPORTING_CALLS;
   readonly jobs: Omit<AgentJob<unknown>, "parse">[] = [];
 
   async ask<T>(job: AgentJob<T>): Promise<AgentAnswer<T>> {
@@ -104,7 +123,7 @@ async function callTool(name: string, input: JsonObject): Promise<JsonValue> {
 
 describe("writeBrief", () => {
   it("returns the checked brief of the model and closes the client", async () => {
-    expect(await brief()).toEqual({ ...ANSWER, use: USE, priorities: [...ANSWER.priorities, LEFT_OUT] });
+    expect(await brief()).toEqual({ ...ANSWER, use: USE, priorities: [...ANSWER.priorities, LEFT_OUT], sonarCalls: SUPPORT });
     expect([opened, closed]).toEqual([1, 1]);
     expect(server.closed).toBe(true);
     const [job] = agents.jobs;
@@ -146,14 +165,41 @@ describe("writeBrief", () => {
 
   it("keeps only what an offered tool can support", async () => {
     server.tools.delete("get_file_coverage_details");
-    expect(await brief()).toMatchObject({ testGaps: [], duplication: [COPY], use: USE });
+    expect(await brief()).toMatchObject({ testGaps: [], duplication: [COPY], use: USE, sonarCalls: [SUPPORT[1]] });
     expect(agents.jobs[0]?.tools?.map(({ name }) => name)).not.toContain("sonar_coverage");
+  });
+
+  it("drops the claims of a model that did not call the tools", async () => {
+    agents.useTools = runTools([["sonar_rule", { rule: "typescript:S1854" }], ["sonar_rule", { rule: "typescript:S1854" }]]);
+    const result = await brief();
+    expect(result).toMatchObject({ summary: "Start with I2", testGaps: [], duplication: [] });
+    expect(result.sonarCalls.map(({ remote, answered }) => [remote, answered])).toEqual([["show_rule", true], ["show_rule", true]]);
+    expect(result.sonarCalls[0]).not.toHaveProperty("path");
+  });
+
+  it("keeps a claim only for the file that the tool was called for", async () => {
+    agents.useTools = runTools([["sonar_coverage", { path: "src/b.ts" }], ["sonar_duplication", { path: "src/a.ts" }]]);
+    expect(await brief()).toMatchObject({ testGaps: [], duplication: [] });
+  });
+
+  it("records a tool that threw as not answered, and keeps no claim on it", async () => {
+    server.tools.set("get_file_coverage_details", { content: [{ type: "text", text: "down" }], isError: true });
+    agents.useTools = runTools([["sonar_coverage", { path: "src/secret.ts" }], ["sonar_coverage", { path: GAP.path }], ["sonar_duplication", { path: COPY.path }]]);
+    const result = await brief();
+    expect(result).toMatchObject({ testGaps: [], duplication: [COPY] });
+    expect(result.sonarCalls).toEqual([
+      { tool: "sonar_coverage", remote: "get_file_coverage_details", answered: false, durationMs: expect.any(Number) as number },
+      called("sonar_coverage", "get_file_coverage_details", GAP.path, false),
+      SUPPORT[1],
+    ]);
+    for (const { durationMs } of result.sonarCalls) expect(durationMs).toBeGreaterThanOrEqual(0);
   });
 
   it("gives an empty brief with the reason when the model fails", async () => {
     agents.answer = new Error("plan limit");
     const empty = { summary: "", priorities: [], testGaps: [], duplication: [] };
-    expect(await brief()).toEqual({ ...empty, use: { ...USE, source: "rules", reason: "plan limit" } });
+    // The calls before the failure are still shown.
+    expect(await brief()).toEqual({ ...empty, use: { ...USE, source: "rules", reason: "plan limit" }, sonarCalls: SUPPORT });
     expect(closed).toBe(1);
     const both = await brief({ openMcp: undefined });
     expect(both.use.reason).toBe("plan limit; without the SonarQube MCP server: it is not set up");
@@ -168,7 +214,7 @@ describe("writeBrief", () => {
   });
 
   it("connects to nothing without agents", async () => {
-    expect(await brief({ agents: undefined })).toMatchObject({ priorities: [], use: { source: "rules", reason: "agents.model is none" } });
+    expect(await brief({ agents: undefined })).toMatchObject({ priorities: [], sonarCalls: [], use: { source: "rules", reason: "agents.model is none" } });
     expect(opened).toBe(0);
   });
 });
@@ -214,7 +260,18 @@ describe("the tools", () => {
 });
 
 describe("checkBrief", () => {
-  const check = (value: JsonObject) => checkBrief({ ...ANSWER, ...value }, { issues: ISSUES, files: FILES });
+  const everything = FILES.flatMap(({ path }) => [called("sonar_coverage", "x", path), called("sonar_duplication", "x", path)]);
+  const check = (value: JsonObject, calls = everything) => checkBrief({ ...ANSWER, ...value }, { issues: ISSUES, files: FILES }, calls);
+
+  it("drops claims without an answered call of their tool for their file", () => {
+    expect(check({}, [])).toMatchObject({ testGaps: [], duplication: [] });
+    const unanswered = everything.map((call) => ({ ...call, answered: false }));
+    expect(check({}, unanswered)).toMatchObject({ testGaps: [], duplication: [] });
+    // The tools swapped: each was called, but not for the claim it supports.
+    const swapped = [called("sonar_coverage", "x", COPY.path), called("sonar_duplication", "x", GAP.path)];
+    expect(check({}, swapped)).toMatchObject({ testGaps: [], duplication: [] });
+    expect(check({}, SUPPORT)).toMatchObject({ testGaps: [GAP], duplication: [COPY] });
+  });
 
   it("drops unknown and repeated issues, and adds those left out", () => {
     const entry = (issueKey: string, why: string) => ({ issueKey, why, approach: "" });
@@ -253,7 +310,7 @@ describe("checkBrief", () => {
   });
 
   it("survives an answer of another shape", () => {
-    const result = checkBrief([1], { issues: ISSUES, files: FILES });
+    const result = checkBrief([1], { issues: ISSUES, files: FILES }, everything);
     expect(result).toEqual({ summary: "", priorities: [LEFT_OUT, { ...LEFT_OUT, issueKey: "I2" }], testGaps: [], duplication: [] });
   });
 });
@@ -278,8 +335,15 @@ describe("with claude", () => {
     const turn = (fields: JsonObject): FakeReply => success({ structured_output: fields });
     const look = (path: string) => turn({ action: "call_tool", tool: "sonar_coverage", argumentsJson: JSON.stringify({ path }) });
     claude.reply(look("src/secret.ts"), look("src/a.ts"), turn({ action: "answer", answer: ANSWER }));
-    const result = await brief({ agents: createAgents({ config, executable: claude.executable, env: {} }) });
-    expect(result).toMatchObject({ summary: "Start with I2", testGaps: [GAP], use: { source: "model", calls: 3 } });
+    const trace = new InMemoryTraceSink();
+    const result = await brief({ agents: createAgents({ config, executable: claude.executable, env: {}, trace }) });
+    expect(result).toMatchObject({ summary: "Start with I2", testGaps: [GAP], duplication: [], use: { source: "model", calls: 3 } });
+    expect(result.sonarCalls.map(({ path, answered }) => [path, answered])).toEqual([[undefined, false], ["src/a.ts", true]]);
+    // Each call is a span of the agent's run, with the tool as attributes.
+    const spans = trace.events.filter(({ kind }) => kind === "span.custom").map(({ data }) => JSON.stringify(data));
+    expect(spans).toHaveLength(2);
+    for (const span of spans) expect(span).toContain("get_file_coverage_details");
+    expect(spans.map((span) => span.includes('"ERROR"'))).toEqual([true, false]);
     expect(result.use.reason).toBeUndefined();
     expect(claude.calls[1]?.stdin).toContain("not one of the changed files");
     expect(claude.calls[2]?.stdin).toContain("get_file_coverage_details text");

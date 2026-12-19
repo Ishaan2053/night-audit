@@ -1,4 +1,5 @@
-import { tool, type JsonObject, type ToolDefinition } from "@future-agi/omega-core";
+import { performance } from "node:perf_hooks";
+import { tool, withCustomSpan, type JsonObject, type ToolDefinition } from "@future-agi/omega-core";
 import { asArray, asRecord, asText } from "../adapters/json.ts";
 import type { FileRanges } from "../adapters/types.ts";
 import type { SonarIssue } from "../sonar/issues.ts";
@@ -9,6 +10,26 @@ const MAX_RESULT_BYTES = 8 * 1024;
 /** The tools whose results can support a test gap and a duplication. */
 export const COVERAGE_TOOL = "sonar_coverage";
 export const DUPLICATION_TOOL = "sonar_duplication";
+
+/** One call of a tool by the agent. A type alias, so that it fits into the ledger. */
+export type SonarToolCall = {
+  /** The name of the tool for the agent. */
+  tool: string;
+  /** The name of the tool of the MCP server. */
+  remote: string;
+  /** The changed file that the call was about, when it named one. */
+  path?: string;
+  /** False when the call threw: the agent asked for something it may not, or the server failed. */
+  answered: boolean;
+  durationMs: number;
+};
+
+/** The tools for the agent, and what it called. */
+export interface SonarToolSet {
+  tools: ToolDefinition[];
+  /** Every call so far, in their order. */
+  calls: () => SonarToolCall[];
+}
 
 export interface SonarToolsOptions {
   mcp: Pick<SonarMcp, "listTools" | "callTool">;
@@ -96,25 +117,65 @@ function knownTools({ projectKey, branch, issues, files }: SonarToolsOptions): S
   ];
 }
 
-function wrap(mcp: SonarToolsOptions["mcp"], { name, remote, description, inputSchema, request }: SonarTool): ToolDefinition {
+/** The path that a call names, only when it is one of the changed files. */
+function pathOf({ path }: JsonObject, files: readonly FileRanges[]): string | undefined {
+  return files.find((file) => file.path === path)?.path;
+}
+
+async function callRemote(mcp: SonarToolsOptions["mcp"], known: SonarTool, input: JsonObject, signal: AbortSignal | undefined): Promise<string> {
+  const result = await mcp.callTool(known.remote, known.request(input), signal && { signal });
+  const text = resultText(result);
+  if (result.isError === true) throw new Error(text);
+  return text;
+}
+
+function wrap({ mcp, files }: SonarToolsOptions, known: SonarTool, calls: SonarToolCall[]): ToolDefinition {
+  const { name, remote, description, inputSchema } = known;
   return tool({
     name,
     description,
     inputSchema,
     annotations: { readOnly: true, approval: { mode: "never" } },
     execute: async (input: JsonObject, { signal }) => {
-      const result = await mcp.callTool(remote, request(input), signal && { signal });
-      const text = resultText(result);
-      if (result.isError === true) throw new Error(text);
-      return text;
+      const path = pathOf(input, files);
+      const started = performance.now();
+      let answered = false;
+      try {
+        // A span of the agent's run, through its trace sink. Outside a run, nothing is recorded.
+        const text = await withCustomSpan("sonarqube.mcp", { tool: name, remote }, () => callRemote(mcp, known, input, signal));
+        answered = true;
+        return text;
+      } finally {
+        const durationMs = Math.round(performance.now() - started);
+        calls.push({ tool: name, remote, ...(path !== undefined && { path }), answered, durationMs });
+      }
     },
   });
 }
 
-/** The read-only tools that the server has. Code fills in the project and the branch, not the agent. */
-export async function sonarTools(options: SonarToolsOptions): Promise<ToolDefinition[]> {
+/**
+ * The read-only tools that the server has, and the calls of them. Code fills in the project and the
+ * branch, not the agent.
+ */
+export async function sonarTools(options: SonarToolsOptions): Promise<SonarToolSet> {
   const offered = new Set((await options.mcp.listTools()).map(({ name }) => name));
-  return knownTools(options)
+  const calls: SonarToolCall[] = [];
+  const tools = knownTools(options)
     .filter(({ remote }) => offered.has(remote))
-    .map((known) => wrap(options.mcp, known));
+    .map((known) => wrap(options, known, calls));
+  return { tools, calls: () => calls.map((call) => ({ ...call })) };
+}
+
+/** Whether a call of `tool` about `path` was answered. */
+export function wasAnswered(calls: readonly SonarToolCall[], tool: string, path: string): boolean {
+  return calls.some((call) => call.tool === tool && call.path === path && call.answered);
+}
+
+/** `The analyst read SonarQube: show_rule (2), get_file_coverage_details (1).` Counts every call, in the order of the first. */
+export function describeSonarCalls(calls: readonly SonarToolCall[]): string {
+  if (calls.length === 0) return "The analyst did not read SonarQube.";
+  const counts = new Map<string, number>();
+  for (const { remote } of calls) counts.set(remote, (counts.get(remote) ?? 0) + 1);
+  const named = [...counts].map(([remote, count]) => `${remote} (${String(count)})`);
+  return `The analyst read SonarQube: ${named.join(", ")}.`;
 }

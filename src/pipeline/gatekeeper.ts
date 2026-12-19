@@ -185,7 +185,7 @@ async function handlePull(
 async function openPull(context: StageContext, fix: PushedFix): Promise<PullRequestRef> {
   const { deps, sha } = context;
   await pushFix(context, fix);
-  const text = pullText(fix, sha, resultOf(context, "intake"));
+  const text = pullText(fix, sha, resultOf(context, "intake"), resultOf(context, "analyst").brief);
   const pull = { branch: fix.branch, base: deps.config.mainBranch, ...text };
   // One per branch: after a retry, the push gave the pull request its new head.
   const ref = await retryRemote(deps, () => deps.pulls.create(`${sha}:${fix.source}`, pull));

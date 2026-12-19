@@ -7,7 +7,7 @@ import { createRedactor } from "../report/redact.ts";
 import type { SonarIssue } from "../sonar/issues.ts";
 import type { SonarMcp } from "../sonar/mcp.ts";
 import { askAgent, type AgentAnswer, type AgentRunner, type AgentUse } from "./run-agent.ts";
-import { COVERAGE_TOOL, DUPLICATION_TOOL, sonarTools } from "./sonar-tools.ts";
+import { COVERAGE_TOOL, DUPLICATION_TOOL, sonarTools, wasAnswered, type SonarToolCall } from "./sonar-tools.ts";
 
 const NAME = "analyst";
 const MAX_TURNS = 5;
@@ -26,9 +26,11 @@ export type AnalystBrief = {
   priorities: { issueKey: string; why: string; approach: string }[];
   testGaps: { path: string; lines: { start: number; end: number }; why: string }[];
   duplication: { path: string; note: string }[];
+  /** The SonarQube tools that the agent really called. Missing in older ledgers. */
+  sonarCalls: SonarToolCall[];
 };
 
-type BriefContent = Omit<AnalystBrief, "use">;
+type BriefContent = Omit<AnalystBrief, "use" | "sonarCalls">;
 
 export interface BriefRequest {
   agents: AgentRunner | undefined;
@@ -119,20 +121,30 @@ function checkDuplication(value: unknown, files: readonly FileRanges[]): Analyst
   });
 }
 
-/** Removes what the agent invented, shortens its texts and adds the issues that it left out. */
-export function checkBrief(value: JsonValue, { issues, files }: Pick<BriefRequest, "issues" | "files">): BriefContent {
+/**
+ * Removes what the agent invented, shortens its texts and adds the issues that it left out. A test gap
+ * needs an answered call of the coverage tool for its file, a duplication one of the duplication tool.
+ */
+export function checkBrief(
+  value: JsonValue,
+  { issues, files }: Pick<BriefRequest, "issues" | "files">,
+  calls: readonly SonarToolCall[],
+): BriefContent {
   const brief = asRecord(value);
   return {
     summary: textField(brief, "summary", MAX_TEXT_LENGTH),
     priorities: checkPriorities(brief["priorities"], issues),
-    testGaps: checkGaps(brief["testGaps"], files),
-    duplication: checkDuplication(brief["duplication"], files),
+    testGaps: checkGaps(brief["testGaps"], files).filter(({ path }) => wasAnswered(calls, COVERAGE_TOOL, path)),
+    duplication: checkDuplication(brief["duplication"], files).filter(({ path }) => wasAnswered(calls, DUPLICATION_TOOL, path)),
   };
 }
+
+const NO_CALLS = (): SonarToolCall[] => [];
 
 interface Connection {
   mcp?: SonarMcp;
   tools: ToolDefinition[];
+  calls: () => SonarToolCall[];
   /** Why there are no tools. */
   problem?: string;
 }
@@ -140,17 +152,17 @@ interface Connection {
 async function connect(request: BriefRequest): Promise<Connection> {
   const { agents, openMcp } = request;
   // Nobody would use the tools.
-  if (agents === undefined) return { tools: [] };
-  if (openMcp === undefined) return { tools: [], problem: "it is not set up" };
+  if (agents === undefined) return { tools: [], calls: NO_CALLS };
+  if (openMcp === undefined) return { tools: [], calls: NO_CALLS, problem: "it is not set up" };
   let mcp: SonarMcp | undefined;
   try {
     mcp = openMcp();
-    const tools = await sonarTools({ ...request, mcp });
-    return { mcp, tools, ...(tools.length === 0 && { problem: "it has none of the known tools" }) };
+    const { tools, calls } = await sonarTools({ ...request, mcp });
+    return { mcp, tools, calls, ...(tools.length === 0 && { problem: "it has none of the known tools" }) };
   } catch (error) {
     // Redacted before it is cut, so that no half of a secret is left.
     const problem = createRedactor()(describeError(error)).slice(0, MAX_PROBLEM_LENGTH);
-    return { ...(mcp && { mcp }), tools: [], problem };
+    return { ...(mcp && { mcp }), tools: [], calls: NO_CALLS, problem };
   }
 }
 
@@ -162,7 +174,7 @@ async function closeQuietly(mcp: SonarMcp | undefined): Promise<void> {
   }
 }
 
-async function ask(request: BriefRequest, tools: ToolDefinition[]): Promise<AgentAnswer<BriefContent>> {
+async function ask(request: BriefRequest, { tools, calls }: Connection): Promise<AgentAnswer<BriefContent>> {
   try {
     return await askAgent(request.agents, {
       name: NAME,
@@ -170,7 +182,8 @@ async function ask(request: BriefRequest, tools: ToolDefinition[]): Promise<Agen
       instructions: INSTRUCTIONS,
       input: buildInput(request),
       schema: SCHEMA,
-      parse: (value) => checkBrief(value, request),
+      // The answer comes after the last call of a tool.
+      parse: (value) => checkBrief(value, request, calls()),
       tools,
       maxTurns: tools.length === 0 ? 1 : MAX_TURNS,
       timeoutMs: TIMEOUT_MS,
@@ -193,21 +206,14 @@ function addProblem(use: AgentUse, problem: string | undefined): AgentUse {
  * answer the brief is empty, and `use` has the reason.
  */
 export async function writeBrief(request: BriefRequest): Promise<AnalystBrief> {
-  const { mcp, tools, problem } = await connect(request);
+  const connection = await connect(request);
+  const { mcp, problem } = connection;
   try {
-    const answer = await ask(request, tools);
+    const answer = await ask(request, connection);
     const use = addProblem(answer.use, problem);
-    if (answer.source === "rules") return { use, summary: "", priorities: [], testGaps: [], duplication: [] };
-    const has = (name: string): boolean => tools.some((candidate) => candidate.name === name);
-    const { summary, priorities, testGaps, duplication } = answer.value;
-    return {
-      use,
-      summary,
-      priorities,
-      // Without the tool behind it, such a claim has no support.
-      testGaps: has(COVERAGE_TOOL) ? testGaps : [],
-      duplication: has(DUPLICATION_TOOL) ? duplication : [],
-    };
+    const sonarCalls = connection.calls();
+    if (answer.source === "rules") return { use, summary: "", priorities: [], testGaps: [], duplication: [], sonarCalls };
+    return { use, ...answer.value, sonarCalls };
   } finally {
     await closeQuietly(mcp);
   }

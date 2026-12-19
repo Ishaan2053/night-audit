@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { asRecord } from "../adapters/json.ts";
 import { nightOf } from "../report/night.ts";
+import type { AwakeState } from "./keep-awake.ts";
 import type { LeftoverReport } from "./leftovers.ts";
 
 /** Relative to the audited repository. */
@@ -30,6 +31,8 @@ export interface Beat {
   isEndKept?: boolean;
   /** Of a start: what was left of the run before and was cleaned up. Missing when nothing was. */
   cleaned?: LeftoverReport;
+  /** Of a start with a time limit: how the machine is kept awake, `none` when nothing could, `off` by the config. */
+  awake?: AwakeState;
   /** Of an end: why the run failed. */
   problem?: string;
 }

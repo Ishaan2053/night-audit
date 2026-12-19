@@ -2,6 +2,10 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runRun } from "../../src/cli/run.ts";
+import { readBeats, type Beat } from "../../src/heartbeat/beats.ts";
+import { clockTime } from "../../src/heartbeat/format.ts";
+import { runLogPath } from "../../src/heartbeat/heartbeat.ts";
+import { nightOf } from "../../src/report/night.ts";
 import { LEDGER_FILE, openLedger } from "../../src/ledger/ledger.ts";
 import { refuseApproval, WORKFLOW_FILE } from "../../src/pipeline/workflow.ts";
 import { createRedactor, redactEntry } from "../../src/report/redact.ts";
@@ -880,5 +884,51 @@ describe("the Gatekeeper", () => {
     await run();
     expect(fork.clone.run("rev-parse", "HEAD")).toBe(before);
     expect(existsSync(join(fork.clone.dir, TEST_FILE))).toBe(false);
+  });
+});
+
+describe("keeping the machine awake", () => {
+  function startBeat(): Beat | undefined {
+    return readBeats(fork.clone.dir, nightOf(world.clock.now())).find(({ event }) => event === "start");
+  }
+
+  function runLog(): string {
+    return readFileSync(join(fork.clone.dir, runLogPath("reports", nightOf(world.clock.now()))), "utf8");
+  }
+
+  it("lasts until the planned end of a run with --hours, and is in the output and the run log", async () => {
+    const end = new Date(world.clock.now().getTime() + 2 * HOUR);
+    expect(await world.run({ hours: "2" })).toEqual({ code: 0, err: [] });
+    expect(world.awakeUntil).toEqual([end]);
+    expect(world.awakeStops).toBe(1);
+    expect(world.lines).toContainEqual(expect.stringContaining(`keeping the machine awake until ${clockTime(end.toISOString())} (windows)`));
+    expect(startBeat()?.awake).toBe("windows");
+    expect(runLog()).toContain("- Kept the machine awake: windows\n");
+  });
+
+  it("says so when no tool was found", async () => {
+    world.awakeMethod = "none";
+    expect(await world.run({ hours: "1" })).toEqual({ code: 0, err: [] });
+    expect(world.lines).toContainEqual(expect.stringContaining("could not keep the machine awake: no tool found"));
+    expect(startBeat()?.awake).toBe("none");
+    expect(runLog()).toContain("- Kept the machine awake: no: no tool found\n");
+  });
+
+  it("is off with keepAwake: false", async () => {
+    fork.clone.write("nightaudit.yml", `${CONFIG}keepAwake: false\n`);
+    expect(await world.run({ hours: "1" })).toEqual({ code: 0, err: [] });
+    expect(world.awakeUntil).toEqual([]);
+    expect(world.lines).not.toContainEqual(expect.stringContaining("awake"));
+    expect(runLog()).toContain("- Kept the machine awake: off in nightaudit.yml\n");
+  });
+
+  it("starts nothing without --hours", async () => {
+    merge("weak\n");
+    await run();
+    expect(world.awakeUntil).toEqual([]);
+    expect(world.awakeStops).toBe(0);
+    expect(startBeat()).toBeDefined();
+    expect(startBeat()?.awake).toBeUndefined();
+    expect(runLog()).not.toContain("awake");
   });
 });

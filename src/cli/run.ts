@@ -13,6 +13,7 @@ import { lastBeat } from "../heartbeat/beats.ts";
 import { clockTime } from "../heartbeat/format.ts";
 import { cleanLeftovers, systemLeftoverDeps, type LeftoverDeps } from "../heartbeat/leftovers.ts";
 import { withHeartbeat } from "../heartbeat/heartbeat.ts";
+import { startKeepAwake, systemAwakeProbes, type AwakeState, type KeepAwake } from "../heartbeat/keep-awake.ts";
 import { newLimit, planLimit, type TimeLimit } from "../heartbeat/planned-end.ts";
 import { LedgerLockedError } from "../ledger/lock.ts";
 import { LEDGER_FILE, openLedger } from "../ledger/ledger.ts";
@@ -73,6 +74,8 @@ export interface RunOverrides {
   services?: Partial<Pick<PipelineDeps, "sonar" | "tirion" | "adapters" | "agents" | "reviewer" | "sonarMcp">>;
   /** The processes and temp folders that a killed run left. */
   leftovers?: Partial<Pick<LeftoverDeps, "processes" | "platform" | "tmpDir" | "uid">>;
+  /** Keeps the machine awake until the planned end. */
+  keepAwake?: (until: Date) => KeepAwake;
 }
 
 interface RunSettings {
@@ -130,6 +133,27 @@ function nightBefore(repo: string, log: (line: string) => void): string[] {
 function mcpOpener(config: NightAuditConfig, token: string | undefined): (() => SonarMcp) | undefined {
   if (config.agents.model === "none" || token === undefined) return undefined;
   return () => sonarMcpClient({ token, organization: config.sonar.organization });
+}
+
+interface Awake {
+  state: AwakeState | undefined;
+  stop: () => void;
+}
+
+/** Only with a time limit. Logs what it does. */
+function keepAwake(
+  config: NightAuditConfig,
+  limit: TimeLimit | undefined,
+  start: (until: Date) => KeepAwake,
+  log: (line: string) => void,
+): Awake {
+  const nothing = (): void => undefined;
+  if (limit === undefined) return { state: undefined, stop: nothing };
+  if (!config.keepAwake) return { state: "off", stop: nothing };
+  const awake = start(limit.end);
+  if (awake.method === "none") log(`could not keep the machine awake: ${awake.reason ?? "no tool found"}`);
+  else log(`keeping the machine awake until ${clockTime(limit.end.toISOString())} (${awake.method})`);
+  return { state: awake.method, stop: awake.stop };
 }
 
 /** Without a time limit, the run ends when nothing is left to audit. */
@@ -196,9 +220,15 @@ async function runIn(cwd: string, env: Env, settings: RunSettings, output: CliOu
     const limit = chooseLimit(cwd, settings, now(), log);
     const nights = [...nightBefore(cwd, log), nightOf(now())];
     const known = ledger.entries().length;
+    const start = overrides.keepAwake ?? ((until: Date) => startKeepAwake({ until, probes: systemAwakeProbes(env["PATH"], now) }));
+    const awake = keepAwake(config, limit, start, log);
     try {
-      const heartbeat = { repo: cwd, markdownDir: config.report.markdownDir, ledger, clock, log, redact, limit, cleaned };
-      await withHeartbeat(heartbeat, () => work(limit));
+      const heartbeat = { repo: cwd, markdownDir: config.report.markdownDir, ledger, clock, log, redact, limit, cleaned, awake: awake.state };
+      try {
+        await withHeartbeat(heartbeat, () => work(limit));
+      } finally {
+        awake.stop();
+      }
     } finally {
       // Only now the log has its last line. A plain run with nothing to do leaves no commit.
       const hasWorked = ledger.entries().slice(known).some(({ type }) => type === "step");

@@ -314,6 +314,9 @@ const WSL_ADVICE = [
   "do not set a short vmIdleTimeout in %UserProfile%\\.wslconfig",
 ].join("; ");
 
+const WSL_SLEEP =
+  "WSL stops when Windows sleeps or the last terminal closes; run --hours keeps Windows awake unless keepAwake: false, but a closed lid still puts it to sleep";
+
 /** The path of `.wslconfig` under `/mnt/c`, from the Windows user in `USERPROFILE`; undefined without one. */
 function wslConfigPath(env: Env): string | undefined {
   const user = (env["USERPROFILE"] ?? "").split(/[\\/]/).findLast((part) => part.trim() !== "");
@@ -352,7 +355,7 @@ function wslCheck(env: Env, hours: number | undefined, probes: LocalProbes, kern
       const failed = shortIdleTimeout(env, hours, probes);
       if (failed !== undefined) return failed;
       if (hours <= 1) return { status: "ok", detail: `WSL kernel ${kernel}` };
-      return { status: "warn", detail: `WSL kernel ${kernel}: WSL stops when Windows sleeps or the last terminal closes`, fix: WSL_ADVICE };
+      return { status: "warn", detail: `WSL kernel ${kernel}: ${WSL_SLEEP}`, fix: WSL_ADVICE };
     },
   };
 }

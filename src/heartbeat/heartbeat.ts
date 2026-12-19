@@ -4,6 +4,7 @@ import type { Clock } from "../clock.ts";
 import type { LedgerView } from "../ledger/view.ts";
 import { nightOf } from "../report/night.ts";
 import { appendBeat, lastBeat, readBeats, type Beat } from "./beats.ts";
+import type { AwakeState } from "./keep-awake.ts";
 import { hasCleaned, type LeftoverReport } from "./leftovers.ts";
 import type { TimeLimit } from "./planned-end.ts";
 import { renderRunLog } from "./run-log.ts";
@@ -24,6 +25,8 @@ export interface HeartbeatOptions {
   limit: TimeLimit | undefined;
   /** What was cleaned up after the run before. */
   cleaned?: LeftoverReport | undefined;
+  /** How the machine is kept awake during a run with a time limit. */
+  awake?: AwakeState | undefined;
 }
 
 /** Relative to the repository. */
@@ -41,7 +44,7 @@ function writeRunLog({ repo, markdownDir, ledger, redact }: HeartbeatOptions, ni
   renameSync(`${file}.tmp`, file);
 }
 
-function record(options: HeartbeatOptions, event: Pick<Beat, "event" | "hours" | "until" | "isEndKept" | "cleaned" | "problem">): void {
+function record(options: HeartbeatOptions, event: Pick<Beat, "event" | "hours" | "until" | "isEndKept" | "cleaned" | "awake" | "problem">): void {
   const { repo, ledger, clock, log } = options;
   try {
     const at = clock.now().toISOString();
@@ -60,9 +63,10 @@ function limitFields({ hours, end, isKept }: TimeLimit): Pick<Beat, "hours" | "u
 
 /** Does the work with a heartbeat: a line per minute in the log, and the run log rebuilt from it. */
 export async function withHeartbeat<T>(options: HeartbeatOptions, work: () => Promise<T>): Promise<T> {
-  const { clock, limit, redact, cleaned } = options;
+  const { clock, limit, redact, cleaned, awake } = options;
   const cleanedFields = cleaned !== undefined && hasCleaned(cleaned) ? { cleaned } : {};
-  record(options, { event: "start", ...(limit !== undefined && limitFields(limit)), ...cleanedFields });
+  const awakeFields = limit !== undefined && awake !== undefined ? { awake } : {};
+  record(options, { event: "start", ...(limit !== undefined && limitFields(limit)), ...cleanedFields, ...awakeFields });
   const stop = clock.every(BEAT_MS, () => {
     record(options, { event: "beat" });
   });

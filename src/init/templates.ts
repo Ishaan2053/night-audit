@@ -25,6 +25,7 @@ mainBranch: ${scalar(identity.mainBranch)}
 language: ${project.language} # auto | typescript (also JavaScript) | python
 merge: tests-only # tests-only | none | all
 repair: true # let Tirion repair a red pull request once
+keepAwake: true # keep the machine from sleeping while a run with --hours is active
 scope:
   include: [${include.join(", ")}]
   mustNeverBreak: [] # hints for the fixer, such as "auth" or "money math"

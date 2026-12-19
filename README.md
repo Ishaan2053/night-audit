@@ -310,6 +310,14 @@ replaces it. `--at` is local time and `--hours` is at most 24.
 - Install again after you move the repository or Night Audit, or change the Node.js installation: the
   entry has their paths.
 - `remove` does not stop a run that is active.
+- **Sleep:** a run with `--hours` keeps the machine awake until its planned end, unless `keepAwake: false`
+  is in `nightaudit.yml`. In WSL it calls Windows' `SetThreadExecutionState` from `powershell.exe` every
+  30 s; that loop ends by itself 10 minutes after the planned end, even when the run was killed. On macOS
+  it runs `caffeinate -i -w <pid>`, on other Linux `systemd-inhibit --what=sleep:idle`. The output says
+  `keeping the machine awake until 06:00 (windows)`, and the run log `- Kept the machine awake: windows`.
+  Without any of these tools the run goes on and says `could not keep the machine awake: no tool found`.
+  **A closed lid still puts a laptop to sleep**: this only stops sleep after idle time. Without `--hours`
+  nothing is started.
 
 On WSL2 the cron service must be running, [see below](#windows-wsl2).
 
@@ -359,6 +367,7 @@ block with the command's output, so it cannot go stale.
 | `language` | `auto` | `auto`, `typescript` (also JavaScript) or `python` |
 | `merge` | `tests-only` | `tests-only`, `none` or `all`, see below |
 | `repair` | `true` | let Tirion repair a red pull request once, see below |
+| `keepAwake` | `true` | keep the machine from sleeping while a run with `--hours` is active, see [Every night](#every-night) |
 | `scope.include` | `["src/**"]` | globs of the files to audit |
 | `scope.mustNeverBreak` | `[]` | hints for the Fixer, such as `"auth"` or `"money math"` |
 | `requiredChecks` | `[]` | names of the checks that must pass before a merge; empty means every check. A name is that of the **job**, not of the workflow, compared exactly: for the workflow that `init` writes it is `test-and-scan`. See below |
@@ -620,7 +629,9 @@ Native Windows is not supported. In PowerShell, run `wsl --install -d Ubuntu-24.
 - Install everything listed under [Install](#install) *inside* Linux. `command -v pnpm` must not print a
   path under `/mnt/c`: the Windows pnpm installs Windows binaries that do not work in WSL2.
 - Keep repositories in the Linux file system, such as `~/code`, not under `/mnt/c`.
-- For a run over night, switch off sleep in Windows and keep WSL alive, for example with
+- `nightaudit run --hours N` (and so the schedule) keeps Windows from sleeping after idle time until the
+  planned end, through `powershell.exe` and `SetThreadExecutionState`; `keepAwake: false` switches that
+  off. A closed lid still puts the laptop to sleep, and WSL itself must stay alive, for example with
   `wsl -d Ubuntu-24.04 -- sleep infinity` in a window that stays open.
   `nightaudit doctor --hours 7` warns about this in WSL: keep a WSL terminal open for the whole run,
   switch off sleep on mains power (`powercfg /change standby-timeout-ac 0` in Windows), and do not set a

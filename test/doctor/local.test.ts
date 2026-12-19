@@ -230,6 +230,8 @@ describe("wsl check", () => {
     const result = await wsl(wslProbes(), 7);
     expect(result).toMatchObject({ status: "warn" });
     expect(result?.fix).toContain("keep a WSL terminal open");
+    expect(result?.detail).toContain("run --hours keeps Windows awake unless keepAwake: false");
+    expect(result?.detail).toContain("a closed lid still puts it to sleep");
     expect(result?.fix).toContain("powercfg /change standby-timeout-ac 0");
     expect(result?.fix).toContain("vmIdleTimeout");
     expect(await wsl(wslProbes(), 1)).toMatchObject({ status: "ok" });

@@ -60,8 +60,9 @@ function attemptLimit(triage: Triage | undefined, mutant: Mutant, maxAttemptsPer
 
 function skipReason(unkilled: readonly Mutant[], isSkipped: (mutant: Mutant) => boolean): string {
   const earlier = unkilled.filter(isSkipped).length;
-  if (earlier === 0) return "likely equivalent";
-  return earlier === unkilled.length ? "tried on an earlier night" : `likely equivalent or tried on an earlier night (${String(earlier)})`;
+  // Not "likely equivalent": only the triage can say that, and the report shows what it said.
+  if (earlier === 0) return "tried as often as allowed";
+  return earlier === unkilled.length ? "tried on an earlier night" : `tried as often as allowed or on an earlier night (${String(earlier)})`;
 }
 
 /**
@@ -107,7 +108,7 @@ export async function killMutants(job: FixJob): Promise<FixOutcome> {
   }
   if (head === base) {
     if (stopped !== "") return { state: "parked", reason: stopped };
-    return { state: "none", reason: `${String(unkilled.length)} mutants unkilled, skipped: ${skipReason(unkilled, isSkipped)}` };
+    return { state: "none", reason: `${String(unkilled.length)} mutants unkilled, skipped: ${skipReason(unkilled, isSkipped)}`, attempts };
   }
-  return { state: "ready", branch, head, killed, unkilled, issues: [], note: stopped };
+  return { state: "ready", branch, head, killed, unkilled, issues: [], note: stopped, attempts };
 }

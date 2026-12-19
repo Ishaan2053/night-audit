@@ -1,5 +1,28 @@
 # Decisions
 
+## T85: Honest labels in the report
+
+- `authorKind` replaces `isAgentAuthored`. An agent is a known agent address or name, or the GitHub app of
+  a coding agent (`copilot-swe-agent[bot]`, `claude[bot]`, `chatgpt-codex-connector[bot]`, `cursor[bot]`,
+  `devin-ai-integration[bot]`, `google-labs-jules[bot]`, `openhands-agent[bot]`), also when only the
+  `users.noreply.github.com` address names it. Any other `[bot]` name or noreply login is a bot. An agent
+  anywhere in the commit makes it `agent`; otherwise the author decides, so a person's merge of Renovate
+  updates stays `human`.
+- `IntakeResult.author` replaces `agentAuthored`. The report reads both (`authorOf`); old entries are not
+  rewritten. The commits fact leaves out kinds without a commit (`31 (15 human, 16 bot)`), the first tile
+  names agents and bots only when there are some, and the trend adds `N of M bot ones` only when bots wrote
+  something, so reports without bots read as before.
+- The mutant memory has no equivalence verdict: it only records that Tirion could not kill a mutant. So only
+  the triage agent's `equivalent: "likely"` makes a survivor read `likely equivalent`. A remembered survivor
+  reads `Tirion could not kill it on an earlier night, first on <date>, and did not try again`.
+- To say `Tirion tried N times`, the Mutator's fix (`ready` and `none`) records `attempts` by `mutantKey`.
+  Without it (older ledgers, a parked fix) the line reads `Tirion could not kill it`.
+- "On a `mustNeverBreak` path" is read as the triage's `breaks`: `mustNeverBreak` items are descriptions such
+  as `auth`, not paths. Such a survivor without a verdict is listed under **Needs you**, also in Slack and in
+  the first sentence, unless its commit has a suspected bug (that bug is listed instead).
+- The Fixer's own reason `skipped: likely equivalent` (shown in **Evidence**) is now `skipped: tried as often
+  as allowed`: it was said of every mutant at its attempt limit, with no verdict behind it.
+
 ## T84: Doctor checks WSL
 
 - `LocalProbes` gained `readText(path)`, synchronous and undefined for a missing or unreadable file, so

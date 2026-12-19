@@ -12,7 +12,7 @@ function day(index: number): string {
 }
 
 interface Audit {
-  agent: boolean;
+  agent: boolean | "bot";
   killed: number;
   survived: number;
   /** Survivors that the tests of a merged pull request kill. */
@@ -22,8 +22,9 @@ interface Audit {
 let serial = 0;
 
 /** One finished commit on `night`. */
-function commitOn(night: string, { agent, killed, survived, newKills = 0 }: Audit): LedgerEntry[] {
+function commitOn(night: string, { agent: kind, killed, survived, newKills = 0 }: Audit): LedgerEntry[] {
   serial += 1;
+  const agent = kind === "bot" ? "bot" : kind ? "agent" : "human";
   const sha = String(serial).padStart(7, "0").padEnd(40, "f");
   const at = `${night}T20:00:00.000Z`;
   const survivors = Array.from({ length: survived }, (_, index) => mutant(index + 1));
@@ -33,7 +34,7 @@ function commitOn(night: string, { agent, killed, survived, newKills = 0 }: Audi
   const delivered = newKills > 0;
   return [
     entry({ type: "queued", sha }, at),
-    done(`${sha}:intake`, { subject: "Change", agentAuthored: agent, base: "b".repeat(40), files: [] }, at),
+    done(`${sha}:intake`, { subject: "Change", author: agent, base: "b".repeat(40), files: [] }, at),
     done(`${sha}:mutator`, { baseline: { flaky: [], failing: [] }, counts, survivors, skipped: [], used }, at),
     done(`${sha}:fixer`, { fixes: delivered ? [fix] : [], used }, at),
     ...(delivered ? [done(`${sha}:mutator:pr`, pull(serial), at), done(`${sha}:mutator:merge`, { number: serial }, at)] : []),
@@ -72,6 +73,7 @@ describe("the trend across nights", () => {
       bugs: 0,
       agent: { commits: 1, withSurvivor: 1 },
       human: { commits: 0, withSurvivor: 0 },
+      bot: { commits: 0, withSurvivor: 0 },
     });
     expect(trendLines(md)).toEqual([
       "## Trend",
@@ -123,6 +125,14 @@ describe("the trend across nights", () => {
     const later = render(entries, day(2)).html;
     expect(later).not.toContain("<polyline");
     expect(later.match(/<circle /g)).toHaveLength(4);
+  });
+
+  it("counts bots apart from agents", () => {
+    const entries = [...THREE, ...commitOn(day(2), { agent: "bot", killed: 1, survived: 1 }), ...commitOn(day(2), { agent: "bot", killed: 1, survived: 0 })];
+    const { trends, md } = render(entries, day(2));
+    expect(trends[2]?.bot).toEqual({ commits: 2, withSurvivor: 1 });
+    expect(trends[2]?.agent).toEqual({ commits: 1, withSurvivor: 1 });
+    expect(md).toContain("- 2 of 2 agent-written commits had a gap, 0 of 1 human one, 1 of 2 bot ones.");
   });
 
   it("shows at most 14 of 20 nights", () => {

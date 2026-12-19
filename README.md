@@ -412,8 +412,13 @@ With every policy, also `none`, Night Audit pushes its report and its run log st
   posted; check the channel.`, without failing the night. Then come the facts, among them
   **Time used** (`working 1 h 40 min, waiting 55 min`: the budget's minutes, and the rest of the time between start
   and end of the commits' steps), and the other sections. SonarQube issues count as "with a fix merged", not
-  fixed, since SonarQube is not asked again after the merge. Surviving mutants of a commit with a suspected bug are
-  marked undecided. Below each suspected bug is one line to copy, such as
+  fixed, since SonarQube is not asked again after the merge. **Commits audited** says who wrote them, such as
+  `31 (15 human, 16 bot)`: only coding agents (Claude, Codex, Cursor, Aider, OpenHands, Copilot's coding agent,
+  Devin, Jules, Tirion) count as agent-written; Renovate, Dependabot, `github-actions[bot]` and other `[bot]`
+  authors count as `bot`, and the commit list shows `(bot)`. A person's commit with an agent as co-author is
+  agent-written. Each surviving mutant has its reason: `Tirion tried 2 times and could not kill it`, `undecided`
+  for a commit with a suspected bug, or `likely equivalent` only when the triage agent said so. A survivor that
+  may break a `scope.mustNeverBreak` item and has no such verdict is also listed under **Needs you**. Below each suspected bug is one line to copy, such as
   `gh pr checkout https://github.com/acme/shop/pull/3 && pnpm install && pnpm exec vitest run test/price.test.ts`:
   it fetches the pull request, installs the dependencies and runs the failing test's file. For Python the line is
   `python -m pytest <file>`, so Python users need the project and pytest installed in their own environment first.
@@ -455,11 +460,12 @@ With every policy, also `none`, Night Audit pushes its report and its run log st
   calls, the tokens, and the last reason for the fixed rules. An agent that was not needed is not counted. The
   report's **Analyst brief** lists each commit with a brief: `model` and its summary, or `fixed rules (<reason>)`.
   With a triage of a model, **Surviving mutants** lists first those that may break a `scope.mustNeverBreak` item,
-  then by importance, with `may break: ...` or `likely equivalent (model's opinion): ...`. That is an opinion: a
-  mutant that Tirion failed to kill is not proven equivalent. Model text is shown as code, redacted and cut at
+  then by importance, with `may break: ...` or `likely equivalent (the triage agent's opinion): ...`. That is an
+  opinion: a mutant that Tirion failed to kill is not proven equivalent, and without a verdict it never reads
+  likely equivalent. Model text is shown as code, redacted and cut at
   300 characters. With `agents.model: none` none of this appears. A survivor that was not tried again because
-  Tirion could not kill it on an earlier night (`agents.remember`) reads `tried on an earlier night, first on
-  YYYY-MM-DD`.
+  Tirion could not kill it on an earlier night (`agents.remember`) reads `Tirion could not kill it on an earlier
+  night, first on YYYY-MM-DD, and did not try again`.
 - `reports/runlog-YYYY-MM-DD.md`, in your checkout and, when the run has ended, in a commit of its own on
   `main`: start and end, every step with its times, restarts, and every **gap** of more than three minutes
   without a heartbeat, whether the process was dead or the computer slept. The log of a killed run is

@@ -55,7 +55,7 @@ describe("the memory of tried mutants", () => {
     const fixer = result(sha, "fixer");
     expect(fixer.fixes[0]).toEqual({ source: "mutator", state: "none", reason: "1 mutants unkilled, skipped: tried on an earlier night" });
     expect(fixer.remembered).toEqual([{ key: expect.any(String) as string, firstSeen: "2026-12-19T20:00:00.000Z" }]);
-    expect(report("2026-12-20")).toContain("tried on an earlier night, first on 2026-12-19");
+    expect(report("2026-12-20")).toContain("Tirion could not kill it on an earlier night, first on 2026-12-19, and did not try again");
   });
 
   it("reports the same survivors without memory, and tries them again", async () => {
@@ -66,7 +66,8 @@ describe("the memory of tried mutants", () => {
     expect(result(sha, "mutator").counts.survived).toBe(1);
     expect(result(sha, "fixer")).not.toHaveProperty("remembered");
     expect(report("2026-12-20")).toContain(`${SOURCE_FILE}:1`);
-    expect(report("2026-12-20")).not.toContain("tried on an earlier night");
+    expect(report("2026-12-20")).not.toContain("on an earlier night");
+    expect(report("2026-12-20")).toContain("Tirion tried 2 times and could not kill it");
     expect(existsSync(join(fork.clone.dir, MEMORY_FILE))).toBe(false);
   });
 

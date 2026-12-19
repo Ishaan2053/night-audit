@@ -4,11 +4,12 @@ import type { PullRequestRef } from "../git/github.ts";
 import type { LedgerEntry } from "../ledger/entries.ts";
 import { LedgerView } from "../ledger/view.ts";
 import { isAutoRetryOf } from "../pipeline/auto-retry.ts";
-import { mutantKey, NOTHING_USED, spend, type CommitBudget } from "../pipeline/guardrails.ts";
+import { mutantKey, NOTHING_USED, spend, type CommitBudget, type MutantAttempts } from "../pipeline/guardrails.ts";
 import type { TriagedMutant } from "../agents/triage.ts";
 import type { RepairResult } from "../pipeline/repair.ts";
 import type { Review } from "../review/reviewer.ts";
-import { shortSha, type CommitStage, type Fix, type FixSource, type StageResults } from "../pipeline/types.ts";
+import { shortSha, type CommitStage, type Fix, type FixSource, type IntakeResult, type StageResults } from "../pipeline/types.ts";
+import type { AuthorKind } from "../git/authorship.ts";
 import { agentRows, type AgentRow } from "./agents.ts";
 import { buildChains, type Chains } from "./chain.ts";
 import { finishedCommits, nightOf } from "./night.ts";
@@ -19,8 +20,8 @@ export interface ReportedCommit {
   /** Shortened, as everywhere in the report. */
   sha: string;
   subject: string;
-  /** `unknown` when the commit could not be read. */
-  author: "agent" | "human" | "unknown";
+  /** `unknown` when the commit could not be read. A `bot` is one that is not a coding agent, such as Renovate. */
+  author: AuthorKind | "unknown";
   /** The mutants of the commit that no test killed, before any new test. */
   survivors: number;
 }
@@ -112,10 +113,15 @@ export type ReportedSurvivor = Mutant & {
   importance?: number;
   /** The `mustNeverBreak` item that the mutant may break. */
   mayBreak?: string;
-  /** Set when the model thinks that the mutant is likely equivalent: why. May be empty. */
+  /**
+   * Set only when the triage agent's model called the mutant likely equivalent: why. May be empty. The
+   * memory of earlier nights gives no verdict, it only knows that Tirion could not kill the mutant.
+   */
   equivalent?: string;
   /** Set when it was not tried again, since Tirion could not kill it on an earlier night: when that was first. */
   triedBefore?: string;
+  /** How often Tirion tried to kill it this night. Missing when that is not known, such as in older ledgers. */
+  attempts?: number;
 };
 
 export interface ReportedBrief {
@@ -214,7 +220,14 @@ function auditOf(view: LedgerView, sha: string): Audit {
 function describeCommit({ sha, results: { intake, mutator } }: Audit): ReportedCommit {
   const survivors = mutator?.survivors.length ?? 0;
   if (intake === undefined) return { sha: shortSha(sha), subject: "", author: "unknown", survivors };
-  return { sha: shortSha(sha), subject: intake.subject, author: intake.agentAuthored ? "agent" : "human", survivors };
+  return { sha: shortSha(sha), subject: intake.subject, author: authorOf(intake), survivors };
+}
+
+/** Older ledgers have `agentAuthored: boolean` instead of `author`. */
+export function authorOf(intake: IntakeResult): AuthorKind {
+  const { author, agentAuthored } = intake as Partial<IntakeResult> & { agentAuthored?: unknown };
+  if (author !== undefined) return author;
+  return agentAuthored === true ? "agent" : "human";
 }
 
 /** A fix counts only when it has a pull request: otherwise nobody can get at it. */
@@ -245,14 +258,22 @@ function remainingSurvivors(audit: Audit): ReportedSurvivor[] {
   const killed = new Set(killedByNewTests(audit).map(mutantKey));
   const triage = triageByKey(audit);
   const remembered = new Map((audit.results.fixer?.remembered ?? []).map(({ key, firstSeen }) => [key, firstSeen]));
+  const attempts = attemptsOf(audit);
   const survivors = audit.results.mutator?.survivors ?? [];
   return survivors
     .filter((mutant) => !killed.has(mutantKey(mutant)))
     .map((mutant) => {
-      const survivor = labelled(mutant, shortSha(audit.sha), triage.get(mutantKey(mutant)));
-      const triedBefore = remembered.get(mutantKey(mutant));
-      return triedBefore === undefined ? survivor : { ...survivor, triedBefore };
+      const key = mutantKey(mutant);
+      const survivor = labelled(mutant, shortSha(audit.sha), triage.get(key));
+      const [triedBefore, tried] = [remembered.get(key), attempts === undefined ? undefined : (attempts[key] ?? 0)];
+      return { ...survivor, ...(triedBefore !== undefined && { triedBefore }), ...(tried !== undefined && { attempts: tried }) };
     });
+}
+
+/** The attempts of the tests of the Mutator. Undefined when not recorded, such as in older ledgers. */
+function attemptsOf({ results: { fixer } }: Audit): MutantAttempts | undefined {
+  const fix = fixer?.fixes.find(({ source }) => source === "mutator");
+  return fix !== undefined && "attempts" in fix ? fix.attempts : undefined;
 }
 
 /** A stable sort: without a triage, every survivor has the same rank and keeps its place. */

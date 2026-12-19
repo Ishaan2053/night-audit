@@ -24,7 +24,7 @@ A suspected bug is a new test that fails on the current code. It was not edited 
 
 | | |
 |---|---|
-| Commits audited | 3 (1 agent-written, 1 human, 1 unknown), 1 not finished yet |
+| Commits audited | 3 (1 human, 1 agent-written, 1 unknown), 1 not finished yet |
 | Mutants | 22 generated, 18 killed, 3 survived, 1 inconclusive |
 | New tests | 1 pull request, 1 merged, killing 1 surviving mutant |
 | SonarQube issues | 1 found, 0 with a fix merged, 1 with a fix waiting |
@@ -50,10 +50,10 @@ For each fix, what the ledger has, from the finding to the decision. What it doe
 
 ## Surviving mutants
 
-No test notices these changes. That Tirion tried and failed to kill a mutant does not prove that it is equivalent to the original code.
+No test notices these changes. Each line says why the mutant is left. A verdict of equivalence is shown only when the triage agent gave one, and it is an opinion. That Tirion tried and failed to kill a mutant does not prove that it is equivalent to the original code.
 
-- `src/price.ts:9` `Regex` replaced with `"<i>"` in `1111111`
-- `src/price.ts:30` `Regex` replaced with `/x/` in `2222222` (undecided: the new test failed on the current code)
+- `src/price.ts:9` `Regex` replaced with `"<i>"` in `1111111`: Tirion could not kill it
+- `src/price.ts:30` `Regex` replaced with `/x/` in `2222222`: undecided: the new test failed on the current code
 
 ## Unstable tests
 

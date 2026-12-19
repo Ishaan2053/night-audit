@@ -1,10 +1,23 @@
 import { describe, expect, it } from "vitest";
-import type { LedgerEntry } from "../../src/ledger/entries.ts";
+import type { JsonValue, LedgerEntry } from "../../src/ledger/entries.ts";
+import { mutantKey } from "../../src/pipeline/guardrails.ts";
 import { buildReport } from "../../src/report/build.ts";
 import { renderHtml } from "../../src/report/html.ts";
 import { renderMarkdown } from "../../src/report/markdown.ts";
 import { renderSlack, type SlackMessage } from "../../src/report/slack.ts";
-import { agentNight, BUG_COMMAND, busyNight, busyNightWithAgents, evidenceNight, NIGHT, nightWithCounts, PLAIN_SECRET, TOKENS } from "./night-ledger.ts";
+import {
+  agentNight,
+  BUG_COMMAND,
+  busyNight,
+  busyNightWithAgents,
+  evidenceNight,
+  MUST,
+  mutant,
+  NIGHT,
+  nightWithCounts,
+  PLAIN_SECRET,
+  TOKENS,
+} from "./night-ledger.ts";
 
 const LINK = "https://github.com/acme/shop/blob/main/reports/2026-12-18.md";
 
@@ -91,8 +104,8 @@ describe("the outputs", () => {
     await expect(html).toMatchFileSnapshot("snapshots/agents-model.html");
     const survivors = md.split("\n").filter((line) => line.startsWith("- `src/price.ts:"));
     expect(survivors).toEqual([
-      "- `src/price.ts:30` `Regex` replaced with `/x/` in `2222222` (undecided: the new test failed on the current code); may break: `prices are never negative`",
-      "- `src/price.ts:9` `Regex` replaced with `\"<i>\"` in `1111111`; likely equivalent (model's opinion): `the regex matches the same strings`",
+      "- `src/price.ts:30` `Regex` replaced with `/x/` in `2222222`: undecided: the new test failed on the current code; may break: `prices are never negative`",
+      "- `src/price.ts:9` `Regex` replaced with `\"<i>\"` in `1111111`: likely equivalent (the triage agent's opinion): `the regex matches the same strings`; Tirion could not kill it",
     ]);
     expect(md).toContain("- `1111111`: model: `Fix the rounding first`\n- `2222222`: model");
     expect(md).toContain("| analyst | 2 | 2 | 0 | 4 | 25k |  |");
@@ -111,6 +124,44 @@ describe("the outputs", () => {
     const section = (text: string): string => text.slice(text.indexOf("## Surviving mutants"), text.indexOf("## Unstable tests"));
     expect(section(md)).toBe(section(plain));
     expect(md).toContain("22 generated, 18 killed, 3 survived, 1 inconclusive");
+  });
+
+  it("count bots apart from agents, and read the author of an old ledger", () => {
+    const night = busyNight().map((entry) => {
+      if (entry.type !== "step" || entry.state !== "done" || !entry.key.endsWith(":intake")) return entry;
+      const { author, ...rest } = entry.result as { author: string };
+      // `GOOD` is an old entry of an agent, the others are new ones of bots.
+      const result = author === "agent" ? { ...rest, agentAuthored: true } : { ...rest, author: "bot" };
+      return { ...entry, result: result as JsonValue };
+    });
+    const report = buildReport(night, NIGHT);
+    expect(report.commits.map(({ author }) => author)).toEqual(["agent", "bot", "unknown"]);
+    const { md, html } = render(night);
+    expect(md).toContain("| Commits audited | 3 (1 agent-written, 1 bot, 1 unknown), 1 not finished yet |");
+    expect(md).toContain("- `2222222` (bot) `Add discounts`");
+    expect(html).toContain("commits audited, 1 agent-written, 1 bot");
+    const bots = buildReport(night.filter((entry) => !("key" in entry && entry.key.startsWith("1"))), NIGHT);
+    expect(renderMarkdown(bots)).not.toContain("agent-written");
+  });
+
+  it("say likely equivalent only with a verdict, and ask about a survivor that may break something", () => {
+    const night = agentNight("model").map((entry) => {
+      if (entry.type !== "step" || entry.state !== "done" || !entry.key.endsWith("1111111111111111111111111111111111111111:fixer")) return entry;
+      const result = entry.result as { fixes: { source: string }[]; triage: { mutants: { equivalent: string; breaks: string | null }[] } };
+      const attempts = { [mutantKey(mutant(9, '"<i>" '))]: 2 };
+      const fixes = result.fixes.map((fix) => (fix.source === "mutator" ? { ...fix, attempts } : fix));
+      const mutants = result.triage.mutants.map((each) => ({ ...each, equivalent: "no", breaks: MUST }));
+      return { ...entry, result: { ...result, fixes, triage: { ...result.triage, mutants } } as unknown as JsonValue };
+    });
+    const { md, slack } = render(night);
+    expect(md).not.toContain("likely equivalent");
+    const line = "`src/price.ts:9` `Regex` replaced with `\"<i>\"` in `1111111`: Tirion tried 2 times and could not kill it; may break: `prices are never negative`";
+    expect(md).toContain(`- Surviving mutant: ${line}`);
+    expect(md).toContain(`- ${line}`);
+    expect(md).toContain("A surviving mutant is here when it may break a scope.mustNeverBreak item");
+    // The survivor of the commit with a suspected bug is not asked about twice.
+    expect(md).not.toContain("Surviving mutant: `src/price.ts:30`");
+    expect(slack).toContain("Surviving mutant: `src/price.ts:9` in `1111111`, may break `prices are never negative`: Tirion tried 2 times");
   });
 
   it("show no table, brief or labels for an old ledger", () => {
@@ -152,7 +203,7 @@ describe("the outputs", () => {
 
   it("do not call a night quiet when commits are unfinished", () => {
     const { md } = render(busyNight().slice(0, 1));
-    expect(md).toContain("0 (0 agent-written, 0 human), 1 not finished yet");
+    expect(md).toContain("| Commits audited | 0, 1 not finished yet |");
     expect(md).not.toContain("Nothing merged");
   });
 

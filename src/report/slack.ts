@@ -1,5 +1,5 @@
-import type { NightReport, SuspectedBug } from "./build.ts";
-import { facts, FIX_KIND, isQuiet, QUIET, type Fact } from "./content.ts";
+import type { NightReport, ReportedSurvivor, SuspectedBug } from "./build.ts";
+import { facts, FIX_KIND, isQuiet, QUIET, triedText, type Fact } from "./content.ts";
 import { headline } from "./headline.ts";
 import { needsCount, needsYou, type WaitingPull } from "./needs.ts";
 
@@ -103,13 +103,20 @@ function parkedLine({ sha, stage, reason }: NightReport["parked"][number]): stri
   return `• Parked: ${code(sha)} ${outside(stage)}: ${code(reason)}`;
 }
 
-/** Bugs first, then pull requests, then parked commits. Whole lines are dropped to stay within a section. */
+/** Text of a model, such as `mayBreak`, is shown as code. */
+function survivorLine(survivor: ReportedSurvivor): string {
+  const { commit, file, line, mayBreak = "" } = survivor;
+  return `• Surviving mutant: ${code(`${file}:${String(line)}`)} in ${code(commit)}, may break ${code(mayBreak)}: ${escape(triedText(survivor))}`;
+}
+
+/** Bugs first, then pull requests, parked commits and survivors. Whole lines are dropped to stay within a section. */
 function needsBlock(report: NightReport): SlackBlock | undefined {
   const needs = needsYou(report);
   const total = needsCount(needs);
   if (total === 0) return undefined;
   const notes = needs.notes.map((note) => `• ${escape(note)}`);
-  const all = [...needs.bugs.map(bugLine), ...needs.pulls.map(pullLine), ...needs.parked.map(parkedLine), ...notes];
+  const survivors = needs.survivors.map(survivorLine);
+  const all = [...needs.bugs.map(bugLine), ...needs.pulls.map(pullLine), ...needs.parked.map(parkedLine), ...survivors, ...notes];
   const render = (shown: number): string => {
     const more = total - shown;
     const tail = more > 0 ? [`+${String(more)} more in the report`] : [];

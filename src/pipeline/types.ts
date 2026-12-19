@@ -6,6 +6,7 @@ import type { AgentRunner, AgentUse } from "../agents/run-agent.ts";
 import type { Triage } from "../agents/triage.ts";
 import type { Clock } from "../clock.ts";
 import type { NightAuditConfig } from "../config/schema.ts";
+import type { AuthorKind } from "../git/authorship.ts";
 import type { Git } from "../git/command.ts";
 import type { PullRequests } from "../git/github.ts";
 import type { CommitStage, FailureCause, StepKey } from "../ledger/entries.ts";
@@ -16,7 +17,7 @@ import type { QualityGate, SonarClient } from "../sonar/client.ts";
 import type { SonarIssue } from "../sonar/issues.ts";
 import type { SonarMcp } from "../sonar/mcp.ts";
 import type { TirionRequest, TirionRun } from "../tirion/run.ts";
-import type { CommitBudget, MergeDecision } from "./guardrails.ts";
+import type { CommitBudget, MergeDecision, MutantAttempts } from "./guardrails.ts";
 
 export { COMMIT_STAGES, type CommitStage } from "../ledger/entries.ts";
 
@@ -63,7 +64,7 @@ export interface StageContext {
 
 export interface IntakeResult {
   subject: string;
-  agentAuthored: boolean;
+  author: AuthorKind;
   /** The head of `main` at intake. All stages work on this commit, also when `main` moves on. */
   base: string;
   /** Changed files in scope, with the lines that came from the commit as numbered in `base`. */
@@ -107,8 +108,16 @@ export interface FailedTest {
   command?: string;
 }
 
+/**
+ * How often Tirion tried to kill each survivor, by `mutantKey`. Only for the tests of the Mutator, and
+ * missing in older ledgers.
+ */
+interface Attempted {
+  attempts?: MutantAttempts;
+}
+
 export type FixOutcome =
-  | { state: "none"; reason: string }
+  | ({ state: "none"; reason: string } & Attempted)
   | ({
       state: "ready";
       killed: Mutant[];
@@ -117,7 +126,8 @@ export type FixOutcome =
       note: string;
       /** What the second agent said. Missing without a reviewer, and in older ledgers. */
       review?: Review;
-    } & FixCommit)
+    } & FixCommit &
+      Attempted)
   /** A correct-looking test fails on the current code. It goes into a pull request that is never merged. */
   | ({ state: "suspected-bug"; failures: FailedTest[] } & FixCommit)
   /** `cause` is missing in older ledgers and when it is not known. */

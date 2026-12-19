@@ -96,7 +96,7 @@ describe("the mutant triage", () => {
     const fixer = result(sha, "fixer");
     expect(fixer.agents).toEqual([USE]);
     expect(fixer.triage?.mutants.map(({ equivalent }) => equivalent)).toEqual(["likely", "likely", "likely"]);
-    expect(fixer.fixes[0]).toMatchObject({ state: "none", reason: "3 mutants unkilled, skipped: likely equivalent" });
+    expect(fixer.fixes[0]).toMatchObject({ state: "none", reason: "3 mutants unkilled, skipped: tried as often as allowed" });
   });
 
   it("tries a likely equivalent mutant once and the others twice", async () => {
@@ -150,7 +150,7 @@ describe("the mutant triage", () => {
     expect(result(sha, "fixer").remembered?.map(({ firstSeen }) => firstSeen)).toEqual(["2026-12-18T20:00:00.000Z", "2026-12-18T20:00:00.000Z"]);
     expect(result(sha, "fixer").fixes[0]).toMatchObject({
       state: "none",
-      reason: "3 mutants unkilled, skipped: likely equivalent or tried on an earlier night (2)",
+      reason: "3 mutants unkilled, skipped: tried as often as allowed or on an earlier night (2)",
     });
   });
 

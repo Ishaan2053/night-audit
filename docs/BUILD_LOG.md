@@ -93,3 +93,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T89 | An agent writes the repair brief after a failed gate | 2026-12-19 02:10:01 | sess_49bcad226a0026d1 | 1 |
 | T90 | SonarQube confirms the fixes, and security hotspots | 2026-12-19 02:38:23 | sess_117df5ff6e551d8f | 1 |
 | T91 | Workflow diagram and guardrails from Omega | 2026-12-19 03:07:02 | sess_97385caf362c7496 | 1 |
+| T92 | Evaluate the agents with Omega evals | 2026-12-19 03:30:19 | sess_e79071a8a716a073 | 1 |

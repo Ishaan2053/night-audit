@@ -42,12 +42,12 @@ export interface TriageRequest {
 }
 
 /** A mutant as the model sees it, with its short id. */
-interface Listed {
+export interface Listed {
   id: string;
   mutant: Mutant;
 }
 
-const SCHEMA: JsonObject = {
+export const TRIAGE_SCHEMA: JsonObject = {
   type: "object",
   properties: {
     mutants: {
@@ -70,7 +70,7 @@ const SCHEMA: JsonObject = {
   additionalProperties: false,
 };
 
-const INSTRUCTIONS = `You triage surviving mutants for a coding agent that writes tests to kill them.
+export const TRIAGE_INSTRUCTIONS = `You triage surviving mutants for a coding agent that writes tests to kill them.
 A mutant is a small change to the source that no test noticed. For each given mutant, by its id:
 - importance: 1 when a missed bug there would matter most, 3 when it would matter least.
 - breaks: the one text of mustNeverBreak that the mutant could break, exactly as given, or null.
@@ -179,9 +179,9 @@ async function ask(request: TriageRequest): Promise<AgentAnswer<TriagedMutant[]>
     return await askAgent(agents, {
       name: NAME,
       commit,
-      instructions: INSTRUCTIONS,
+      instructions: TRIAGE_INSTRUCTIONS,
       input,
-      schema: SCHEMA,
+      schema: TRIAGE_SCHEMA,
       parse: (value) => checkTriage(value, mutants, mustNeverBreak),
       tools: [],
       maxTurns: 1,

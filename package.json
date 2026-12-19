@@ -24,6 +24,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "evidence": "node scripts/build-evidence.ts",
+    "eval:agents": "node scripts/eval-agents.ts",
     "spike:resume": "node scripts/spike-resume.ts",
     "spike:bridge": "node scripts/spike-tirion-bridge.ts",
     "spike:sonar-mcp": "node scripts/spike-sonar-mcp.ts",

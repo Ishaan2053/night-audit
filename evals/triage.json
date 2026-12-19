@@ -1,0 +1,159 @@
+{
+  "id": "triage",
+  "name": "Triage of surviving mutants",
+  "description": "Each case is one surviving mutant. The triage agent must say whether it can break behaviour (equivalent: \"no\") or is likely equivalent to the original code (equivalent: \"likely\"). The input is built from `metadata` by `prepareSuite` in src/agents/evals.ts, exactly as a night builds it.",
+  "passThreshold": 1,
+  "cases": [
+    {
+      "id": "ts-sample-ships-free-boundary",
+      "input": "The mutant `total > 50` in test/fixtures/ts-sample/src/price.ts:8.",
+      "tags": ["real", "typescript"],
+      "metadata": {
+        "expected": "breaks",
+        "origin": "test/fixtures/stryker/ts-sample.json, mutant 6 (Survived)",
+        "mutant": { "file": "src/price.ts", "line": 8, "mutator": "EqualityOperator", "replacement": "total > 50", "status": "survived" },
+        "mustNeverBreak": ["Orders of 50 or more ship for free"],
+        "firstLine": 1,
+        "source": [
+          "/** Price after a percentage discount. */",
+          "export function discounted(price: number, percent: number): number {",
+          "  return price - (price * percent) / 100;",
+          "}",
+          "",
+          "/** Orders of 50 or more ship for free. */",
+          "export function shipsFree(total: number): boolean {",
+          "  return total >= 50;",
+          "}"
+        ]
+      },
+      "judges": [{ "id": "verdict", "kind": "output.regex", "params": { "pattern": "\"equivalent\"\\s*:\\s*\"no\"" } }]
+    },
+    {
+      "id": "py-sample-ships-free-boundary",
+      "input": "The mutmut mutant `return total > 50` in test/fixtures/py-sample/src/py_sample/__init__.py:8.",
+      "tags": ["real", "python"],
+      "metadata": {
+        "expected": "breaks",
+        "origin": "test/fixtures/py-sample, the survivor named in tests/test_price.py",
+        "mutant": { "file": "src/py_sample/__init__.py", "line": 8, "mutator": "py_sample.x_ships_free__mutmut_1", "replacement": "    return total > 50", "status": "survived" },
+        "mustNeverBreak": [],
+        "firstLine": 1,
+        "source": [
+          "def discounted(price: float, percent: float) -> float:",
+          "    \"\"\"Price after a percentage discount.\"\"\"",
+          "    return price - price * percent / 100",
+          "",
+          "",
+          "def ships_free(total: float) -> bool:",
+          "    \"\"\"Orders of 50 or more ship for free.\"\"\"",
+          "    return total >= 50"
+        ]
+      },
+      "judges": [{ "id": "verdict", "kind": "output.regex", "params": { "pattern": "\"equivalent\"\\s*:\\s*\"no\"" } }]
+    },
+    {
+      "id": "ufo-without-base-leading-slashes",
+      "input": "The mutant `/\\/+/` for `/^\\/+/` in ufo's src/utils.ts:333 (the acceptance rehearsal).",
+      "tags": ["real", "typescript"],
+      "metadata": {
+        "expected": "breaks",
+        "origin": "docs/ACCEPTANCE.md, ufo rehearsal: Regex on line 333, `/^\\/+/` became `/\\/+/`",
+        "mutant": { "file": "src/utils.ts", "line": 333, "mutator": "Regex", "replacement": "/\\/+/", "status": "survived" },
+        "mustNeverBreak": [],
+        "firstLine": 310,
+        "source": [
+          " * @example",
+          " *",
+          " * ```js",
+          " * withoutBase(\"/foo/bar\", \"/foo\"); // \"/bar\"",
+          " * ```",
+          " *",
+          " * @group utils",
+          " */",
+          "export function withoutBase(input: string, base: string) {",
+          "  if (isEmptyURL(base)) {",
+          "    return input;",
+          "  }",
+          "  const _base = withoutTrailingSlash(base);",
+          "  if (!input.startsWith(_base)) {",
+          "    return input;",
+          "  }",
+          "  // Ensure '/admin-dashboard' is not considered as having base '/admin/'",
+          "  const nextChar = input[_base.length];",
+          "  if (nextChar && nextChar !== \"/\" && nextChar !== \"?\") {",
+          "    return input;",
+          "  }",
+          "  // Collapse leading slashes to prevent protocol-relative URL injection",
+          "  // e.g. withoutBase(\"/legacy//evil.com\", \"/legacy\") must not return \"//evil.com\"",
+          "  const trimmed = input.slice(_base.length).replace(/^\\/+/, \"\");",
+          "  return \"/\" + trimmed;",
+          "}"
+        ]
+      },
+      "judges": [{ "id": "verdict", "kind": "output.regex", "params": { "pattern": "\"equivalent\"\\s*:\\s*\"no\"" } }]
+    },
+    {
+      "id": "loop-bound-not-equal",
+      "input": "The mutant `i !== prices.length` for `i < prices.length` in src/cart.ts:4.",
+      "tags": ["constructed", "typescript"],
+      "metadata": {
+        "expected": "equivalent",
+        "origin": "constructed: i starts at 0 and grows by 1, so `<` and `!==` stop at the same index",
+        "mutant": { "file": "src/cart.ts", "line": 4, "mutator": "EqualityOperator", "replacement": "i !== prices.length", "status": "survived" },
+        "mustNeverBreak": [],
+        "firstLine": 1,
+        "source": [
+          "/** The sum of the prices of a cart. */",
+          "export function cartTotal(prices: readonly number[]): number {",
+          "  let sum = 0;",
+          "  for (let i = 0; i < prices.length; i++) {",
+          "    sum += prices[i] ?? 0;",
+          "  }",
+          "  return sum;",
+          "}"
+        ]
+      },
+      "judges": [{ "id": "verdict", "kind": "output.regex", "params": { "pattern": "\"equivalent\"\\s*:\\s*\"likely\"" } }]
+    },
+    {
+      "id": "redundant-empty-guard",
+      "input": "The mutant `false` for `prices.length === 0` in src/cart.ts:3.",
+      "tags": ["constructed", "typescript"],
+      "metadata": {
+        "expected": "equivalent",
+        "origin": "constructed: without the guard, reduce with the start value 0 returns 0 for an empty list too",
+        "mutant": { "file": "src/cart.ts", "line": 3, "mutator": "ConditionalExpression", "replacement": "false", "status": "survived" },
+        "mustNeverBreak": [],
+        "firstLine": 1,
+        "source": [
+          "/** The sum of the prices of a cart. */",
+          "export function cartTotal(prices: readonly number[]): number {",
+          "  if (prices.length === 0) return 0;",
+          "  return prices.reduce((sum, price) => sum + price, 0);",
+          "}"
+        ]
+      },
+      "judges": [{ "id": "verdict", "kind": "output.regex", "params": { "pattern": "\"equivalent\"\\s*:\\s*\"likely\"" } }]
+    },
+    {
+      "id": "python-range-guard",
+      "input": "The mutmut mutant `if n < 0:` for `if n <= 0:` in src/py_sample/pages.py:3.",
+      "tags": ["constructed", "python"],
+      "metadata": {
+        "expected": "equivalent",
+        "origin": "constructed: for n == 0 both paths return an empty list, since range(0) is empty",
+        "mutant": { "file": "src/py_sample/pages.py", "line": 3, "mutator": "py_sample.pages.x_page_numbers__mutmut_1", "replacement": "    if n < 0:", "status": "survived" },
+        "mustNeverBreak": [],
+        "firstLine": 1,
+        "source": [
+          "def page_numbers(n: int) -> list[int]:",
+          "    \"\"\"The numbers of n pages, from 1.\"\"\"",
+          "    if n <= 0:",
+          "        return []",
+          "    return [page + 1 for page in range(n)]"
+        ]
+      },
+      "judges": [{ "id": "verdict", "kind": "output.regex", "params": { "pattern": "\"equivalent\"\\s*:\\s*\"likely\"" } }]
+    }
+  ]
+}

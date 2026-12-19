@@ -4,6 +4,7 @@ import type { PullRequestRef } from "../git/github.ts";
 import type { LedgerEntry } from "../ledger/entries.ts";
 import { LedgerView } from "../ledger/view.ts";
 import { isAutoRetryOf } from "../pipeline/auto-retry.ts";
+import { recordedConfirmations, type RecordedConfirmation } from "../pipeline/confirm.ts";
 import { mutantKey, NOTHING_USED, spend, type CommitBudget, type MutantAttempts } from "../pipeline/guardrails.ts";
 import type { AgentUse } from "../agents/run-agent.ts";
 import type { TriagedMutant } from "../agents/triage.ts";
@@ -87,7 +88,11 @@ export interface NightReport {
   untested: string[];
   /** Changed lines that were not mutated, because the budget was used up. */
   skippedLines: number;
-  issues: { found: number; fixMerged: number; fixWaiting: number };
+  issues: ReportedIssues;
+  /** Issues that SonarQube still had open this night, the night after their fix was merged. */
+  openIssues: ReportedOpenIssue[];
+  /** New security hotspots on changed lines, for a person to review. They are not sent to Tirion. */
+  hotspots: ReportedHotspot[];
   pulls: ReportedPull[];
   bugs: SuspectedBug[];
   /** One per commit with property tests. Empty when `fuzz.enabled` was off. */
@@ -105,6 +110,39 @@ export interface NightReport {
   agents: AgentsUsed;
   /** The evidence of each fix, from finding to decision. */
   chains: Chains;
+}
+
+/**
+ * The SonarQube issues of the commits of the night. `confirmed`: a fix was merged and SonarQube says the
+ * issue is closed. `waiting`: a fix waits for a merge or for SonarQube. `before`: what SonarQube said
+ * this night of the fixes merged the night before.
+ */
+export interface ReportedIssues {
+  found: number;
+  confirmed: number;
+  waiting: number;
+  before: { closed: number; open: number };
+}
+
+export interface ReportedOpenIssue {
+  key: string;
+  /** The audited commit, shortened. */
+  sha: string;
+  rule: string;
+  path: string;
+  line?: number;
+  url: string;
+}
+
+export interface ReportedHotspot {
+  key: string;
+  sha: string;
+  rule: string;
+  /** `HIGH`, `MEDIUM` or `LOW`. */
+  vulnerabilityProbability: string;
+  path: string;
+  line?: number;
+  url: string;
 }
 
 /** A surviving mutant, with what the triage of a model says about it. */
@@ -305,9 +343,59 @@ function isUntested({ results: { mutator } }: Audit): boolean {
   return errors > 0 && killed + survived + flakyKills === 0;
 }
 
-function fixedIssues(audit: Audit, state: ReportedPull["state"]): number {
+/** The last answer of SonarQube about each issue, up to the night. */
+function lastAnswers(entries: readonly LedgerEntry[]): Map<string, RecordedConfirmation> {
+  return new Map(recordedConfirmations(entries).map((answer) => [answer.key, answer]));
+}
+
+/** An `open` on the night of the merge may only mean that SonarQube has not analysed the merge yet. */
+function isStillOpen(answer: RecordedConfirmation | undefined): boolean {
+  return answer?.state === "open" && answer.merged < answer.night;
+}
+
+/** How many issues of the commit with a delivered fix SonarQube confirmed closed, and how many wait. */
+function fixedIssues(audit: Audit, answers: ReadonlyMap<string, RecordedConfirmation>): { confirmed: number; waiting: number } {
   const delivered = deliveredFix(audit, "analyst");
-  return delivered?.pull.state === state ? delivered.fix.issues.length : 0;
+  if (delivered === undefined) return { confirmed: 0, waiting: 0 };
+  const { issues } = delivered.fix;
+  if (delivered.pull.state !== "merged") return { confirmed: 0, waiting: issues.length };
+  const confirmed = issues.filter(({ key }) => answers.get(key)?.state === "closed").length;
+  const open = issues.filter(({ key }) => isStillOpen(answers.get(key))).length;
+  return { confirmed, waiting: issues.length - confirmed - open };
+}
+
+function reportedIssues(audits: readonly Audit[], known: readonly LedgerEntry[], night: string): ReportedIssues {
+  const answers = lastAnswers(known);
+  const fixed = audits.map((audit) => fixedIssues(audit, answers));
+  const tonight = [...answers.values()].filter((answer) => answer.night === night && answer.merged < night);
+  return {
+    found: audits.reduce((total, { results }) => total + (results.analyst?.issues.length ?? 0), 0),
+    confirmed: fixed.reduce((total, { confirmed }) => total + confirmed, 0),
+    waiting: fixed.reduce((total, { waiting }) => total + waiting, 0),
+    before: {
+      closed: tonight.filter(({ state }) => state === "closed").length,
+      open: tonight.filter(({ state }) => state === "open").length,
+    },
+  };
+}
+
+/** The issues still open after their fix, as SonarQube said this night. */
+function openIssuesOf(known: readonly LedgerEntry[], night: string): ReportedOpenIssue[] {
+  return [...lastAnswers(known).values()]
+    .filter((answer) => answer.night === night && isStillOpen(answer))
+    .map(({ key, sha, rule, path, line, url }) => ({ key, sha: shortSha(sha), rule, path, ...(line !== undefined && { line }), url }));
+}
+
+function hotspotsOf({ sha, results: { analyst } }: Audit): ReportedHotspot[] {
+  return (analyst?.hotspots ?? []).map(({ key, rule, vulnerabilityProbability, path, lines, url }) => ({
+    key,
+    sha: shortSha(sha),
+    rule,
+    vulnerabilityProbability,
+    path,
+    ...(lines !== undefined && { line: lines.start }),
+    url,
+  }));
 }
 
 function suspectedBugs({ sha, results, pulls }: Audit): SuspectedBug[] {
@@ -400,11 +488,9 @@ export function buildReport(
     skippedLines: sum(({ results }) =>
       (results.mutator?.skipped ?? []).reduce((lines, { start, end }) => lines + end - start + 1, 0),
     ),
-    issues: {
-      found: sum(({ results }) => results.analyst?.issues.length ?? 0),
-      fixMerged: sum((audit) => fixedIssues(audit, "merged")),
-      fixWaiting: sum((audit) => fixedIssues(audit, "waiting")),
-    },
+    issues: reportedIssues(audits, known, night),
+    openIssues: openIssuesOf(known, night),
+    hotspots: audits.flatMap(hotspotsOf),
     pulls: audits.flatMap(({ pulls }) => pulls),
     bugs: audits.flatMap(suspectedBugs),
     fuzzed: audits.flatMap(fuzzedOf),

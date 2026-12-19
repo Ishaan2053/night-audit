@@ -91,3 +91,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T87 | README says what the agents really are | 2026-12-19 01:22:25 | sess_9df7201014004209 | 1 |
 | T88 | Spans for SonarQube, Tirion and the gate in Omega traces | 2026-12-19 01:40:26 | sess_6436ea9f34f7cc9b | 1 |
 | T89 | An agent writes the repair brief after a failed gate | 2026-12-19 02:10:01 | sess_49bcad226a0026d1 | 1 |
+| T90 | SonarQube confirms the fixes, and security hotspots | 2026-12-19 02:38:23 | sess_117df5ff6e551d8f | 1 |

@@ -14,6 +14,13 @@ export function nightOf(moment: Date | string): string {
   return [pad(local.getFullYear(), 4), pad(local.getMonth() + 1, 2), pad(local.getDate(), 2)].join("-");
 }
 
+/** The night before a night, both as `YYYY-MM-DD`. */
+export function previousNight(night: string): string {
+  const day = new Date(`${night}T12:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - 1);
+  return day.toISOString().slice(0, 10);
+}
+
 /** Whether the text is an existing day, written as `YYYY-MM-DD`. */
 export function isNight(text: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;

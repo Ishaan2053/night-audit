@@ -92,6 +92,8 @@ export function demoOverrides(dir: string, modules: string): RunOverrides {
         waitForAnalysis: (_target, commit) => Promise.resolve({ commit, date: new Date().toISOString() }),
         newIssues: () => Promise.resolve([]),
         qualityGate: () => Promise.resolve({ status: "passed", conditions: [] }),
+        issueStates: (keys) => Promise.resolve(new Map(keys.map((key) => [key, "closed" as const]))),
+        newHotspots: () => Promise.resolve([]),
       },
       tirion: demoTirion,
       adapters: demoAdapters(dir, modules),

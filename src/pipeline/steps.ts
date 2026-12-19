@@ -1,5 +1,6 @@
 import type { JsonValue, StepKey } from "../ledger/entries.ts";
 import { analystStage } from "./analyst.ts";
+import { confirmFixes } from "./confirm.ts";
 import { classifyFailure, describeError, StepFailure, StepLeftOpen } from "./failure.ts";
 import { fixerStage } from "./fixer.ts";
 import { gatekeeperStage } from "./gatekeeper.ts";
@@ -130,10 +131,11 @@ export async function runReporterStep(deps: PipelineDeps, batchId: string, shas:
   const audited = shas.filter((sha) => !queue.has(sha));
   // The time was up before the first commit. The next run uses the same batch id.
   if (audited.length === 0) return "skipped";
-  return recordStep(deps, key, "reporter", () => {
+  return recordStep(deps, key, "reporter", async () => {
+    await confirmFixes(deps);
     const summary = summarize(deps.ledger, audited);
     const { commits, parked, merged } = summary;
     deps.log(`audited ${String(commits)} commits: ${String(merged)} fixes merged, ${String(parked)} commits parked`);
-    return Promise.resolve(summary);
+    return summary;
   });
 }

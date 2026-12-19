@@ -14,6 +14,7 @@ import type { Ledger } from "../ledger/ledger.ts";
 import type { LedgerView } from "../ledger/view.ts";
 import type { Reviewer, Review } from "../review/reviewer.ts";
 import type { QualityGate, SonarClient } from "../sonar/client.ts";
+import type { SonarHotspot } from "../sonar/hotspots.ts";
 import type { SonarIssue } from "../sonar/issues.ts";
 import type { SonarMcp } from "../sonar/mcp.ts";
 import type { TirionRequest, TirionRun } from "../tirion/run.ts";
@@ -30,7 +31,7 @@ export interface PipelineDeps {
   clock: Clock;
   log: (line: string) => void;
   pulls: Pick<PullRequests, "create" | "readChecks" | "squashMerge" | "jobLog" | "comment">;
-  sonar: Pick<SonarClient, "waitForAnalysis" | "newIssues" | "qualityGate">;
+  sonar: Pick<SonarClient, "waitForAnalysis" | "newIssues" | "qualityGate" | "issueStates" | "newHotspots">;
   tirion: (request: TirionRequest) => Promise<TirionRun>;
   adapters: Pick<LanguageAdapter, "detect">;
   /** Asks a model for advice. Without it, only the fixed rules decide. */
@@ -73,6 +74,8 @@ export interface IntakeResult {
 
 export interface AnalystResult {
   issues: SonarIssue[];
+  /** New security hotspots on the lines of the commit, for a person to review. Missing in older ledgers. */
+  hotspots?: SonarHotspot[];
   /** The agents that were asked. Missing when there were none, and in older ledgers. */
   agents?: AgentUse[];
   /** Advice for Tirion. Missing when no agent was asked, and in older ledgers. */

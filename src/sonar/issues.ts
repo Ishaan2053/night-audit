@@ -49,7 +49,8 @@ export function parseIssue(value: unknown, projectKey: string): SonarIssue {
   };
 }
 
-function touches({ path, lines }: IssueLocation, files: readonly TouchedFile[]): boolean {
+/** Whether the location is in a touched file and, unless it is about the whole file, on a touched line. */
+export function touches({ path, lines }: IssueLocation, files: readonly TouchedFile[]): boolean {
   const file = files.find((candidate) => candidate.path === path);
   if (file === undefined) return false;
   return lines === undefined || file.ranges.some(({ start, end }) => start <= lines.end && lines.start <= end);

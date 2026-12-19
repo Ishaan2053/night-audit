@@ -2,9 +2,12 @@ import { asArray, asRecord, asText, type JsonRecord } from "../adapters/json.ts"
 import { systemClock, type Clock } from "../clock.ts";
 import { SonarApi, type Params } from "./api.ts";
 import { isTemporary, SonarError } from "./errors.ts";
+import { hotspotsOnTouchedLines, parseHotspot, type SonarHotspot } from "./hotspots.ts";
 import { issuesOnTouchedLines, parseIssue, type SonarIssue, type TouchedFile } from "./issues.ts";
 
 const ISSUES_PER_PAGE = 500;
+/** The most keys in one request of `issueStates`, so that one page has them all. */
+export const KEYS_PER_REQUEST = 500;
 /** `api/issues/search` does not return more than this. */
 const MAX_ISSUES = 10_000;
 const FIRST_POLL_DELAY_MS = 5000;
@@ -56,6 +59,33 @@ function listIn(reply: JsonRecord, field: string, path: string): JsonRecord[] {
   return list.map(asRecord);
 }
 
+/** What SonarQube says about an issue after its fix was merged. `unknown`: it did not say, or a person resolved it. */
+export type IssueState = "open" | "closed" | "unknown";
+
+/**
+ * `issueStatus` is the field of SonarQube Cloud; `status` and `resolution` are the older ones. Only
+ * `FIXED` and `REMOVED` mean that the code changed: a false positive or an accepted issue is a person's word.
+ */
+export function issueStateOf(issue: JsonRecord): IssueState {
+  const { issueStatus, resolution, status } = issue;
+  if (typeof issueStatus === "string") {
+    if (issueStatus === "FIXED") return "closed";
+    return ["OPEN", "CONFIRMED"].includes(issueStatus) ? "open" : "unknown";
+  }
+  if (resolution === "FIXED" || resolution === "REMOVED") return "closed";
+  return resolution === undefined && ["OPEN", "CONFIRMED", "REOPENED"].includes(asText(status)) ? "open" : "unknown";
+}
+
+function chunks<T>(items: readonly T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size));
+}
+
+function totalOf(reply: JsonRecord, path: string): number {
+  const { total } = asRecord(reply["paging"]);
+  if (typeof total !== "number") throw new SonarError("invalid-response", `${path}: the reply has no total`);
+  return total;
+}
+
 function parseCondition(value: unknown): GateCondition {
   const condition = asRecord(value);
   return {
@@ -93,6 +123,49 @@ export class SonarClient {
     }
     const issues = await this.#searchIssues(target);
     return touched === undefined ? issues : issuesOnTouchedLines(issues, touched);
+  }
+
+  /**
+   * What SonarQube says now about each issue, by key. A key that it does not return, such as one
+   * removed by its housekeeping, is `unknown`. At most `KEYS_PER_REQUEST` keys per request.
+   */
+  async issueStates(keys: readonly string[]): Promise<Map<string, IssueState>> {
+    const path = "issues/search";
+    const unique = [...new Set(keys)];
+    const states = new Map<string, IssueState>(unique.map((key) => [key, "unknown"]));
+    for (const chunk of chunks(unique, KEYS_PER_REQUEST)) {
+      const reply = await this.#api.get(path, { issues: chunk.join(","), ps: String(KEYS_PER_REQUEST) });
+      for (const issue of listIn(reply, "issues", path)) {
+        const key = asText(issue["key"]);
+        if (states.has(key)) states.set(key, issueStateOf(issue));
+      }
+    }
+    return states;
+  }
+
+  /**
+   * Security hotspots on new code of the main branch that nobody reviewed yet, on touched lines only.
+   * `api/hotspots/search` has no `branch` on SonarQube Cloud: never use this for a pull request.
+   */
+  async newHotspots(touched: readonly TouchedFile[]): Promise<SonarHotspot[]> {
+    const files = touched.filter(({ ranges }) => ranges.length > 0).map(({ path }) => path);
+    if (files.length === 0) return [];
+    const path = "hotspots/search";
+    const params = {
+      projectKey: this.#projectKey,
+      sinceLeakPeriod: "true",
+      status: "TO_REVIEW",
+      files: files.join(","),
+      ps: String(ISSUES_PER_PAGE),
+    };
+    const hotspots: SonarHotspot[] = [];
+    for (let page = 1; ; page += 1) {
+      const reply = await this.#api.get(path, { ...params, p: String(page) });
+      const found = listIn(reply, "hotspots", path);
+      const total = totalOf(reply, path);
+      hotspots.push(...found.map((hotspot) => parseHotspot(hotspot, this.#projectKey)));
+      if (hotspots.length >= total || found.length === 0) return hotspotsOnTouchedLines(hotspots, touched);
+    }
   }
 
   async qualityGate(target: AnalysisTarget): Promise<QualityGate> {
@@ -174,8 +247,7 @@ export class SonarClient {
     for (let page = 1; ; page += 1) {
       const reply = await this.#api.get(path, { ...params, p: String(page) });
       const found = listIn(reply, "issues", path);
-      const { total } = asRecord(reply["paging"]);
-      if (typeof total !== "number") throw new SonarError("invalid-response", `${path}: the reply has no total`);
+      const total = totalOf(reply, path);
       if (total > MAX_ISSUES) {
         const problem = `${String(total)} new issues on ${describe(target)}`;
         throw new SonarError("too-many-issues", `${problem}; SonarQube lists at most ${String(MAX_ISSUES)}`);

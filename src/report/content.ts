@@ -1,7 +1,17 @@
 import type { AgentRow } from "./agents.ts";
-import type { AgentsUsed, NightReport, ReportedBrief, ReportedCommit, ReportedPull, ReportedSurvivor, SuspectedBug } from "./build.ts";
+import type {
+  AgentsUsed,
+  NightReport,
+  ReportedBrief,
+  ReportedCommit,
+  ReportedHotspot,
+  ReportedOpenIssue,
+  ReportedPull,
+  ReportedSurvivor,
+  SuspectedBug,
+} from "./build.ts";
 import type { ChainLink, EvidenceChain } from "./chain.ts";
-import { commitsWithBug, needsYou, type WaitingPull } from "./needs.ts";
+import { commitsWithBug, needsYou, placeOf, type WaitingPull } from "./needs.ts";
 import { timeUsed } from "./time.ts";
 import type { NightPoint } from "./trends.ts";
 
@@ -55,9 +65,9 @@ export interface Fact {
   value: string;
 }
 
-export function isQuiet({ commits, queued, slackUncertain }: NightReport): boolean {
-  // A quiet report has no "Needs you", so it would hide the line about Slack.
-  return commits.length === 0 && queued === 0 && !slackUncertain;
+export function isQuiet({ commits, queued, slackUncertain, openIssues }: NightReport): boolean {
+  // A quiet report has no "Needs you", so it would hide the line about Slack and an issue still open after its fix.
+  return commits.length === 0 && queued === 0 && !slackUncertain && openIssues.length === 0;
 }
 
 export function count(amount: number, singular: string, plural = `${singular}s`): string {
@@ -123,10 +133,12 @@ function testsFact(report: NightReport): string {
   return `${count(pulls.length, "pull request")}, ${String(merged)} merged, killing ${killed}`;
 }
 
+/** "Fixed" only when SonarQube itself says the issue is closed. */
 function issuesFact({ issues }: NightReport): string {
-  const { found, fixMerged, fixWaiting } = issues;
-  // Not "fixed": SonarQube was not asked again after the merge.
-  return `${String(found)} found, ${String(fixMerged)} with a fix merged, ${String(fixWaiting)} with a fix waiting`;
+  const { found, confirmed, waiting, before } = issues;
+  const tonight = `${String(found)} found, ${String(confirmed)} fixed and confirmed closed by SonarQube, ${String(waiting)} waiting`;
+  if (before.closed + before.open === 0) return tonight;
+  return `${tonight}; of the fixes merged the night before, ${String(before.closed)} confirmed closed, ${String(before.open)} still open`;
 }
 
 function budgetFact({ used }: NightReport): string {
@@ -211,7 +223,19 @@ function waitingItem({ pull, parked }: WaitingPull): Item {
   return { line: ["Pull request waiting: ", ...line, ...(parked === undefined ? [] : ["; parked: ", { code: parked }])] };
 }
 
+function openIssueItem(issue: ReportedOpenIssue): Item {
+  const { key, sha, rule, url } = issue;
+  return { line: ["SonarQube issue still open after its fix: ", { text: key, url }, " ", { code: rule }, " at ", { code: placeOf(issue) }, " from ", { code: sha }] };
+}
+
+function hotspotItem(hotspot: ReportedHotspot): Item {
+  const { key, sha, rule, vulnerabilityProbability, url } = hotspot;
+  const where: Inline[] = [{ code: rule }, " at ", { code: placeOf(hotspot) }, " in ", { code: sha }];
+  return { line: ["Security hotspot to review: ", { text: key, url }, ` (${vulnerabilityProbability.toLowerCase()} probability) `, ...where] };
+}
+
 const NEEDS_INTRO = {
+  hotspots: "A security hotspot is code that SonarQube wants a person to review. Night Audit does not ask Tirion to change it.",
   bugs: "A suspected bug is a new test that fails on the current code. It was not edited to pass: please check who is right.",
   parked: "A parked commit is one that Night Audit gave up on and did not finish.",
   survivors: "A surviving mutant is here when it may break a scope.mustNeverBreak item and no agent called it equivalent.",
@@ -219,7 +243,7 @@ const NEEDS_INTRO = {
 
 /** What a person must do, each problem once. Undefined when nothing needs a person. */
 export function needsSection(report: NightReport): Section | undefined {
-  const { bugs, pulls, parked, survivors, notes } = needsYou(report);
+  const { bugs, pulls, parked, survivors, issues, hotspots, notes } = needsYou(report);
   const items: Item[] = [
     ...bugs.map((bug) => {
       const { line, ...blocks } = bugItem(bug);
@@ -228,6 +252,8 @@ export function needsSection(report: NightReport): Section | undefined {
     ...pulls.map(waitingItem),
     ...parked.map(({ sha, stage, reason }) => ({ line: ["Parked: ", { code: sha }, ` ${stage}: `, { code: reason }] })),
     ...survivors.map((survivor) => ({ line: ["Surviving mutant: ", ...survivorLine(survivor, false)] })),
+    ...issues.map(openIssueItem),
+    ...hotspots.map(hotspotItem),
     ...notes.map((note) => ({ line: [note] })),
   ];
   if (items.length === 0) return undefined;
@@ -235,6 +261,7 @@ export function needsSection(report: NightReport): Section | undefined {
     ...(bugs.length > 0 ? [NEEDS_INTRO.bugs] : []),
     ...(parked.length > 0 ? [NEEDS_INTRO.parked] : []),
     ...(survivors.length > 0 ? [NEEDS_INTRO.survivors] : []),
+    ...(hotspots.length > 0 ? [NEEDS_INTRO.hotspots] : []),
   ];
   return { title: "Needs you", ...(intro.length > 0 && { intro: intro.join(" ") }), items };
 }

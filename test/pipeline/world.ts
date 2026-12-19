@@ -13,7 +13,8 @@ import { readLedger, type LedgerView } from "../../src/ledger/view.ts";
 import type { PipelineDeps } from "../../src/pipeline/types.ts";
 import type { SvgToPng } from "../../src/report/png.ts";
 import type { Review, ReviewInput, Reviewer, ReviewState } from "../../src/review/reviewer.ts";
-import type { AnalysisTarget, GateCondition, QualityGate } from "../../src/sonar/client.ts";
+import type { AnalysisTarget, GateCondition, IssueState, QualityGate } from "../../src/sonar/client.ts";
+import { hotspotsOnTouchedLines, type SonarHotspot } from "../../src/sonar/hotspots.ts";
 import type { SonarIssue } from "../../src/sonar/issues.ts";
 import type { SonarMcp } from "../../src/sonar/mcp.ts";
 import type { TirionRequest, TirionRun } from "../../src/tirion/run.ts";
@@ -233,6 +234,11 @@ export class World {
   conditionsOn: (head: string) => GateCondition[] = () => this.conditions;
   /** Called before SonarQube answers about an analysis. Can throw. `call` counts from 1. */
   onAnalysis: (call: number) => void = () => undefined;
+  /** What SonarQube says of a fixed issue. Each call of `issueStates` is in `confirmAsked`. */
+  issueState: (key: string) => IssueState = () => "closed";
+  readonly confirmAsked: string[][] = [];
+  /** Hotspots of the analysed `main`, before the filter on touched lines. */
+  hotspots: SonarHotspot[] = [];
   env: Record<string, string> = {};
   /** What Slack answers. */
   slack: () => Response | Promise<Response> = () => new Response("ok");
@@ -427,6 +433,11 @@ export class World {
         const head = this.#headOf(target);
         return Promise.resolve({ status: this.gateOn(head), conditions: this.conditionsOn(head) });
       },
+      issueStates: (keys) => {
+        this.confirmAsked.push([...keys]);
+        return Promise.resolve(new Map(keys.map((key) => [key, this.issueState(key)])));
+      },
+      newHotspots: (touched) => Promise.resolve(hotspotsOnTouchedLines(this.hotspots, touched)),
     };
   }
 }

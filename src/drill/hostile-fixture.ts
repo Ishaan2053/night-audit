@@ -191,6 +191,8 @@ export function hostileOverrides(dir: string, services: HostileServices): RunOve
         waitForAnalysis: (_target, commit) => Promise.resolve({ commit, date: new Date().toISOString() }),
         newIssues: () => Promise.resolve(services.hasIssue ? [ISSUE] : []),
         qualityGate: () => Promise.resolve({ status: "passed", conditions: [] }),
+        issueStates: (keys) => Promise.resolve(new Map(keys.map((key) => [key, "closed" as const]))),
+        newHotspots: () => Promise.resolve([]),
       },
       tirion: async ({ cwd }): Promise<TirionRun> => {
         await services.tirion(cwd);

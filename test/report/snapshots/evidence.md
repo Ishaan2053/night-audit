@@ -17,7 +17,7 @@ A parked commit is one that Night Audit gave up on and did not finish.
 | Commits audited | 8 (7 human, 1 agent-written) |
 | Mutants | 8 generated, 3 killed, 5 survived |
 | New tests | 2 pull requests, 1 merged, killing 1 surviving mutant |
-| SonarQube issues | 6 found, 0 with a fix merged, 5 with a fix waiting |
+| SonarQube issues | 6 found, 0 fixed and confirmed closed by SonarQube, 5 waiting |
 | Pull requests waiting | 3 |
 | Suspected bugs | 0 |
 | Commits parked | 4 |

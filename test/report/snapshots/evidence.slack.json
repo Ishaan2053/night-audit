@@ -1,5 +1,5 @@
 {
-  "text": "5 items need you: 3 pull requests, 2 parked commits.\n*Night Audit, night of 2026-12-18*: commits audited: 8 (7 human, 1 agent-written)\nMutants: 8 generated, 3 killed, 5 survived. New tests: 2 pull requests, 1 merged, killing 1 surviving mutant\nSonarQube issues: 6 found, 0 with a fix merged, 5 with a fix waiting\nNeeds you: suspected bugs: 0, pull requests waiting: 3, commits parked: 4\nBudget used: 12 minutes, 8 mutants, 8 Tirion runs\n<https://github.com/acme/shop/blob/main/reports/2026-12-18.md|Full report>",
+  "text": "5 items need you: 3 pull requests, 2 parked commits.\n*Night Audit, night of 2026-12-18*: commits audited: 8 (7 human, 1 agent-written)\nMutants: 8 generated, 3 killed, 5 survived. New tests: 2 pull requests, 1 merged, killing 1 surviving mutant\nSonarQube issues: 6 found, 0 fixed and confirmed closed by SonarQube, 5 waiting\nNeeds you: suspected bugs: 0, pull requests waiting: 3, commits parked: 4\nBudget used: 12 minutes, 8 mutants, 8 Tirion runs\n<https://github.com/acme/shop/blob/main/reports/2026-12-18.md|Full report>",
   "blocks": [
     {
       "type": "header",
@@ -44,7 +44,7 @@
         },
         {
           "type": "mrkdwn",
-          "text": "*SonarQube issues*\n6 found, 0 with a fix merged, 5 with a fix waiting",
+          "text": "*SonarQube issues*\n6 found, 0 fixed and confirmed closed by SonarQube, 5 waiting",
           "verbatim": true
         }
       ]

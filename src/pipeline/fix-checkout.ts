@@ -10,6 +10,44 @@ async function untrackedFiles(worktree: Git): Promise<string[]> {
   return stdout.split("\0").filter((path) => path !== "");
 }
 
+/**
+ * Directories, and the `.mutmut-cache` file, that package managers and test tools write into the
+ * worktree while Tirion works. They are never part of a fix, and a repository's `.gitignore` often
+ * does not list them: on pathe, a pnpm store in the worktree parked two repairs. Matched by whole
+ * path segments at any depth, so `coverage/lcov.info` is a cache and `src/coverage.ts` is not.
+ */
+export const TOOL_CACHE_PATHS: readonly string[] = [
+  ".pnpm-store",
+  "node_modules",
+  ".npm",
+  ".yarn/cache",
+  ".yarn/unplugged",
+  ".stryker-tmp",
+  "coverage",
+  "__pycache__",
+  ".pytest_cache",
+  ".mypy_cache",
+  ".venv",
+  ".mutmut-cache",
+];
+
+const CACHE_SEGMENTS = TOOL_CACHE_PATHS.map((cache) => cache.split("/"));
+const MAX_LOGGED_CACHE_PATHS = 5;
+
+/** Whether a path, relative to the worktree, lies in a tool cache or is one. */
+export function isToolCache(path: string): boolean {
+  const segments = path.split("/");
+  return CACHE_SEGMENTS.some((cache) =>
+    segments.some((_, start) => cache.every((segment, offset) => segments[start + offset] === segment)),
+  );
+}
+
+function describeSkipped(paths: readonly string[]): string {
+  const shown = paths.slice(0, MAX_LOGGED_CACHE_PATHS).join(", ");
+  const more = paths.length - MAX_LOGGED_CACHE_PATHS;
+  return `not committing tool caches: ${shown}${more > 0 ? ` +${String(more)} more` : ""}`;
+}
+
 function isInside({ start, end }: LineRange, ranges: readonly LineRange[]): boolean {
   return ranges.some((range) => range.start <= start && end <= range.end);
 }
@@ -22,12 +60,18 @@ export class FixCheckout {
   /** Files that installing the dependencies created, such as a lockfile. They are not part of a fix. */
   readonly #leftovers: ReadonlySet<string>;
   readonly #before: TestRun;
+  readonly #log: (line: string) => void;
 
   /** Installs the dependencies and runs the tests once, to compare with later. */
-  static async prepare(worktree: Git, adapter: RepoAdapter, base: string): Promise<FixCheckout> {
+  static async prepare(
+    worktree: Git,
+    adapter: RepoAdapter,
+    base: string,
+    log: (line: string) => void = () => undefined,
+  ): Promise<FixCheckout> {
     await adapter.install();
     const before = await adapter.runTests();
-    return new FixCheckout(worktree, adapter, base, new Set(await untrackedFiles(worktree)), before);
+    return new FixCheckout(worktree, adapter, base, new Set(await untrackedFiles(worktree)), before, log);
   }
 
   private constructor(
@@ -36,18 +80,26 @@ export class FixCheckout {
     base: string,
     leftovers: ReadonlySet<string>,
     before: TestRun,
+    log: (line: string) => void,
   ) {
     this.worktree = worktree;
     this.adapter = adapter;
     this.#base = base;
     this.#leftovers = leftovers;
     this.#before = before;
+    this.#log = log;
   }
 
-  /** Commits what Tirion changed and returns the newest commit, which is the old one without changes. */
+  /**
+   * Commits what Tirion changed and returns the newest commit, which is the old one without changes.
+   * New files in tool caches are left out; tracked files are committed as they are.
+   */
   async commit(message: string): Promise<string> {
     await this.worktree.run(["add", "--update"]);
-    const added = (await untrackedFiles(this.worktree)).filter((path) => !this.#leftovers.has(path));
+    const fresh = (await untrackedFiles(this.worktree)).filter((path) => !this.#leftovers.has(path));
+    const skipped = fresh.filter(isToolCache);
+    if (skipped.length > 0) this.#log(describeSkipped(skipped));
+    const added = fresh.filter((path) => !isToolCache(path));
     if (added.length > 0) await this.worktree.run(["add", "--", ...added]);
     if ((await this.worktree.run(["diff", "--cached", "--name-only"])) !== "") {
       // The repository's hooks and a signing key could both wait for input.

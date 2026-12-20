@@ -101,7 +101,7 @@ async function fuzzIn(context: StageContext, meter: Meter, sessions: string[]): 
   if (used !== undefined) return none(used);
   const branch = branchFor(sha, "fuzzer");
   return inCheckout(context, branch, base, async (worktree, adapter) => {
-    const checkout = await meter.time(() => FixCheckout.prepare(worktree, adapter, base));
+    const checkout = await meter.time(() => FixCheckout.prepare(worktree, adapter, base, deps.log));
     return fuzzChanges({ context, checkout, branch, base, meter, sessions, accepted: { prompt: "", finalText: "" } });
   });
 }

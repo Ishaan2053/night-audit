@@ -80,7 +80,7 @@ async function repairIn(
   const { deps, sha } = context;
   const { base } = resultOf(context, "intake");
   // The original base, so that the checks compare with what the fix started from.
-  const checkout = await meter.time(() => FixCheckout.prepare(worktree, adapter, base));
+  const checkout = await meter.time(() => FixCheckout.prepare(worktree, adapter, base, deps.log));
   const sessions = [...(fix.sessions ?? [])];
   const mustNeverBreak = deps.config.scope.mustNeverBreak;
   const run = await askTirion(deps, meter, {

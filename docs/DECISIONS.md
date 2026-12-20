@@ -1,5 +1,14 @@
 # Decisions
 
+## T98: Tool caches never go into a fix
+
+- On pathe (Dec 20), Tirion ran pnpm during two CI repairs, pnpm put its store in the worktree, and
+  `FixCheckout.commit` added `.pnpm-store/v11/index.db`, so both repairs were parked for changing files
+  that are not tests. Caches are skipped in `commit` (`TOOL_CACHE_PATHS`) rather than left to each
+  repository's `.gitignore`, because the repositories we audit are not ours to fix and often do not list
+  them, as neither pathe nor ufo lists `.pnpm-store/`.
+- `FixCheckout.prepare` takes the stage's `log` to report the skipped paths; it defaults to no logging.
+
 ## T97: Reports say what made them
 
 - `src/report/provenance.ts` reads everything through `ProvenanceProbes`, so tests fake the files and programs.

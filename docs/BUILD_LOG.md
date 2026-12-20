@@ -98,3 +98,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T95 | The run keeps the machine awake | 2026-12-19 17:48:03 | sess_60fbe286d0278a6c | 1 |
 | T96 | The reviewer setting says what it does | 2026-12-19 18:11:30 | sess_87ce5abfc1155031 | 1 |
 | T97 | Reports say what made them | 2026-12-19 18:42:04 | sess_94ee9e92525b4560 | 1 |
+| T98 | Tool caches never go into a fix | 2026-12-20 19:07:33 | sess_e09797eebb78cbee | 1 |

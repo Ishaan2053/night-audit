@@ -127,7 +127,7 @@ export async function fixerStage(context: StageContext): Promise<FixerResult> {
     if (exhausted.length > 0) return { state: "parked", reason: `budget used up: ${exhausted.join(", ")}` };
     const branch = branchFor(context.sha, source);
     return inCheckout(context, branch, base, async (worktree: Git, adapter: RepoAdapter) => {
-      const checkout = await meter.time(() => FixCheckout.prepare(worktree, adapter, base));
+      const checkout = await meter.time(() => FixCheckout.prepare(worktree, adapter, base, context.deps.log));
       const job: FixJob = { context, checkout, branch, base, meter, sessions, accepted: { prompt: "", finalText: "" } };
       const outcome = await work(job);
       // After all checks of the code passed. Only advice: see `reviewFix`.

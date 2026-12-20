@@ -145,3 +145,12 @@ the owner: T94 a run log that opens with how long the run lasted and collapses e
 qualification evidence), T95 `run --hours` keeps the machine awake, T96 the `nightaudit.yml` comments match the
 code (`review: true # not used yet` was wrong), T97 reports and run logs say which versions made them.
 Dropped: a report time zone (the operator sets `TZ`), a Future AGI trace link (API not confirmed), `status --watch`.
+
+# Sunday Dec 20: T98 and the freeze
+
+The pathe run of Saturday night (03:10–11:15 IST) ran 8 h 4 min with no restarts or gaps, and is the rehearsed
+run. Its SonarQube scene did not happen: the replay started with `--from 7534c0c`, which skips that commit, so
+upstream's basename fix never reached the fork and upstream's own tests failed from `1492827` on. Main went red
+and SonarQube stopped analysing. The window now starts at `c885fe6`. The owner skipped a second pathe rehearsal
+and the 6-hour ufo rehearsal (ufo was rehearsed with two `kill -9` on Dec 17). The one fix before the freeze is
+T98: two CI repairs committed `.pnpm-store/` and were parked.

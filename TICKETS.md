@@ -1917,6 +1917,22 @@ Docs: README section "What you get in the morning", one sentence; `docs/DECISION
 
 Done when every report and run log ends with the versions of Night Audit, Tirion, Omega and the model that made it.
 
+## T98 · Tool caches never go into a fix
+Kind: agent
+Needs: T97
+Verify: `timeout 1200 pnpm check`
+
+In the pathe run of Dec 20, two CI repairs were parked with "Tirion changed files that are not tests: .pnpm-store/v11/index.db" (pathe PRs #5 and #6, repair commits `73b3e6e` and `041c451`). Tirion ran pnpm in the worktree during the repair, pnpm created its store there, and `FixCheckout.commit` in `src/pipeline/fix-checkout.ts` added it, because it adds every untracked file that was not there right after `prepare`. The fork's `.gitignore` does not list `.pnpm-store/`, and neither does ufo's.
+
+- In `src/pipeline/fix-checkout.ts`, `commit` never adds an untracked file under a tool cache directory, at any depth: `.pnpm-store/`, `node_modules/`, `.npm/`, `.yarn/cache/`, `.yarn/unplugged/`, `.stryker-tmp/`, `coverage/`, `__pycache__/`, `.pytest_cache/`, `.mypy_cache/`, `.venv/`, `.mutmut-cache`. Keep the list in one exported constant with a comment on why, and match by path segment: `src/coverage.ts` is not a cache, `coverage/lcov.info` is.
+- A file that is already tracked is not affected: `add --update` stays as it is.
+- The skipped paths are logged once per commit, as one line with at most 5 paths and `+N more`.
+- Unit tests with a fake `Git`: a new `.pnpm-store/v11/index.db` and a new test file, where only the test file is committed; a nested `packages/a/node_modules/x/index.js` skipped; `src/coverage.ts` committed; a commit with only cache files changes nothing and returns the old head, so the repair reports "Tirion changed nothing".
+
+Docs: `docs/DECISIONS.md`, two sentences: what happened on pathe and why caches are skipped rather than left to each repository's `.gitignore`.
+
+Done when a CI repair in which Tirion runs pnpm, npm or pytest commits only the files of the fix.
+
 ## T20 · Official run, video, submission
 Kind: manual
 
@@ -1926,7 +1942,7 @@ Live checks that became possible after T55. Skip what was not merged. Run them f
 - [ ] `nightaudit demo`, once with an empty cache and once again, with the times (T66). `npx github:Ishaan2053/night-audit --version` in an empty folder (T67). Start the workflow `action-demo` on GitHub (T68).
 - [ ] The live tests for Mocha and node:test (T72, T73).
 - [ ] Set up the pathe fork (T93): `scripts/setup-forks.sh --only pathe`, then fill its row in `docs/FORKS.md`.
-- [ ] Rehearsal of 2 hours or more on the pathe fork, with one `kill -9`: `nightaudit run --hours 3`, then `nightaudit replay --upstream upstream/main --from 7534c0cba5c688c255d39b338847f7a99ca406d1 --count 45 --interval 4m`. Expected: SonarQube reports `typescript:S8786` on the changed lines of `1492827` and `55a21be`, the analyst agent reads them and Tirion opens fix pull requests with the gate result. This is the video's SonarQube scene; if SonarQube reports nothing there, write that down.
+- [ ] Rehearsal of 2 hours or more on the pathe fork, with one `kill -9`: `nightaudit run --hours 3`, then `nightaudit replay --upstream upstream/main --from c885fe6adf89b7e54b445a219d54f7602ca92e84 --count 45 --interval 4m`. Expected: SonarQube reports `typescript:S8786` on the changed lines of `1492827` and `55a21be`, the analyst agent reads them and Tirion opens fix pull requests with the gate result. This is the video's SonarQube scene; if SonarQube reports nothing there, write that down.
 - [ ] Then the 6-hour rehearsal on ufo. Write the results of both into `docs/ACCEPTANCE.md`. Humanize is left out: nothing in its history raises a SonarQube issue.
 - [ ] Self-audit from the second clone: `node src/cli/index.ts run --since 554bb25 --hours 7`. It merges pull requests that change only tests.
 

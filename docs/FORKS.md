@@ -47,7 +47,7 @@ touch `src/`:
 ```sh
 cd ~/code/forks/pathe
 node ~/code/night-audit/src/cli/index.ts replay --upstream upstream/main \
-  --from 7534c0cba5c688c255d39b338847f7a99ca406d1 --count 45
+  --from c885fe6adf89b7e54b445a219d54f7602ca92e84 --count 45
 ```
 
 **pathe uses `merge: all`**, unlike the other forks (`tests-only`), so that a fix for a SonarQube issue, which changes source code, can merge once CI and the quality gate pass. This shows the whole loop in the demo; the default stays `tests-only`.

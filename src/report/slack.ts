@@ -175,18 +175,21 @@ function shortText(report: NightReport, url: string | undefined): string {
   return limitText(lines.join("\n"));
 }
 
-/** The headline, what needs a person with links, the numbers and a link to the report. No buttons: nobody answers. */
+/**
+ * The headline, what needs a person with links, the numbers and a link to the report. With the card,
+ * which shows the headline and the numbers, only what needs a person and the link. No buttons: nobody answers.
+ */
 export function renderSlack(report: NightReport, url: string | undefined, image?: SlackImage): SlackMessage {
   const title = cut(`Night Audit, night of ${report.night}`, SLACK_LIMITS.header);
   const header: SlackBlock = { type: "header", text: { type: "plain_text", text: title } };
-  const picture: SlackBlock[] = image === undefined ? [] : [imageBlock(image)];
-  const top: SlackBlock = { type: "section", text: mrkdwn(`*${escape(headline(report))}*`) };
   const text = shortText(report, url);
-  if (isQuiet(report)) return { text, blocks: [header, ...picture, top, { type: "context", elements: [mrkdwn(linkText(url))] }] };
+  const top: SlackBlock[] = image === undefined ? [{ type: "section", text: mrkdwn(`*${escape(headline(report))}*`) }] : [imageBlock(image)];
+  if (isQuiet(report)) return { text, blocks: [header, ...top, { type: "context", elements: [mrkdwn(linkText(url))] }] };
   const needs = needsBlock(report);
+  const numbers = image === undefined ? [factsBlock(report)] : [];
   const time = mrkdwn(`Time used: ${escape(facts(report).time.value)}`);
   const context: SlackBlock = { type: "context", elements: [time, mrkdwn(linkText(url))] };
-  return { text, blocks: [header, ...picture, top, ...(needs === undefined ? [] : [needs]), factsBlock(report), context] };
+  return { text, blocks: [header, ...top, ...(needs === undefined ? [] : [needs]), ...numbers, context] };
 }
 
 /** `alt_text` is plain text, so it needs no escaping, only Slack's limit. */

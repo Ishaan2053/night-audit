@@ -3,10 +3,12 @@ import { systemClock, type Clock } from "../clock.ts";
 import { CONFIG_FILE, loadConfig, type Env } from "../config/load.ts";
 import type { NightAuditConfig } from "../config/schema.ts";
 import type { LedgerEntry } from "../ledger/entries.ts";
+import { openGit } from "../git/command.ts";
 import { LEDGER_FILE } from "../ledger/ledger.ts";
 import { readLedger } from "../ledger/view.ts";
 import { buildReport, type NightReport } from "../report/build.ts";
 import { renderCardSvg } from "../report/card.ts";
+import { readReportContext } from "../report/context.ts";
 import { reportPath, writeReportFile } from "../report/files.ts";
 import { renderHtml } from "../report/html.ts";
 import { renderMarkdown } from "../report/markdown.ts";
@@ -16,6 +18,9 @@ import { svgToPng, type SvgToPng } from "../report/png.ts";
 import { buildTrends } from "../report/trends.ts";
 import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
 import type { CliOptions } from "./parser.ts";
+
+/** Reading the `origin` remote takes a moment, never more. */
+const GIT_TIMEOUT_MS = 10_000;
 
 /** The given night, or the last one with a finished commit. Throws for a night without a ledger. */
 function chooseNight(entries: readonly LedgerEntry[], given: string | undefined, now: Date): string {
@@ -62,7 +67,7 @@ export async function runReport(
     const entries = readLedger(join(cwd, LEDGER_FILE)).entries();
     const night = chooseNight(entries, date, clock.now());
     const known = Object.values(secrets) as (string | undefined)[];
-    const report = buildReport(entries, night, known);
+    const report = buildReport(entries, night, known, await readReportContext(openGit(cwd, GIT_TIMEOUT_MS), night));
     // The versions now, not those of the night: the line says so.
     const provenance = formatProvenance(readMade(config), { rebuilt: true });
     const options = { trends: buildTrends(entries, night, known), provenance };

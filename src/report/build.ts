@@ -58,9 +58,21 @@ export interface ReportedFuzz {
   reason: string;
 }
 
+/** What the report shows that the ledger does not have. */
+export interface ReportContext {
+  /** The audited repository as `owner/name`, or the name of its folder. Never a URL. */
+  repository?: string | undefined;
+  /** How long the run of the night lasted, in milliseconds. */
+  runMs?: number | undefined;
+}
+
 /** Everything that the Markdown, Slack and HTML outputs show about one night. */
 export interface NightReport {
   night: string;
+  /** From `ReportContext`. Missing when not known. */
+  repository?: string;
+  /** From `ReportContext`. Missing when not known. */
+  runMs?: number;
   commits: ReportedCommit[];
   /** Commits that are not finished yet. */
   queued: number;
@@ -457,6 +469,7 @@ export function buildReport(
   entries: readonly LedgerEntry[],
   night: string,
   secrets: readonly (string | undefined)[] = [],
+  { repository, runMs }: ReportContext = {},
 ): NightReport {
   const redact = createRedactor(secrets);
   // `YYYY-MM-DD` sorts by date.
@@ -471,6 +484,8 @@ export function buildReport(
   const [killed, survived, inconclusive] = [countOf("killed"), countOf("survived"), countOf("flakyKills") + countOf("errors")];
   return {
     night,
+    ...(repository !== undefined && repository !== "" && { repository: redact(repository) }),
+    ...(runMs !== undefined && runMs > 0 && { runMs }),
     commits: audits.map(describeCommit),
     queued: view.queue().length,
     mutants: {

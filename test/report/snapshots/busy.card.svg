@@ -1,20 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="'DejaVu Sans', Helvetica, Arial, sans-serif">
-<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#131a35"/><stop offset="0.7" stop-color="#0b1020"/></linearGradient></defs>
-<rect width="1200" height="630" fill="url(#bg)"/>
-<text x="64" y="116" font-size="56" font-weight="700" fill="#e6e9f5">Night Audit</text>
-<text x="64" y="160" font-size="26" font-weight="400" fill="#a9b2d3">Night of 2026-12-18</text>
-<text x="64" y="212" font-size="28" font-weight="600" fill="#e6e9f5">1 suspected bug and 2 more items need you. 3<tspan x="64" dy="36.4">commits audited, 1 fix merged. 1 commit is not…</tspan></text>
-<rect x="64" y="292" width="253" height="210" rx="16" fill="#161e3d" stroke="#2b3563"/>
-<text x="88" y="374" font-size="60" font-weight="700" fill="#ffd479">3</text>
-<text x="88" y="416" font-size="21" font-weight="400" fill="#c5cce6">commits audited, 1<tspan x="88" dy="27.3">agent-written</tspan></text>
-<rect x="337" y="292" width="253" height="210" rx="16" fill="#161e3d" stroke="#2b3563"/>
-<text x="361" y="374" font-size="60" font-weight="700" fill="#ffd479">18</text>
-<text x="361" y="416" font-size="21" font-weight="400" fill="#c5cce6">of 22 mutants<tspan x="361" dy="27.3">killed, 1 more by</tspan><tspan x="361" dy="27.3">new tests</tspan></text>
-<rect x="610" y="292" width="253" height="210" rx="16" fill="#161e3d" stroke="#2b3563"/>
-<text x="634" y="374" font-size="60" font-weight="700" fill="#ffd479">1</text>
-<text x="634" y="416" font-size="21" font-weight="400" fill="#c5cce6">fix merged</text>
-<rect x="883" y="292" width="253" height="210" rx="16" fill="#161e3d" stroke="#2b3563"/>
-<text x="907" y="374" font-size="60" font-weight="700" fill="#ffd479">1</text>
-<text x="907" y="416" font-size="21" font-weight="400" fill="#c5cce6">suspected bug, 1<tspan x="907" dy="27.3">PR waiting, 2</tspan><tspan x="907" dy="27.3">parked</tspan></text>
-<text x="64" y="574" font-size="26" font-weight="400" fill="#a9b2d3">Your agents ship all day. This checks their work all night.</text>
+<rect width="1200" height="630" fill="#0e1428"/>
+<text x="64" y="112" font-size="44" font-weight="700" fill="#e6e9f5">acme/shop</text>
+<text x="64" y="152" font-size="22" font-weight="400" fill="#a9b2d3">Night of 2026-12-18 · ran 8 h 0 min</text>
+<rect x="64" y="184" width="276" height="44" rx="22" fill="#f5a524"/>
+<text x="86" y="214" font-size="22" font-weight="700" fill="#0b1020">4 things need you</text>
+<text x="64" y="340" font-size="112" font-weight="700" fill="#8fb8ff">82% → 86%</text>
+<text x="64" y="390" font-size="22" font-weight="400" fill="#a9b2d3">of mutants caught by the tests</text>
+<rect x="64" y="422" width="1072" height="8" rx="4" fill="#1f2747"/>
+<rect x="64" y="422" width="922" height="8" rx="4" fill="#8fb8ff"/>
+<rect x="941" y="416" width="4" height="20" rx="2" fill="#a9b2d3"/>
+<text x="64" y="538" font-size="26"><tspan font-weight="700" fill="#e6e9f5">3</tspan><tspan fill="#a9b2d3"> commits audited</tspan></text>
+<text x="394" y="538" font-size="26"><tspan font-weight="700" fill="#e6e9f5">1</tspan><tspan fill="#a9b2d3"> test PR merged</tspan></text>
+<text x="708" y="538" font-size="26"><tspan font-weight="700" fill="#e6e9f5">1</tspan><tspan fill="#a9b2d3"> SonarQube issue open</tspan></text>
 </svg>

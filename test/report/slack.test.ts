@@ -100,4 +100,30 @@ describe("renderSlack", () => {
     }
     expect(renderSlack(buildReport([], NIGHT), LINK).blocks.map(({ type }) => type)).not.toContain("image");
   });
+
+  it("does not repeat the card in text when the picture is attached", () => {
+    const report = buildReport(busyNight(), NIGHT);
+    const image = { url: IMAGE, alt: "card" };
+    const withPicture = renderSlack(report, LINK, image);
+    expect(withPicture.blocks.map(({ type }) => type)).toEqual(["header", "image", "section", "context"]);
+    expect(needsText(withPicture)).toMatch(/^\*Needs you\*/);
+    expect(JSON.stringify(withPicture.blocks)).not.toContain("commits audited");
+    expect(withPicture.blocks.some((block) => "fields" in block)).toBe(false);
+    const context = JSON.stringify(withPicture.blocks.at(-1));
+    expect(context).toContain("Time used: ");
+    expect(context).toContain(`<${LINK}|Full report>`);
+    // The text of a notification stays as it is.
+    expect(withPicture.text).toBe(renderSlack(report, LINK).text);
+
+    const calm: NightReport = { ...report, bugs: [], parked: [], pulls: [], openIssues: [], hotspots: [], survivors: [], slackUncertain: false, flakyTests: [] };
+    expect(renderSlack(calm, LINK, image).blocks.map(({ type }) => type)).toEqual(["header", "image", "context"]);
+    expect(renderSlack(buildReport([], NIGHT), LINK, image).blocks.map(({ type }) => type)).toEqual(["header", "image", "context"]);
+  });
+
+  it("sends the headline and the numbers without a picture", () => {
+    const { blocks } = renderSlack(buildReport(busyNight(), NIGHT), LINK);
+    expect(blocks.map(({ type }) => type)).toEqual(["header", "section", "section", "section", "context"]);
+    expect(JSON.stringify(blocks[1])).toContain("1 suspected bug and 2 more items need you.");
+    expect(blocks.some((block) => "fields" in block)).toBe(true);
+  });
 });

@@ -103,3 +103,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T100 | Tirion knows which test tools are refused | 2026-12-21 07:34:35 | sess_e4a98f7c67a7848a | 1 |
 | T101 | Replay refuses a start commit the repository does not have | 2026-12-21 08:09:29 | sess_64a9f1f2f572afc7 | 2 |
 | T102 | The timeout test does not depend on the machine's speed | 2026-12-21 08:46:00 | sess_41166ca84a32e3ba | 1 |
+| T103 | A morning card worth sharing | 2026-12-21 09:11:17 | sess_e9eb57718912d1f4 | 1 |

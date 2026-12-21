@@ -1,21 +1,40 @@
-import { describe, expect, it, vi } from "vitest";
-import { buildReport } from "../../src/report/build.ts";
-import { CARD_HEIGHT, CARD_WIDTH, renderCardSvg, wrapText } from "../../src/report/card.ts";
-import { reportTiles } from "../../src/report/content.ts";
-import * as headline from "../../src/report/headline.ts";
+import { describe, expect, it } from "vitest";
+import { buildReport, type NightReport, type ReportedPull } from "../../src/report/build.ts";
+import { CARD_COLOURS, CARD_HEIGHT, CARD_WIDTH, fitLine, pillOf, renderCardSvg, TITLE_CHARS, wrapText } from "../../src/report/card.ts";
 import { renderHtml } from "../../src/report/html.ts";
 import { NO_FONT, svgToPng } from "../../src/report/png.ts";
 import { busyNight, NIGHT } from "./night-ledger.ts";
 
-vi.mock(import("../../src/report/headline.ts"), { spy: true });
+const CONTEXT = { repository: "acme/shop", runMs: 8 * 3_600_000 };
+const busy = () => buildReport(busyNight(), NIGHT, [], CONTEXT);
+const quiet = () => buildReport([], NIGHT, [], CONTEXT);
 
-const busy = () => buildReport(busyNight(), NIGHT, []);
-const quiet = () => buildReport([], NIGHT, []);
+/** The numbers of the official run of 2026-12-20. */
+function officialRun(): NightReport {
+  const base = busy();
+  const pull = (number: number): ReportedPull => ({ number, url: `https://github.com/acme/shop/pull/${String(number)}`, sha: "abc1234", source: "mutator", state: "merged", reason: "checks passed" });
+  const commits = Array.from({ length: 54 }, (_, index) => ({ sha: String(index).padStart(7, "0"), subject: "s", author: "human" as const, survivors: 0 }));
+  return {
+    ...base,
+    night: "2026-12-20",
+    commits,
+    queued: 0,
+    mutants: { generated: 76, killed: 61, survived: 15, inconclusive: 0, unattributed: 0, killedByNewTests: 14 },
+    pulls: [1, 2, 3, 4, 5].map(pull),
+    bugs: [],
+    parked: [],
+    issues: { found: 0, confirmed: 0, waiting: 0, before: { closed: 0, open: 0 } },
+  };
+}
 
-/** The lines of the first `<text>` that has a font size of 28: the headline. */
-function headlineLines(svg: string): string[] {
-  const element = /<text [^>]*font-size="28"[^>]*>(.*?)<\/text>/.exec(svg)?.[1] ?? "";
-  return element.split(/<tspan[^>]*>/).map((part) => part.replace("</tspan>", ""));
+/** The text of the card, without its tags. */
+function words(svg: string): string {
+  return svg.replaceAll(/<[^>]+>/g, "");
+}
+
+function withNeeds(amount: number): NightReport {
+  const report = officialRun();
+  return { ...report, parked: Array.from({ length: amount }, (_, index) => ({ sha: String(index), stage: "intake", reason: "r" })) };
 }
 
 describe("renderCardSvg", () => {
@@ -26,24 +45,77 @@ describe("renderCardSvg", () => {
     await expect(renderCardSvg(report())).toMatchFileSnapshot(`snapshots/${name}.card.svg`);
   });
 
-  it("shows the same tiles as the page", () => {
-    const report = busy();
-    const [svg, html] = [renderCardSvg(report), renderHtml(report)];
-    for (const { value, label } of reportTiles(report)) {
-      expect(html).toContain(`<b>${String(value)}</b><span>${label}</span>`);
-      expect(svg).toContain(`>${String(value)}</text>`);
-    }
+  it("shows the repository, the share of mutants caught and three facts on the official run", () => {
+    const svg = renderCardSvg(officialRun());
+    const text = words(svg);
     expect(svg).toContain(`width="${String(CARD_WIDTH)}" height="${String(CARD_HEIGHT)}"`);
+    expect(text).toContain("acme/shop");
+    expect(text).toContain("Night of 2026-12-20 · ran 8 h 0 min");
+    expect(text).toContain("80% → 99%");
+    expect(text).toContain("of mutants caught by the tests");
+    for (const fact of ["54 commits audited", "5 test PRs merged", "0 SonarQube issues open"]) expect(text).toContain(fact);
+    expect(text).toContain("Nothing needs you");
+    for (const gone of ["Your agents ship", "bot", "Nothing needs you.", "parked", "suspected"]) expect(text).not.toContain(gone);
   });
 
-  it("puts a long headline on two lines that end in an ellipsis, and escapes it", () => {
-    vi.mocked(headline.headline).mockReturnValueOnce(`${"word ".repeat(58)}<a & b>`);
-    const lines = headlineLines(renderCardSvg(busy()));
-    expect(lines).toHaveLength(2);
-    for (const line of lines) expect(line.length).toBeLessThanOrEqual(48);
-    expect(lines[1]).toMatch(/…$/);
-    vi.mocked(headline.headline).mockReturnValueOnce("Tom & Jerry <script>");
-    expect(renderCardSvg(busy())).toContain("Tom &amp; Jerry &lt;script&gt;");
+  it.each([
+    [0, "Nothing needs you", CARD_COLOURS.green],
+    [1, "1 thing needs you", CARD_COLOURS.amber],
+    [3, "3 things need you", CARD_COLOURS.amber],
+  ])("shows one pill for %i things", (amount, label, fill) => {
+    const report = withNeeds(amount);
+    expect(pillOf(report)).toEqual({ label, fill });
+    const svg = renderCardSvg(report);
+    expect(words(svg)).toContain(label);
+    expect(svg.match(new RegExp(`fill="${fill}"`, "g"))).toHaveLength(1);
+    const other = fill === CARD_COLOURS.green ? CARD_COLOURS.amber : CARD_COLOURS.green;
+    expect(svg).not.toContain(other);
+  });
+
+  it("counts suspected bugs, pull requests waiting and parked commits", () => {
+    const report = busy();
+    const waiting = report.pulls.filter(({ state }) => state === "waiting").length;
+    const amount = report.bugs.length + waiting + report.parked.length;
+    expect(amount).toBeGreaterThan(1);
+    expect(pillOf(report).label).toBe(`${String(amount)} things need you`);
+  });
+
+  it("shows the commits audited as its number when no mutant was made", () => {
+    const report = { ...officialRun(), mutants: { generated: 0, killed: 0, survived: 0, inconclusive: 0, unattributed: 0, killedByNewTests: 0 } };
+    const svg = renderCardSvg(report);
+    expect(svg).toContain(`fill="${CARD_COLOURS.accent}">54</text>`);
+    expect(words(svg)).toContain("commits audited");
+    expect(words(svg)).not.toContain("%");
+    expect(words(svg).match(/commits audited/g)).toHaveLength(1);
+    expect(words(svg)).toContain("5 test PRs merged");
+  });
+
+  it("shows only the repository, the night and the quiet line on a quiet night", () => {
+    const svg = renderCardSvg(buildReport([], NIGHT, [], { repository: "acme/shop" }));
+    expect(words(svg).split("\n").filter((line) => line.trim() !== "")).toEqual(["acme/shop", "Night of 2026-12-18", "Nothing merged. Nothing to audit."]);
+    expect(svg).not.toContain(CARD_COLOURS.green);
+  });
+
+  it("shortens a long repository name with an ellipsis, and escapes it", () => {
+    const long = `acme/${"very-long-name-".repeat(6)}<&>`;
+    const svg = renderCardSvg({ ...officialRun(), repository: long });
+    const title = /font-size="44"[^>]*>([^<]*)</.exec(svg)?.[1] ?? "";
+    expect(title).toBe(fitLine(long, TITLE_CHARS));
+    expect(title).toMatch(/…$/);
+    expect(title.length).toBeLessThanOrEqual(TITLE_CHARS);
+    expect(renderCardSvg({ ...officialRun(), repository: "a<b>&c/d" })).toContain("a&lt;b&gt;&amp;c/d");
+  });
+
+  it("shows the length of the run only when it is known", () => {
+    expect(words(renderCardSvg(busy()))).toContain("Night of 2026-12-18 · ran 8 h 0 min");
+    const unknown = words(renderCardSvg(buildReport(busyNight(), NIGHT)));
+    expect(unknown).toContain("Night of 2026-12-18");
+    expect(unknown).not.toContain("ran ");
+  });
+
+  it("is the top of the HTML page", () => {
+    const report = busy();
+    expect(renderHtml(report)).toContain(`<section class="card">\n${renderCardSvg(report)}`);
   });
 });
 

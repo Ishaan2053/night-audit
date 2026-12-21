@@ -1,5 +1,14 @@
 # Decisions
 
+## T103: The card shows one number
+
+- The card is read in a second in a Slack channel, and four tiles of equal weight made nobody look at any of
+  them; one large number, the share of mutants caught before and after the night, is the change the night made.
+  Everything else is one pill (does anything need you) and three small facts, and the full numbers stay in the report.
+- The repository comes from the `origin` URL reduced to `owner/name` (never the URL), the run's length from the
+  first and last heartbeat of the night; the card has a flat background, since the HTML page embeds it and a
+  gradient would need `url(#...)`.
+
 ## T102: The timeout test does not depend on the machine's speed
 
 - Cause: a step of the mutmut session that started after the deadline, or ended after it (a late timer, or

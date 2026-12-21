@@ -80,30 +80,6 @@ export function pullsIn({ pulls }: NightReport, state: ReportedPull["state"]): R
   return pulls.filter((pull) => pull.state === state);
 }
 
-/** A big number with a short label, on the card of the page and on the picture. */
-export interface Tile {
-  value: number;
-  label: string;
-}
-
-/** The four tiles of a night that is not quiet. One place, so that page and picture cannot disagree. */
-export function reportTiles(report: NightReport): Tile[] {
-  const { commits, mutants, parked, bugs } = report;
-  const waiting = count(pullsIn(report, "waiting").length, "PR");
-  const merged = pullsIn(report, "merged").length;
-  const authors = authorParts(commits, ["agent", "bot"]);
-  const by = authors.length === 0 ? "" : `, ${authors.join(", ")}`;
-  return [
-    { value: commits.length, label: `${commits.length === 1 ? "commit" : "commits"} audited${by}` },
-    { value: mutants.killed, label: `of ${count(mutants.generated, "mutant")} killed, ${String(mutants.killedByNewTests)} more by new tests` },
-    { value: merged, label: `${merged === 1 ? "fix" : "fixes"} merged` },
-    { value: bugs.length, label: `suspected ${bugs.length === 1 ? "bug" : "bugs"}, ${waiting} waiting, ${String(parked.length)} parked` },
-  ];
-}
-
-/** The pitch line at the foot of the page and of the picture. */
-export const PITCH = "Your agents ship all day. This checks their work all night.";
-
 const AUTHOR_LABEL: Record<ReportedCommit["author"], string> = { human: "human", agent: "agent-written", bot: "bot", unknown: "unknown" };
 
 /** Such as `15 human, 16 bot`. Only `agent` counts as agent-written: Renovate and Dependabot are bots. Kinds without a commit are left out. */

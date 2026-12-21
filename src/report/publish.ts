@@ -11,6 +11,7 @@ import { retryRemote } from "../pipeline/remote-retry.ts";
 import { buildReport, slackKeyPrefix, type NightReport } from "./build.ts";
 import { renderCardSvg } from "./card.ts";
 import type { RenderOptions } from "./content.ts";
+import { readReportContext } from "./context.ts";
 import { reportCommitter, reportPath, writeReportFile, type CommittedReport, type ReportFile } from "./files.ts";
 import { renderHtml } from "./html.ts";
 import { renderMarkdown } from "./markdown.ts";
@@ -203,7 +204,7 @@ async function notifySlack(deps: PublishDeps, report: NightReport, link: string 
 async function publishNight(deps: PublishDeps, night: string): Promise<string[]> {
   const { config, git, ledger, secrets } = deps;
   const known = Object.values(secrets) as (string | undefined)[];
-  const report = buildReport(ledger.entries(), night, known);
+  const report = buildReport(ledger.entries(), night, known, await readReportContext(git, night));
   // Only the ledger up to this night, so the same night keeps the same text and effect key.
   const options: RenderOptions = {
     trends: buildTrends(ledger.entries(), night, known),

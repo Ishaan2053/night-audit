@@ -84,7 +84,8 @@ describe("the outputs", () => {
     expect(needs).toBeLessThan(table);
     expect(lines.slice(needs, table).join("\n").match(/2222222/g)).toHaveLength(1);
     for (const gone of ["## Suspected bugs", "## Pull requests waiting", "## Parked"]) expect(md).not.toContain(gone);
-    expect(html.indexOf(`<p class="headline">${text}</p>`)).toBeLessThan(html.indexOf("<h2>Needs you</h2>"));
+    expect(html.indexOf("</svg>")).toBeLessThan(html.indexOf("<h2>Needs you</h2>"));
+    expect(html).not.toContain(text);
     expect(html.indexOf("<h2>Needs you</h2>")).toBeLessThan(html.indexOf("<table>"));
   });
 
@@ -139,7 +140,7 @@ describe("the outputs", () => {
     const { md, html } = render(night);
     expect(md).toContain("| Commits audited | 3 (1 agent-written, 1 bot, 1 unknown), 1 not finished yet |");
     expect(md).toContain("- `2222222` (bot) `Add discounts`");
-    expect(html).toContain("commits audited, 1 agent-written, 1 bot");
+    expect(html).toContain("<td>3 (1 agent-written, 1 bot, 1 unknown), 1 not finished yet</td>");
     const bots = buildReport(night.filter((entry) => !("key" in entry && entry.key.startsWith("1"))), NIGHT);
     expect(renderMarkdown(bots)).not.toContain("agent-written");
   });
@@ -268,7 +269,7 @@ describe("the outputs", () => {
     const { html } = render(busyNight());
     expect(html).not.toMatch(/<(?:script|img|iframe|object|embed)|@import|url\(|\bsrc=/);
     expect([...html.matchAll(/<link [^>]*>/g)].map(([tag]) => tag)).toEqual(['<link rel="icon" href="data:,">']);
-    expect(html).toContain("width: 1200px; height: 630px");
+    expect(html).toContain('<section class="card">\n<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630"');
   });
 
   it("tell in Slack when there is no link", async () => {

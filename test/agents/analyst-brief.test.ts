@@ -222,7 +222,7 @@ describe("writeBrief", () => {
 describe("the tools", () => {
   it.each<[name: string, input: JsonObject, remote: string, args: JsonObject]>([
     ["sonar_rule", { rule: "typescript:S1854" }, "show_rule", { key: "typescript:S1854" }],
-    ["sonar_coverage", { path: "src/a.ts" }, "get_file_coverage_details", { key: "acme_shop:src/a.ts", branch: "main", from: 10, to: 21 }],
+    ["sonar_coverage", { path: "src/a.ts" }, "get_file_coverage_details", { key: "acme_shop:src/a.ts", branch: "main" }],
     // Without changed lines.
     ["sonar_coverage", { path: "src/b.ts" }, "get_file_coverage_details", { key: "acme_shop:src/b.ts", branch: "main" }],
     ["sonar_duplication", { path: "src/a.ts" }, "get_duplications", { key: "acme_shop:src/a.ts", branch: "main" }],
@@ -256,6 +256,66 @@ describe("the tools", () => {
   ])("passes on %s", async (_name, result, text) => {
     server.tools.set("get_duplications", result);
     expect(await callTool("sonar_duplication", { path: "src/a.ts" })).toBe(text);
+  });
+});
+
+describe("the coverage tool", () => {
+  const coverage = {
+    fileKey: "acme_shop:src/c.ts", filePath: "src/c.ts",
+    summary: {
+      totalLines: 776, coverableLines: 184, coveredLines: 182, uncoveredLines: 2, lineCoveragePercent: 98.9,
+      totalConditions: 160, coveredConditions: 152, uncoveredConditions: 8, branchCoveragePercent: 95.0,
+    },
+    uncoveredLines: [{ lineNumber: 645 }, { lineNumber: 657 }],
+    partiallyConditionalLines: [
+      { lineNumber: 199, totalConditions: 2, coveredConditions: 1, uncoveredConditions: 1 },
+      { lineNumber: 644, totalConditions: 4, coveredConditions: 3, uncoveredConditions: 1 },
+    ],
+  };
+
+  /** Calls the tool about `src/c.ts`, changed at `ranges`, with this answer of the server. */
+  function covered(ranges: { start: number; end: number }[], text: string, isError = false): Promise<JsonValue> {
+    FILES.push({ path: "src/c.ts", ranges });
+    server.tools.set("get_file_coverage_details", { content: [{ type: "text", text }], ...(isError && { isError }) });
+    return callTool("sonar_coverage", { path: "src/c.ts" });
+  }
+
+  afterEach(() => {
+    FILES.splice(2);
+  });
+
+  it("sends no lines and answers with the changed lines only", async () => {
+    expect(await covered([{ start: 640, end: 650 }], JSON.stringify(coverage))).toBe([
+      "src/c.ts: line coverage 98.9%, branch coverage 95%.",
+      "Uncovered changed lines: 645.",
+      "Partly covered changed lines: 644 (3 of 4 conditions covered).",
+      "1 other uncovered line outside the change.",
+    ].join("\n"));
+    const args = server.calls[0]?.["arguments"];
+    expect(args).toEqual({ key: "acme_shop:src/c.ts", branch: "main" });
+    expect(args).not.toHaveProperty("from");
+    expect(args).not.toHaveProperty("to");
+  });
+
+  it("says when no changed line is uncovered", async () => {
+    expect(await covered([{ start: 1, end: 10 }], JSON.stringify(coverage))).toBe([
+      "src/c.ts: line coverage 98.9%, branch coverage 95%.",
+      "No uncovered or partly covered line in the change.",
+      "2 other uncovered lines outside the change.",
+    ].join("\n"));
+  });
+
+  it("reads a sparse answer without throwing", async () => {
+    const sparse = { summary: { lineCoveragePercent: 100 }, uncoveredLines: [{}, 3], partiallyConditionalLines: [{ lineNumber: 5 }, null] };
+    expect(await covered([{ start: 1, end: 10 }], JSON.stringify(sparse))).toBe("src/c.ts: line coverage 100%.\nPartly covered changed lines: 5.");
+  });
+
+  it.each(["not json", "[1, 2]", "null", '{"summary": {"lineCoveragePercent": "98"}}'])("passes on %j as it is", async (text) => {
+    expect(await covered([], text)).toBe(text);
+  });
+
+  it("still throws on an error", async () => {
+    expect(await covered([], JSON.stringify(coverage), true)).toBe(`Error: ${JSON.stringify(coverage)}`);
   });
 });
 

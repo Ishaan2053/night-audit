@@ -4,6 +4,7 @@ import { asArray, asRecord, asText } from "../adapters/json.ts";
 import type { FileRanges } from "../adapters/types.ts";
 import type { SonarIssue } from "../sonar/issues.ts";
 import type { SonarMcp } from "../sonar/mcp.ts";
+import { coverageOfChange } from "./coverage-answer.ts";
 
 const MAX_RESULT_BYTES = 8 * 1024;
 
@@ -49,6 +50,8 @@ interface SonarTool {
   inputSchema: Record<string, "string">;
   /** Builds the arguments of the server's tool. Throws when the agent may not ask for this. */
   request: (input: JsonObject) => JsonObject;
+  /** Turns the full text of an answer into the text for the agent. Without it, the text is cut. */
+  answer?: (input: JsonObject, text: string) => string;
 }
 
 function cut(text: string): string {
@@ -63,13 +66,7 @@ function resultText(result: Awaited<ReturnType<SonarMcp["callTool"]>>): string {
     .map((part) => asText(asRecord(part)["text"]))
     .filter((part) => part !== "")
     .join("\n");
-  return cut(text === "" ? JSON.stringify(result.structuredContent ?? result) : text);
-}
-
-/** From the first to the last changed line. Empty when the commit only removed lines. */
-function changedSpan({ ranges }: FileRanges): JsonObject {
-  if (ranges.length === 0) return {};
-  return { from: Math.min(...ranges.map(({ start }) => start)), to: Math.max(...ranges.map(({ end }) => end)) };
+  return text === "" ? JSON.stringify(result.structuredContent ?? result) : text;
 }
 
 function knownTools({ projectKey, branch, issues, files }: SonarToolsOptions): SonarTool[] {
@@ -95,10 +92,9 @@ function knownTools({ projectKey, branch, issues, files }: SonarToolsOptions): S
       remote: "get_file_coverage_details",
       description: "Shows which lines of one of the given files the tests do not cover.",
       inputSchema: { path: "string" },
-      request: (input) => {
-        const file = findFile(input);
-        return { key: `${projectKey}:${file.path}`, branch, ...changedSpan(file) };
-      },
+      // The server takes only `key`, `branch` and `pullRequest`; the changed lines are picked out here.
+      request: (input) => ({ key: `${projectKey}:${findFile(input).path}`, branch }),
+      answer: (input, text) => cut(coverageOfChange(findFile(input), text) ?? text),
     },
     {
       name: DUPLICATION_TOOL,
@@ -125,8 +121,8 @@ function pathOf({ path }: JsonObject, files: readonly FileRanges[]): string | un
 async function callRemote(mcp: SonarToolsOptions["mcp"], known: SonarTool, input: JsonObject, signal: AbortSignal | undefined): Promise<string> {
   const result = await mcp.callTool(known.remote, known.request(input), signal && { signal });
   const text = resultText(result);
-  if (result.isError === true) throw new Error(text);
-  return text;
+  if (result.isError === true) throw new Error(cut(text));
+  return known.answer === undefined ? cut(text) : known.answer(input, text);
 }
 
 function wrap({ mcp, files }: SonarToolsOptions, known: SonarTool, calls: SonarToolCall[]): ToolDefinition {

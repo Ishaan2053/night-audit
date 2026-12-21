@@ -6,13 +6,21 @@ import { COMMANDS } from "../../src/cli/parser.ts";
 import { parseConfig } from "../../src/config/schema.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const DOCS = ["README.md", "docs/DEMO.md", "docs/SUBMISSION.md"];
+const DOCS = ["README.md", "docs/GUIDE.md", "docs/DEMO.md", "docs/SUBMISSION.md"];
 
 function read(path: string): string {
   return readFileSync(resolve(ROOT, path), "utf8");
 }
 
 const readme = read("README.md");
+/** The README and the guide it links to, which hold the reference. */
+const userDocs = `${readme}\n${read("docs/GUIDE.md")}`;
+
+/** Anchors of the headings of a Markdown file, as GitHub makes them. */
+function anchors(text: string): Set<string> {
+  const headings = [...text.matchAll(/^#{1,6} (.+)$/gm)].map((match) => match[1] ?? "");
+  return new Set(headings.map((heading) => heading.toLowerCase().replaceAll(/[^\w\- ]/g, "").replaceAll(" ", "-")));
+}
 
 /** Dotted paths of every leaf of a config; lists are leaves. */
 function flatten(value: unknown, prefix = ""): string[] {
@@ -37,7 +45,7 @@ describe("README.md", () => {
       return [...spec.options, ...flags].map((option) => [name, option]);
     }),
   )("names the option of %s: --%s", (_name, option) => {
-    expect(readme).toContain(`--${option}`);
+    expect(userDocs).toContain(`--${option}`);
   });
 
   it.each(
@@ -46,7 +54,7 @@ describe("README.md", () => {
       return actions.map((action) => `nightaudit ${name} ${action}`);
     }),
   )("names %s", (usage) => {
-    expect(readme).toContain(usage);
+    expect(userDocs).toContain(usage);
   });
 
   it("names exactly four agents that ask a model", () => {
@@ -60,7 +68,13 @@ describe("README.md", () => {
 
   const config = parseConfig({ repo: "acme/shop", sonar: { organization: "acme", projectKey: "acme_shop" } });
   it.each(flatten(config))("documents the config key %s", (key) => {
-    expect(readme).toContain(`\`${key}\``);
+    expect(userDocs).toContain(`\`${key}\``);
+  });
+
+  it("fits its first screen into 70 lines and the whole into 400", () => {
+    const lines = readme.split("\n");
+    expect(lines.findIndex((line) => line.startsWith("## "))).toBeLessThan(70);
+    expect(lines.length).toBeLessThanOrEqual(401);
   });
 });
 
@@ -77,5 +91,17 @@ describe.each(DOCS)("links in %s", (path) => {
       return !existsSync(resolve(ROOT, dirname(path), decodeURIComponent(file)));
     });
     expect(missing).toEqual([]);
+  });
+
+  it("points every anchor of README.md or GUIDE.md to a heading there", () => {
+    const targets = [...read(path).matchAll(/\]\(([^)\s]*#[^)\s]+)\)/g)].map((match) => match[1] ?? "");
+    const broken = targets.filter((target) => {
+      if (/^[a-z]+:/i.test(target)) return false;
+      const [file = "", anchor = ""] = target.split("#");
+      const doc = file === "" ? path : resolve(dirname(resolve(ROOT, path)), file).slice(ROOT.length);
+      if (!["README.md", "docs/GUIDE.md"].includes(doc)) return false;
+      return !anchors(read(doc)).has(anchor);
+    });
+    expect(broken).toEqual([]);
   });
 });

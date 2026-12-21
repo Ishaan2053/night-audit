@@ -33,8 +33,8 @@ describe("the workflow diagram", () => {
     expect(workflow.nodes.map(({ id }) => id)).toEqual(["input", ...COMMIT_STAGES.map((stage) => `abc-${stage}`), "reporter", "final"]);
   });
 
-  it("is in the README, as the command prints it", () => {
-    const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8");
+  it("is in the guide, as the command prints it", () => {
+    const readme = readFileSync(new URL("../../docs/GUIDE.md", import.meta.url), "utf8");
     const block = /```mermaid\n([\s\S]*?)\n```/.exec(readme)?.[1];
     const { code, out } = run({ diagram: true });
     expect(code).toBe(0);

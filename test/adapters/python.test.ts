@@ -201,9 +201,33 @@ describe("mutate", () => {
     await expect(open().mutate(files, budget)).resolves.toMatchObject({ status: "unsupported", reason });
   });
 
-  it("fails when the time is up", async () => {
-    vi.stubEnv("FAKE_MUTMUT", JSON.stringify(["hang"]));
+  it("fails when the time is up, whichever step uses it, and does not try mutmut again", async () => {
+    // mutmut never ends, so the deadline cannot be met however fast or slow the earlier steps are.
+    vi.stubEnv("FAKE_MUTMUT", JSON.stringify(["hang", "hang", "hang"]));
     await expect(open().mutate(files, { ...budget, timeoutMs: 1500 })).rejects.toThrow("timed out");
+    expect(repo.calls("mutmut").length).toBeLessThanOrEqual(1);
+  });
+
+  it("fails when the time is up before a step ends", async () => {
+    // No program starts and ends within 1 ms, so the time is up in the first step.
+    await expect(open().mutate(files, { ...budget, timeoutMs: 1 })).rejects.toThrow("timed out");
+    expect(repo.calls("mutmut")).toEqual([]);
+  });
+
+  it.each([
+    ["succeeds", []],
+    ["fails", ["Failed to run clean test"]],
+  ])("fails when mutmut %s after the time is up", async (_name, failures) => {
+    vi.stubEnv("FAKE_MUTMUT", JSON.stringify(failures));
+    // The clock of the adapter passes the deadline once mutmut has started, as if its timer fired late.
+    const now = performance.now.bind(performance);
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now() + (repo.calls("mutmut").length > 0 ? 1e9 : 0));
+    try {
+      await expect(open().mutate(files, budget)).rejects.toThrow("mutmut timed out after 20000 ms");
+    } finally {
+      clock.mockRestore();
+    }
+    expect(repo.calls("mutmut")).toHaveLength(1);
   });
 
   it("mutates modules in the root", async () => {

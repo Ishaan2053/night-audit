@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { findPython } from "../../src/git/executable.ts";
@@ -10,7 +10,8 @@ import { findPython } from "../../src/git/executable.ts";
  * - `-m pytest` writes $FAKE_REPORT, or the entry for this call when it is a list of lists.
  * - The helper that uses only the standard library runs in the real Python.
  * - The list of mutants has one on every line of each function after the first.
- * - `mutmut run` kills them all. $FAKE_MUTMUT is a list with the output of failed runs, in order.
+ * - `mutmut run` kills them all. $FAKE_MUTMUT is a list with the output of failed runs, in order;
+ *   "hang" never ends.
  */
 const FAKE_PYTHON = `#!${process.execPath}
 const { spawnSync } = require("node:child_process");
@@ -56,7 +57,7 @@ const tools = {
   },
   mutmut: () => {
     const failure = JSON.parse(process.env.FAKE_MUTMUT ?? "[]")[previous];
-    if (failure === "hang") { setTimeout(() => {}, 60_000); return; }
+    if (failure === "hang") { setInterval(() => {}, 1000); return; }
     fs.mkdirSync("mutants");
     if (failure) { console.log("\\r- Running\\r| Running clean tests\\n" + failure); process.exit(1); }
     const codes = {};
@@ -107,6 +108,7 @@ export class PythonRepo {
   }
 
   calls(tool: string): FakeCall[] {
+    if (!existsSync(this.log)) return [];
     const lines = readFileSync(this.log, "utf8").trim().split("\n");
     return lines.map((line) => JSON.parse(line) as FakeCall).filter((call) => call.tool === tool);
   }

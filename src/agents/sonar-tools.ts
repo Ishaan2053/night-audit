@@ -11,6 +11,8 @@ const MAX_RESULT_BYTES = 8 * 1024;
 /** The tools whose results can support a test gap and a duplication. */
 export const COVERAGE_TOOL = "sonar_coverage";
 export const DUPLICATION_TOOL = "sonar_duplication";
+export const RULE_TOOL = "sonar_rule";
+export const SECURITY_TOOL = "sonar_security";
 
 /** One call of a tool by the agent. A type alias, so that it fits into the ledger. */
 export type SonarToolCall = {
@@ -30,6 +32,11 @@ export interface SonarToolSet {
   tools: ToolDefinition[];
   /** Every call so far, in their order. */
   calls: () => SonarToolCall[];
+  /**
+   * Runs one offered tool from code, by its name for the agent, as the agent would: the call is recorded
+   * in `calls`. Rejects when the server does not offer it, or when the call fails.
+   */
+  run: (name: string, input: JsonObject) => Promise<string>;
 }
 
 export interface SonarToolsOptions {
@@ -77,7 +84,7 @@ function knownTools({ projectKey, branch, issues, files }: SonarToolsOptions): S
   };
   return [
     {
-      name: "sonar_rule",
+      name: RULE_TOOL,
       remote: "show_rule",
       description: "Explains the SonarQube rule of one of the given issues.",
       inputSchema: { rule: "string" },
@@ -104,7 +111,7 @@ function knownTools({ projectKey, branch, issues, files }: SonarToolsOptions): S
       request: (input) => ({ key: `${projectKey}:${findFile(input).path}`, branch }),
     },
     {
-      name: "sonar_security",
+      name: SECURITY_TOOL,
       remote: "search_sonar_issues_in_projects",
       description: "Lists up to 20 security issues of the whole project.",
       inputSchema: {},
@@ -125,27 +132,37 @@ async function callRemote(mcp: SonarToolsOptions["mcp"], known: SonarTool, input
   return known.answer === undefined ? cut(text) : known.answer(input, text);
 }
 
-function wrap({ mcp, files }: SonarToolsOptions, known: SonarTool, calls: SonarToolCall[]): ToolDefinition {
-  const { name, remote, description, inputSchema } = known;
+/** Calls the server's tool behind `known` and records the call. */
+async function runRecorded(
+  { mcp, files }: SonarToolsOptions,
+  known: SonarTool,
+  calls: SonarToolCall[],
+  input: JsonObject,
+  signal: AbortSignal | undefined,
+): Promise<string> {
+  const { name, remote } = known;
+  const path = pathOf(input, files);
+  const started = performance.now();
+  let answered = false;
+  try {
+    // A span of the agent's run, through its trace sink. Outside a run, nothing is recorded.
+    const text = await withCustomSpan("sonarqube.mcp", { tool: name, remote }, () => callRemote(mcp, known, input, signal));
+    answered = true;
+    return text;
+  } finally {
+    const durationMs = Math.round(performance.now() - started);
+    calls.push({ tool: name, remote, ...(path !== undefined && { path }), answered, durationMs });
+  }
+}
+
+function wrap(options: SonarToolsOptions, known: SonarTool, calls: SonarToolCall[]): ToolDefinition {
+  const { name, description, inputSchema } = known;
   return tool({
     name,
     description,
     inputSchema,
     annotations: { readOnly: true, approval: { mode: "never" } },
-    execute: async (input: JsonObject, { signal }) => {
-      const path = pathOf(input, files);
-      const started = performance.now();
-      let answered = false;
-      try {
-        // A span of the agent's run, through its trace sink. Outside a run, nothing is recorded.
-        const text = await withCustomSpan("sonarqube.mcp", { tool: name, remote }, () => callRemote(mcp, known, input, signal));
-        answered = true;
-        return text;
-      } finally {
-        const durationMs = Math.round(performance.now() - started);
-        calls.push({ tool: name, remote, ...(path !== undefined && { path }), answered, durationMs });
-      }
-    },
+    execute: (input: JsonObject, { signal }) => runRecorded(options, known, calls, input, signal),
   });
 }
 
@@ -156,10 +173,15 @@ function wrap({ mcp, files }: SonarToolsOptions, known: SonarTool, calls: SonarT
 export async function sonarTools(options: SonarToolsOptions): Promise<SonarToolSet> {
   const offered = new Set((await options.mcp.listTools()).map(({ name }) => name));
   const calls: SonarToolCall[] = [];
-  const tools = knownTools(options)
-    .filter(({ remote }) => offered.has(remote))
-    .map((known) => wrap(options, known, calls));
-  return { tools, calls: () => calls.map((call) => ({ ...call })) };
+  const available = knownTools(options).filter(({ remote }) => offered.has(remote));
+  const run = (name: string, input: JsonObject): Promise<string> => {
+    const known = available.find((candidate) => candidate.name === name);
+    if (known === undefined) return Promise.reject(new Error(`the SonarQube MCP server does not offer ${name}`));
+    // The client's request timeout bounds the call, as for the agent.
+    return runRecorded(options, known, calls, input, undefined);
+  };
+  const tools = available.map((known) => wrap(options, known, calls));
+  return { tools, calls: () => calls.map((call) => ({ ...call })), run };
 }
 
 /** Whether a call of `tool` about `path` was answered. */

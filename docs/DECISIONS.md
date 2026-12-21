@@ -1,5 +1,13 @@
 # Decisions
 
+## T106: The analyst gets coverage from code, not from a choice
+
+- Code reads the coverage of the changed files (at most 5, the most changed lines first) through the same
+  `sonar_coverage` tool before the Analyst is asked, because in the pathe check after T99 the agent skipped the
+  tool and then wrote that coverage was unavailable, a false claim that reached the morning report.
+- The rule, duplication and security tools stay the agent's choice: they only help for some issues and files, and
+  `checkBrief` already drops duplication claims without an answered call, so a skipped call costs no false claim.
+
 ## T104: A README a judge reads in one screen
 
 - The README keeps what a user needs (first screen with the official run's card, proof and the demo, then the

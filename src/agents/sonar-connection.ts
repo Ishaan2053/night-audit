@@ -3,7 +3,7 @@ import { describeError } from "../pipeline/failure.ts";
 import { createRedactor } from "../report/redact.ts";
 import type { SonarMcp } from "../sonar/mcp.ts";
 import type { AgentRunner, AgentUse } from "./run-agent.ts";
-import { sonarTools, type SonarToolCall, type SonarToolsOptions } from "./sonar-tools.ts";
+import { sonarTools, type SonarToolCall, type SonarToolSet, type SonarToolsOptions } from "./sonar-tools.ts";
 
 const MAX_PROBLEM_LENGTH = 300;
 
@@ -12,6 +12,8 @@ export interface SonarConnection {
   mcp?: SonarMcp;
   tools: ToolDefinition[];
   calls: () => SonarToolCall[];
+  /** Runs one of the server's tools from code, whether the agent gets it or not. Missing without a server. */
+  run?: SonarToolSet["run"];
   /** Why there are no tools. */
   problem?: string;
 }
@@ -37,7 +39,7 @@ export async function connectSonar(request: ConnectRequest): Promise<SonarConnec
     mcp = openMcp();
     const set = await sonarTools({ ...request, mcp });
     const tools = only === undefined ? set.tools : set.tools.filter(({ name }) => only.includes(name));
-    return { mcp, tools, calls: set.calls, ...(tools.length === 0 && { problem: "it has none of the known tools" }) };
+    return { mcp, tools, calls: set.calls, run: set.run, ...(tools.length === 0 && { problem: "it has none of the known tools" }) };
   } catch (error) {
     // Redacted before it is cut, so that no half of a secret is left.
     const problem = createRedactor()(describeError(error)).slice(0, MAX_PROBLEM_LENGTH);

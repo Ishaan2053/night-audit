@@ -8,7 +8,7 @@ import type { SonarIssue } from "../sonar/issues.ts";
 import type { SonarMcp } from "../sonar/mcp.ts";
 import { askAgent, type AgentAnswer, type AgentRunner, type AgentUse } from "./run-agent.ts";
 import { addProblem, closeQuietly, connectSonar, type SonarConnection } from "./sonar-connection.ts";
-import type { SonarToolCall } from "./sonar-tools.ts";
+import { RULE_TOOL, type SonarToolCall } from "./sonar-tools.ts";
 
 export const REPAIR_BRIEF_NAME = "repair-brief";
 const MAX_TURNS = 5;
@@ -17,7 +17,6 @@ const MAX_CAUSE_LENGTH = 300;
 const MAX_STEPS = 5;
 const MAX_STEP_LENGTH = 300;
 /** Only `show_rule`: the failed rules are what the agent has to explain. */
-const RULE_TOOL = "sonar_rule";
 
 /** Advice for Tirion's repair. A type alias, so that it fits into the ledger. */
 export type RepairBrief = {

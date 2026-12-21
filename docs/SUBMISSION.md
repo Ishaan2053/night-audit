@@ -3,7 +3,7 @@
 Deadline: **Wednesday 23 December 2026, 11:59 PM IST**, on the WeMakeDevs project page. If one point of
 the checklist is missing, the entry is not judged.
 
-State on 2026-12-18, after T77. A box is ticked only when the point is done and a file or a recorded result
+State on 2026-12-21, after the official run and T101. A box is ticked only when the point is done and a file or a recorded result
 shows it, not when it is planned.
 
 ## Qualification checklist
@@ -17,39 +17,29 @@ shows it, not when it is planned.
 - [x] **Agents run on Omega**: `src/pipeline/workflow.ts` is the workflow, `src/tirion/process.ts` starts
       Tirion as an Omega subagent, `src/agents/run-agent.ts` runs the agents that can ask Claude. A real agent
       call through Omega passed on 2026-12-18 ([ACCEPTANCE.md](ACCEPTANCE.md), first rehearsal).
-- [x] **SonarQube Cloud project with a passed quality gate on `main`**: passed when
-      [EVIDENCE.md](EVIDENCE.md) was made (2026-12-18 13:53 UTC). Check it again after the last merge. The
+- [x] **SonarQube Cloud project with a passed quality gate on `main`**: passed on 2026-12-21 after T101.
+      Check it again after the last merge. The
       README links to the organization's project list, and [DEMO.md](DEMO.md) to the project itself.
-- [ ] **Run log of at least 6 hours unattended**. Not done yet: ticket T20. The longest recorded run is the
-      two-hour rehearsal on ufo ([ACCEPTANCE.md](ACCEPTANCE.md)). Answering an agent's question counts as
-      touching it.
+- [x] **Run log of at least 6 hours unattended**: [reports/runlog-2026-12-20.md](../reports/runlog-2026-12-20.md),
+      8 h 0 min on the ufo fork on the night of 2026-12-21, no restart, no gap, nobody at the machine
+      ([ACCEPTANCE.md](ACCEPTANCE.md), "Official run (T20)").
 - [ ] **Demo video, 3 minutes or less**: Tirion building with SonarQube checks, the agents working, the
       pull-the-plug test. Outline in [DEMO.md](DEMO.md).
 - [ ] **Submitted** on the WeMakeDevs project page.
 
-## To do before the official run
+## Done before the official run
 
-- [ ] Read the open points in [ACCEPTANCE.md](ACCEPTANCE.md). `nightaudit demo` (check (d)) has not been run
-      as a live test yet.
-- [x] Reset script for the forks: `scripts/reset-forks.sh` set both `main`s back on 2026-12-18
-      ([FORKS.md](FORKS.md)).
-- [ ] The first rehearsal replayed 30 commits onto ufo. Reset ufo again with
-      `scripts/reset-forks.sh --yes --only ufo`, with no `run` or `replay` active ([FORKS.md](FORKS.md)).
-- [ ] Run `nightaudit doctor --probe --hours 7` in the ufo clone: no FAIL, and enough replay supply.
-- [ ] Set `FI_API_KEY` and `FI_SECRET_KEY` in `~/.nightaudit.env` if the run should be traced in Future AGI;
-      the keys did not exist at the first rehearsal.
-- [ ] Switch off sleep in Windows and keep WSL alive. A gap shows up in the run log.
-- [ ] Start the run from a normal terminal, not from inside a Tirion session: its sandbox makes `pnpm` and
-      `pip` fail.
-- [ ] Start the run with `run --hours 7` or with `schedule install`, not both. The schedule has not had a
-      real night under cron yet.
+The ufo fork was reset, `doctor --probe --hours 8` had no FAIL, sleep was off on mains power, and the run was
+started from a normal terminal with `run --hours 8` and a replay of 53 commits. `nightaudit demo` passed as a
+live check ([ACCEPTANCE.md](ACCEPTANCE.md), check (d)). Future AGI keys were not created, so no run is traced in
+Future AGI.
 
 ## What to hand in
 
 | Field | Value |
 |---|---|
 | Repository | https://github.com/Ishaan2053/night-audit |
-| SonarQube project | the project page linked in [DEMO.md](DEMO.md) |
-| Run log | `reports/runlog-<date>.md` of the official run, which the run commits to the fork |
-| Morning report | `reports/<date>.md` on the fork; a picture of the HTML card |
+| SonarQube project | https://sonarcloud.io/project/overview?id=Ishaan2053_night-audit |
+| Run log | https://github.com/Ishaan2053/night-audit/blob/main/reports/runlog-2026-12-20.md |
+| Morning report | https://github.com/Ishaan2053/night-audit/blob/main/reports/2026-12-20.md, with its card `reports/2026-12-20.png` |
 | Video | link, checked in a private browser window |

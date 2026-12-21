@@ -5,7 +5,7 @@
 Night Audit is a CLI that audits each commit merged to `main` overnight, with SonarQube and mutation testing,
 lets Tirion write the missing tests and fixes, and merges only what passes CI and the SonarQube quality gate.
 
-[![The card of the official run: Nothing needs you. 54 commits audited, 5 fixes merged, 14 test gaps closed.](reports/2026-12-20.png)](reports/2026-12-20.md)
+[![The card of the official run on Ishaan2053/ufo: nothing needs you; the tests caught 80% of mutants before the night and 99% after; 54 commits audited, 5 test pull requests merged.](reports/2026-12-20.png)](reports/2026-12-20.md)
 
 **The official run**, 8 hours on a fork of [unjs/ufo](https://github.com/unjs/ufo), night of 2026-12-20
 ([recorded in ACCEPTANCE.md](docs/ACCEPTANCE.md#official-run-t20)):
@@ -225,9 +225,11 @@ The demo uses three forks ([docs/FORKS.md](docs/FORKS.md)): `unjs/ufo`, `python-
   key and an empty directory instead of the repository; the Analyst's SonarQube tools are run by Omega in code.
 - `OPERATOR.md` is a runbook for an AI assistant, such as Claude Code, that watches `autobuild.sh` and
   restarts it. It forbids the assistant to write code, tests or docs.
-- **Claude Code** planned the second phase (`TICKETS.md` from T21, `docs/ROADMAP.md`) and operates the build
-  and the rehearsals. It wrote no product code or tests. It changed one line of `autobuild.sh` and added
-  `.gitattributes`.
+- **Claude Code** planned the second and later phases (`TICKETS.md` from T21, `docs/ROADMAP.md`) and operated
+  the build, the rehearsals and the official run, with its own scripts under `.autobuild/` (not in the repository).
+  It wrote the operator's records: the results in `docs/ACCEPTANCE.md`, `docs/FORKS.md`, `docs/DEMO.md`,
+  `docs/SUBMISSION.md`, and the reports copied into `reports/`. It wrote no product code or tests. It changed one
+  line of `autobuild.sh` and added `.gitattributes`.
 
 ## Licence
 

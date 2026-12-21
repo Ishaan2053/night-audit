@@ -7,11 +7,14 @@ Three minutes or less. The outline is that of `PLAN.md` section 11. Every comman
 |---|---|---|---|
 | 0:00 | Title, then the first screen of the README | The problem in one sentence, then: "Your agents ship all day. This checks their work all night." Six agents; three can ask Claude for advice, fixed code decides | |
 | 0:20 | Tirion building a ticket headless; its pull request with the SonarQube check | Tirion built this, one ticket at a time, and the gate had to pass each time | `.autobuild/build.log`, a merged pull request of this repository, [BUILD_LOG.md](BUILD_LOG.md), [EVIDENCE.md](EVIDENCE.md) (section "Stopped by the quality gate") |
-| 0:50 | The acceptance audit on the ufo fork: replayed commit `5cd9e67`, 5 mutants, the survivor on `src/utils.ts:333`, Tirion's test in [pull request #1](https://github.com/Ishaan2053/ufo/pull/1), CI and the gate, the merge | Every test passed, and still nobody would have noticed this change. Now a test does. **The commit is real upstream history, replayed onto our fork.** | [ACCEPTANCE.md](ACCEPTANCE.md) (a): links and numbers. This is a recording of a finished run, see below |
+| 0:50 | The official run on the ufo fork: upstream commit `5cd9e67` (`fix(withoutBase): collapse leading slashes`), replayed as `03affa9`; the surviving mutant at `src/utils.ts:333`; Tirion's test in [ufo#6](https://github.com/Ishaan2053/ufo/pull/6) with CI, the quality gate and the reviewer agent's approval; the merge | Every test passed, and still nobody would have noticed this change. Now a test does. **The commit is real upstream history, replayed onto our fork.** | [ACCEPTANCE.md](ACCEPTANCE.md), "Official run (T20)": links and numbers. A recording of the finished run |
 | 1:40 | `scripts/pull-the-plug.sh`: the kill, the restart, the PASS table | `kill -9` in the middle of a repair. It continues, and there is one pull request, not two. **GitHub, SonarQube, Tirion and the test tools are fakes here; git, Omega, the ledger and the kill are real** | a terminal with a large font |
 | 2:05 | `nightaudit drill --hostile`, the PASS table only | A fake Tirion cheats once per row; each is parked without a pull request. Same fakes as above | the run finished before recording; cut the wait |
-| 2:20 | Morning report of the ufo rehearsal: Markdown on GitHub, its Omega line and **Agents** table, the HTML card, the Slack message | What was audited, what needs a person: here nothing, but 1 change would go unnoticed by the tests | [the report](https://github.com/Ishaan2053/ufo/blob/main/reports/2026-12-17.md); the HTML file and the PNG from `nightaudit report --date 2026-12-17` in the ufo clone |
-| 2:45 | Run log, then the SonarQube project page | Hours without a hand on the keyboard, gaps included; the gate is green. Say how long the run shown lasted: two hours until the official run of six exists | `reports/runlog-<date>.md`, the [project page](https://sonarcloud.io/project/overview?id=Ishaan2053_night-audit) |
+| 2:20 | Morning report of the official run: the card, the Markdown on GitHub with its **Merged** list and Omega line, the Slack message | 54 commits audited overnight, 5 test pull requests merged, nothing needs a person | [reports/2026-12-20.md](../reports/2026-12-20.md), [the card](../reports/2026-12-20.png), the Slack message of the night |
+| 2:45 | Run log, then the SonarQube project page | 8 hours without a hand on the keyboard: no restart, no gap. The gate is green | [reports/runlog-2026-12-20.md](../reports/runlog-2026-12-20.md), the [project page](https://sonarcloud.io/project/overview?id=Ishaan2053_night-audit) |
+
+Optional, if time allows: `npx github:Ishaan2053/night-audit demo` in an empty folder (54 s the first time,
+26 s after that). Say that Tirion's answers, GitHub and SonarQube are canned there.
 
 ## Rules for the recording
 
@@ -29,14 +32,11 @@ Three minutes or less. The outline is that of `PLAN.md` section 11. Every comman
 
 ## Before recording
 
-- `5cd9e67` was replayed once on the ufo fork, and the fork's `main` has since been reset to July 2024
-  ([FORKS.md](FORKS.md)). The 0:50 part therefore shows the recorded run: pull request #1, its checks and
-  the merge on GitHub. Recording it live is untried; see "After the acceptance run" in
-  [ACCEPTANCE.md](ACCEPTANCE.md).
-- The ufo fork is reset again before the official run, which can remove the rehearsal report from `main`.
-  Record the 2:20 part before that, or use the report of the official run.
-- A third fork, of `unjs/pathe`, replays 45 upstream commits from `7534c0c`, two of which add SonarQube
-  issues (rule `typescript:S8786`). It is the fork on which a run can fix a SonarQube issue; say that
-  these issues, too, come from replayed upstream history ([FORKS.md](FORKS.md)).
+- The official run (night of Monday 2026-12-21, 8 h on ufo) is the source of every result shown: its report
+  and run log are in [`reports/`](../reports/), its pull requests #2 to #6 are merged on the ufo fork. Do not
+  reset the ufo fork before recording; a reset closes nothing that is merged, but it moves `main`.
+- No run has fixed a SonarQube issue on camera: the pathe fork's SonarQube scene did not happen
+  ([ACCEPTANCE.md](ACCEPTANCE.md)). Show SonarQube as the gate on every pull request and on Tirion's own build,
+  not as a fixed issue.
 - Run `scripts/pull-the-plug.sh` and `nightaudit drill --hostile` once before recording. Both need no account.
 - Close every terminal and browser tab that shows a token or the Slack webhook.

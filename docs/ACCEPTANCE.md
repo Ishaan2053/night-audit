@@ -8,7 +8,7 @@ End-to-end checks of Night Audit. They use real services, so they run only with 
 | (a) | ufo fork: replay `5cd9e67`, audit, merge | **Pass** on the second try, with 5 mutants instead of 17. See below |
 | (b) | py-sample through the Python adapter | **Pass** outside Tirion's shell sandbox |
 | (c) | The pull-the-plug drill | **Pass** |
-| (d) | `nightaudit demo`: 2 commits, 1 merged, 1 suspected bug | Not run yet. `NIGHTAUDIT_LIVE=1 pnpm exec vitest run test/e2e/demo.live.test.ts --disable-console-intercept`; downloads about 130 MB the first time |
+| (d) | `nightaudit demo`: 2 commits, 1 merged, 1 suspected bug | **Pass** on 2026-12-21, run as a stranger would: `npx github:Ishaan2053/night-audit demo` in an empty folder with an empty cache took 54 s (the 130 MB download included), the second run 26 s. Same result both times |
 | | `init` and a short `run` on this repository | **Works**, but the commit had nothing to mutate |
 | (e) | Official run on ufo, 8 hours, 2026-12-21 | **Pass**: 8 h 0 min, no restart, no gap; 53 commits replayed, 5 pull requests merged. See [Official run](#official-run-t20) |
 
@@ -230,6 +230,8 @@ nightaudit replay --upstream upstream/main --from f2857c73037af061718a777f521533
 - **Report:** [reports/2026-12-20.md](../reports/2026-12-20.md), with the [HTML page](../reports/2026-12-20.html)
   and the [card](../reports/2026-12-20.png). Headline: "Nothing needs you. 54 commits audited, 5 fixes merged,
   14 test gaps closed." The night is the 20th because a night runs from noon to noon.
+  The report files were rebuilt on Dec 21 with `nightaudit report --date 2026-12-20` after T103 redrew the
+  card; the numbers come from the same ledger, and the footer says `(rebuilt)`.
 - **Numbers:** 54 commits audited (53 replayed plus the setup commit; 31 by people, 23 by bots). 76 mutants:
   61 killed, 15 survived. 5 pull requests of new tests, all merged after CI, the quality gate and the second
   agent's review, killing 14 surviving mutants. 0 SonarQube issues on new code, 0 suspected bugs, 0 parked.

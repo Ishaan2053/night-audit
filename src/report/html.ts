@@ -1,12 +1,10 @@
 import type { NightReport } from "./build.ts";
+import { renderCardSvg } from "./card.ts";
 import { trendChart } from "./chart.ts";
 import {
   facts,
   isQuiet,
   needsSection,
-  PITCH,
-  QUIET,
-  reportTiles,
   sections,
   type Inline,
   type Item,
@@ -14,22 +12,13 @@ import {
   type Section,
   type Table,
 } from "./content.ts";
-import { headline } from "./headline.ts";
 import { trendSection, type NightPoint } from "./trends.ts";
 
 const STYLE = `
 * { box-sizing: border-box; }
 body { margin: 0; background: #0b1020; color: #e6e9f5; font: 16px/1.5 system-ui, sans-serif; }
-.card { width: 1200px; height: 630px; padding: 56px 64px; overflow: hidden; display: flex; flex-direction: column;
-  justify-content: space-between; background: linear-gradient(135deg, #131a35, #0b1020 70%); }
-.card h1 { margin: 0; font-size: 56px; line-height: 1.1; }
-.card p { margin: 8px 0 0; font-size: 26px; color: #a9b2d3; }
-.card .headline { margin-top: 16px; font-size: 28px; font-weight: 600; line-height: 1.3; color: #e6e9f5; }
-.card .quiet { margin: 0; font-size: 60px; font-weight: 700; color: #e6e9f5; }
-.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
-.tile { padding: 24px; border: 1px solid #2b3563; border-radius: 16px; background: #161e3d; }
-.tile b { display: block; font-size: 60px; line-height: 1.1; color: #ffd479; }
-.tile span { display: block; margin-top: 8px; font-size: 21px; line-height: 1.3; color: #c5cce6; }
+.card { width: 1200px; }
+.card svg { display: block; }
 main { max-width: 1200px; padding: 32px 64px 64px; }
 table { border-collapse: collapse; }
 th, td { padding: 6px 24px 6px 0; border-bottom: 1px solid #2b3563; text-align: left; vertical-align: top; }
@@ -41,7 +30,7 @@ pre { padding: 12px; overflow-x: auto; }
 `;
 
 // Not in `STYLE`: without a notice, the page must not change by a byte.
-const NOTICE_STYLE = "margin-top: 12px; font-size: 22px; color: #ffd479;";
+const NOTICE_STYLE = "margin: 12px 64px 0; font-size: 22px; color: #ffd479;";
 // Not in `STYLE` either, for the same reason.
 const PROVENANCE_STYLE = "padding: 0 64px 32px; font-size: 12px; color: #a9b2d3;";
 
@@ -84,11 +73,6 @@ function section({ title, intro, items, table }: Section): string {
   return `<h2>${escape(title)}</h2>${text}${shown}${list}`;
 }
 
-function tiles(report: NightReport): string {
-  const html = reportTiles(report).map(({ value, label }) => `<div class="tile"><b>${String(value)}</b><span>${escape(label)}</span></div>`);
-  return `<div class="tiles">\n${html.join("\n")}\n</div>`;
-}
-
 /** The section with its chart. Empty with fewer than two nights. */
 function trend(points: readonly NightPoint[]): string {
   const shown = trendSection(points);
@@ -103,11 +87,9 @@ function details(report: NightReport, { trends = [] }: RenderOptions): string {
   return `<main>\n${first}<table>\n${rows.join("\n")}\n</table>\n${rest}\n</main>\n`;
 }
 
-/** The report as one file that loads nothing. The first 1200x630 pixels are a card for a screenshot. */
+/** The report as one file that loads nothing. The first 1200x630 pixels are the card of the night, for a screenshot. */
 export function renderHtml(report: NightReport, options: RenderOptions = {}): string {
   const quiet = isQuiet(report);
-  const { budget } = facts(report);
-  const footer = quiet ? "" : `<p>Budget used: ${escape(budget.value)}</p>\n`;
   const notice = options.notice === undefined ? "" : `<p class="notice" style="${NOTICE_STYLE}">${escape(options.notice)}</p>`;
   return `<!doctype html>
 <html lang="en">
@@ -121,9 +103,7 @@ export function renderHtml(report: NightReport, options: RenderOptions = {}): st
 </head>
 <body>
 <section class="card">
-<header><h1>Night Audit</h1><p>Night of ${escape(report.night)}</p>${notice}${quiet ? "" : `<p class="headline">${escape(headline(report))}</p>`}</header>
-${quiet ? `<p class="quiet">${QUIET}</p>` : tiles(report)}
-<footer>${footer}<p>${PITCH}</p></footer>
+${renderCardSvg(report)}${notice}
 </section>
 ${quiet ? "" : details(report, options)}${provenanceFooter(options.provenance)}</body>
 </html>

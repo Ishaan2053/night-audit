@@ -106,7 +106,7 @@ describe("the trend across nights", () => {
     const { trends, md, html } = render(commitOn(day(0), { agent: true, killed: 1, survived: 1 }), day(0));
     expect(trends).toHaveLength(1);
     expect(md).not.toContain("## Trend");
-    expect(html).not.toContain("<svg");
+    expect(html).not.toContain('<svg role="img"');
   });
 
   it("writes n/a for a night without mutants, and leaves a gap in the chart", () => {
@@ -149,7 +149,8 @@ describe("the trend across nights", () => {
   it("loads nothing from the network with the chart", () => {
     const { html } = render(THREE, day(2));
     expect(html).not.toMatch(/<(?:script|img|iframe|object|embed)|@import|url\(|\bsrc=/);
-    const svg = html.slice(html.indexOf("<svg"), html.indexOf("</svg>") + 6);
+    const start = html.indexOf('<svg role="img"');
+    const svg = html.slice(start, html.indexOf("</svg>", start) + 6);
     expect(svg).toMatch(/^<svg role="img"[^>]*>\n<title>Kill rate[^<]*<\/title>/);
     expect(svg).not.toMatch(/gradient|url\(|script|style|href/i);
     expect(svg.match(/<polyline /g)).toHaveLength(2);

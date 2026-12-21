@@ -9,16 +9,8 @@
 <style>
 * { box-sizing: border-box; }
 body { margin: 0; background: #0b1020; color: #e6e9f5; font: 16px/1.5 system-ui, sans-serif; }
-.card { width: 1200px; height: 630px; padding: 56px 64px; overflow: hidden; display: flex; flex-direction: column;
-  justify-content: space-between; background: linear-gradient(135deg, #131a35, #0b1020 70%); }
-.card h1 { margin: 0; font-size: 56px; line-height: 1.1; }
-.card p { margin: 8px 0 0; font-size: 26px; color: #a9b2d3; }
-.card .headline { margin-top: 16px; font-size: 28px; font-weight: 600; line-height: 1.3; color: #e6e9f5; }
-.card .quiet { margin: 0; font-size: 60px; font-weight: 700; color: #e6e9f5; }
-.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
-.tile { padding: 24px; border: 1px solid #2b3563; border-radius: 16px; background: #161e3d; }
-.tile b { display: block; font-size: 60px; line-height: 1.1; color: #ffd479; }
-.tile span { display: block; margin-top: 8px; font-size: 21px; line-height: 1.3; color: #c5cce6; }
+.card { width: 1200px; }
+.card svg { display: block; }
 main { max-width: 1200px; padding: 32px 64px 64px; }
 table { border-collapse: collapse; }
 th, td { padding: 6px 24px 6px 0; border-bottom: 1px solid #2b3563; text-align: left; vertical-align: top; }
@@ -31,15 +23,22 @@ pre { padding: 12px; overflow-x: auto; }
 </head>
 <body>
 <section class="card">
-<header><h1>Night Audit</h1><p>Night of 2026-12-18</p><p class="headline">5 items need you: 3 pull requests, 2 parked commits.</p></header>
-<div class="tiles">
-<div class="tile"><b>8</b><span>commits audited, 1 agent-written</span></div>
-<div class="tile"><b>3</b><span>of 8 mutants killed, 1 more by new tests</span></div>
-<div class="tile"><b>1</b><span>fix merged</span></div>
-<div class="tile"><b>0</b><span>suspected bugs, 3 PRs waiting, 4 parked</span></div>
-</div>
-<footer><p>Budget used: 12 minutes, 8 mutants, 8 Tirion runs</p>
-<p>Your agents ship all day. This checks their work all night.</p></footer>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="'DejaVu Sans', Helvetica, Arial, sans-serif">
+<rect width="1200" height="630" fill="#0e1428"/>
+<text x="64" y="112" font-size="44" font-weight="700" fill="#e6e9f5">Night Audit</text>
+<text x="64" y="152" font-size="22" font-weight="400" fill="#a9b2d3">Night of 2026-12-18</text>
+<rect x="64" y="184" width="276" height="44" rx="22" fill="#f5a524"/>
+<text x="86" y="214" font-size="22" font-weight="700" fill="#0b1020">7 things need you</text>
+<text x="64" y="340" font-size="112" font-weight="700" fill="#8fb8ff">38% → 50%</text>
+<text x="64" y="390" font-size="22" font-weight="400" fill="#a9b2d3">of mutants caught by the tests</text>
+<rect x="64" y="422" width="1072" height="8" rx="4" fill="#1f2747"/>
+<rect x="64" y="422" width="536" height="8" rx="4" fill="#8fb8ff"/>
+<rect x="469" y="416" width="4" height="20" rx="2" fill="#a9b2d3"/>
+<text x="64" y="538" font-size="26"><tspan font-weight="700" fill="#e6e9f5">8</tspan><tspan fill="#a9b2d3"> commits audited</tspan></text>
+<text x="394" y="538" font-size="26"><tspan font-weight="700" fill="#e6e9f5">1</tspan><tspan fill="#a9b2d3"> test PR merged</tspan></text>
+<text x="708" y="538" font-size="26"><tspan font-weight="700" fill="#e6e9f5">6</tspan><tspan fill="#a9b2d3"> SonarQube issues open</tspan></text>
+</svg>
+
 </section>
 <main>
 <h2>Needs you</h2>

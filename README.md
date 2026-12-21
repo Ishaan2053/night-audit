@@ -510,11 +510,14 @@ shows the versions at rebuild time and adds `(rebuilt)`.
   read from the local ledger only, up to the night of the report, so a report never changes later. The history
   is lost when `.nightaudit/` is deleted or archived: the next report starts a new trend.
 - `reports/YYYY-MM-DD.html`, in the same commit and also in your checkout: one file that loads nothing. Its
-  first 1200x630 pixels are a card for a screenshot. GitHub shows HTML as source, not as a page, so open the
-  file in your checkout. Its card shows the same first sentence.
+  first 1200x630 pixels are the card of the night, for a screenshot. GitHub shows HTML as source, not as a page,
+  so open the file in your checkout.
 - `reports/YYYY-MM-DD.png` from `nightaudit report`, unless `report.image` is `false`: the same card as a 1200x630
-  picture, so nobody needs a screenshot. It shows the name and night, the first sentence (at most two lines), the
-  four numbers and the pitch line, and no text from your repository. A run draws it before the report, commits
+  picture, so nobody needs a screenshot. It names the repository (`owner/name` from `origin`, else the folder),
+  the night and, when known, how long the run took; one pill, green `Nothing needs you` or amber `3 things need
+  you`; one large number, the share of mutants the tests catch before and after the night (`80% → 99%`, or the
+  commits audited when there were no mutants); and one row: commits audited, test PRs merged, SonarQube issues
+  open. A quiet night shows only the name, the night and `Nothing merged. Nothing to audit.` A run draws it before the report, commits
   it in the same commit, and the report shows it right below its title. In a public repository the Slack
   message shows it too, right below the header, from `raw.githubusercontent.com` at the SHA of the report
   commit. A private repository's picture cannot be fetched by Slack, so there the message has none. When no
@@ -522,7 +525,9 @@ shows the versions at rebuild time and adds `(rebuilt)`.
 - One Slack message per night, if a webhook is set: a header `Night Audit, night of 2026-12-18`, the first
   sentence in bold, **Needs you** with links (at most 5 lines: suspected bugs, then pull requests, then parked
   commits, then `+N more in the report`), the numbers (commits, mutants, new tests, SonarQube issues), and the time
-  used with a link to the report. A quiet night gets the header, one sentence and the link. There are no buttons:
+  used with a link to the report. When the card is attached, the message is only the header, the card,
+  **Needs you** when it is not empty, and the time with the link. A quiet night gets the header, one sentence (or
+  the card) and the link. There are no buttons:
   a webhook has nobody to answer a click. Notifications show a short text that starts with the same sentence;
   if Slack refuses the blocks (HTTP 400), that text is posted alone instead.
 - A line **Omega** in the report and the run log, when an agent ran, such as `3 agent runs, 7 model calls, 41k

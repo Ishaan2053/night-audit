@@ -2065,6 +2065,41 @@ Two details of T103's card (`src/report/card.ts`), seen on the official run's ca
 Done when the card names Night Audit, its SonarQube fact counts only new issues and says so, and the alt text
 describes the card.
 
+## T106 · The analyst gets coverage from code, not from a choice
+Kind: agent
+Needs: T105
+Verify: `timeout 1200 pnpm check`
+
+In the check after T99 (pathe, Dec 21) the coverage tool worked, but the Analyst's agent did not always call it and then
+wrote that it could not: `bc3fcc7`'s brief says "Coverage and duplication tools were unavailable" after no tool call
+at all, and `7ff5b70`'s says "I couldn't get coverage data" after calling only `sonar_duplication`. Both claims are
+false and end up in the morning report. The four tools were offered on every turn (trace `toolCount: 4`).
+
+- In `src/agents/analyst-brief.ts` (`writeBrief`), after `connectSonar` and before asking the agent, code reads the
+  coverage of each changed file itself, through the same `sonar_coverage` tool of `src/agents/sonar-tools.ts`, so
+  that each read is recorded in `calls()` as now (and `wasAnswered`, `describeSonarCalls` and the report keep
+  working). At most 5 files, the files with the most changed lines first; the reads run in parallel and each
+  has the tool's existing timeout. Export from `sonar-tools.ts` what is needed to run one tool from code; do not
+  duplicate the request or the filtering of T99.
+- The agent's input gets the results as data: `coverage: [{ path, text }]` for answered reads, and
+  `{ path, failed: "<short reason>" }` for failed ones; files over the limit are listed as `not read`. When there is no
+  SonarQube connection, the input says so once, with the reason that `connectSonar` already has.
+- The agent no longer gets the coverage tool; the duplication, rule and security tools stay as they are. With no tool
+  left, `maxTurns` is 1 as today.
+- Instructions: `testGaps` come from the given coverage only; when a file's coverage is `failed` or `not read`, the
+  summary may say so for that file. Add: "Never say that a tool or data was unavailable unless the data above says so."
+- `checkBrief` keeps dropping test gaps of files without an answered coverage read.
+- Unit tests with a fake MCP and a fake agent: the coverage of two changed files is read before the agent is asked
+  and recorded as calls; a failed read reaches the input as `failed`; a sixth file is `not read`; the agent's tools
+  do not include `sonar_coverage`; no connection means no reads and one line in the input; test gaps of a file whose
+  read failed are dropped.
+
+Docs: `docs/DECISIONS.md`, two sentences: why coverage is read by code (the pathe check) and why the other tools stay
+the agent's choice.
+
+Done when every brief is written with the coverage of its changed files already in hand, read by code, and the agent
+cannot claim it was unavailable when it was not.
+
 ## T20 · Official run, video, submission
 Kind: manual
 

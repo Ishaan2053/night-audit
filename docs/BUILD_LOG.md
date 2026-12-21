@@ -101,3 +101,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T98 | Tool caches never go into a fix | 2026-12-20 19:07:33 | sess_e09797eebb78cbee | 1 |
 | T99 | The analyst reads coverage again | 2026-12-21 07:14:58 | sess_2678613c35a6d9a5 | 1 |
 | T100 | Tirion knows which test tools are refused | 2026-12-21 07:34:35 | sess_e4a98f7c67a7848a | 1 |
+| T101 | Replay refuses a start commit the repository does not have | 2026-12-21 08:09:29 | sess_64a9f1f2f572afc7 | 2 |

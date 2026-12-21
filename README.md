@@ -658,6 +658,8 @@ Native Windows is not supported. In PowerShell, run `wsl --install -d Ubuntu-24.
 
 `nightaudit replay` gives a fork a steady flow of "daily merges" for demos. It takes the next commit from
 the upstream project, cherry-picks it onto the fork's `main` and pushes it, once per interval.
+`--from <sha>` names the last upstream commit that is already in `main`; the commits after it are
+replayed, and a first replay stops at once when `main` does not contain `<sha>`.
 
 **Replayed commits are real upstream history, not new work.** The code, message and author are those of
 the upstream commit. Only the timing and the commit SHA are ours, and each message ends with

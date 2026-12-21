@@ -121,11 +121,17 @@ class MutmutSession {
     this.#run = run;
     this.#files = files;
     this.#copy = join(run.workDir, "repo");
-    this.#deadline = Date.now() + timeoutMs;
+    // The monotonic clock, as the child process timeouts use: the wall clock can be set back meanwhile.
+    this.#deadline = performance.now() + timeoutMs;
   }
 
   get timedOut(): boolean {
-    return Date.now() >= this.#deadline;
+    return performance.now() >= this.#deadline;
+  }
+
+  /** Whether the error is a command failure that leaves time to go on; otherwise it ends the session. */
+  isRecoverable(error: unknown): error is CommandError {
+    return error instanceof CommandError && !error.timedOut && !this.timedOut;
   }
 
   async prepare(): Promise<void> {
@@ -144,7 +150,7 @@ class MutmutSession {
 
   #python(label: string, args: readonly string[]): Promise<string> {
     const { repo, env } = this.#run;
-    const timeoutMs = Math.max(1, this.#deadline - Date.now());
+    const timeoutMs = Math.max(1, Math.ceil(this.#deadline - performance.now()));
     return runCommand(venvPython(repo), args, { label, timeoutMs, cwd: this.#copy, env });
   }
 
@@ -170,7 +176,7 @@ class MutmutSession {
       await this.#python("mutmut", command);
       return undefined;
     } catch (error) {
-      if (!(error instanceof CommandError) || this.timedOut) throw error;
+      if (!this.isRecoverable(error)) throw error;
       return error;
     }
   }
@@ -212,7 +218,7 @@ export async function runMutmut(
   try {
     listed = await session.list();
   } catch (error) {
-    if (!(error instanceof CommandError) || session.timedOut) throw error;
+    if (!session.isRecoverable(error)) throw error;
     return { status: "unsupported", reason: describe(error), mutants: [], skipped: [] };
   }
 

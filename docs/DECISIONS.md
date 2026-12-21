@@ -1,5 +1,19 @@
 # Decisions
 
+## T101: Replay refuses a start commit the repository does not have
+
+- `listUpstream` checks the start commit only while no commit after it has a `<sha>:replay` step in the
+  replay ledger, so a later replay with the saved source is not checked again. `main` contains it when it
+  is an ancestor of the remote's `main` (`merge-base --is-ancestor`) or `findCherryPick` finds it there.
+- `replay` throws before it saves the source or pushes anything; `replay --plan` puts the same line in
+  `ReplayPlan.warning`, which the CLI prints to stderr as `nightaudit replay: warning: ...` before the plan.
+- The check fetches `main` first; when the remote is away it uses `main` as last fetched instead of
+  failing, since the first push already waits for the remote with retries.
+- Found during this ticket's `pnpm check`: the mutmut session compared its deadline with `Date.now()`, while
+  child process timeouts use the monotonic clock, so a mutmut run killed for time could look like an
+  ordinary failure (the wall clock on WSL2 can be set back) and be tried again. The deadline now uses
+  `performance.now()`, and a `CommandError` with `timedOut` always ends the session.
+
 ## T100: Tirion knows which test tools are refused
 
 - The refused test constructs live once in `src/pipeline/test-rules.ts` as patterns with a description at the same index; the Tirion prompts list the descriptions (one line per language), and a refused added line parks with `Tirion used <construct>, which new tests may not use` instead of "changed existing tests", which stays for removed, changed, hidden or replaced old lines.

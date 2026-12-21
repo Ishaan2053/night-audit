@@ -36,6 +36,8 @@ export interface ReplayPlan {
   commits: PlannedCommit[];
   applied: number;
   skipped: number;
+  /** Why `replay` would refuse to start: `main` does not have the start commit. */
+  warning?: string;
 }
 
 /**
@@ -87,7 +89,10 @@ export async function planReplay(options: PlanOptions): Promise<ReplayPlan> {
   const { base, ledger } = await readPosition(options, main);
   const plan: ReplayPlan = { commits: [], applied: 0, skipped: 0 };
   const remaining: string[] = [];
-  for (const sha of (await listUpstream(git, ledger, options.source, main)).commits) {
+  const warn = (line: string): void => {
+    plan.warning = line;
+  };
+  for (const sha of (await listUpstream(git, ledger, options.source, main, { warn })).commits) {
     const state = await stateOf(git, ledger, base, sha);
     if (state === "remaining") remaining.push(sha);
     else plan[state] += 1;

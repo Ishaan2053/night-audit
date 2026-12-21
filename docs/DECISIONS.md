@@ -1,5 +1,11 @@
 # Decisions
 
+## T104: A README a judge reads in one screen
+
+- The README keeps what a user needs (first screen with the official run's card, proof and the demo, then the
+  short sections) and the reference moved, text unchanged, to `docs/GUIDE.md`; the doc tests read both files
+  for commands, options and config keys, and check every anchor into them.
+
 ## T103: The card shows one number
 
 - The card is read in a second in a Slack channel, and four tiles of equal weight made nobody look at any of

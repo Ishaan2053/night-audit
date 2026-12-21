@@ -1989,6 +1989,60 @@ Docs: `README.md` "Replay mode disclosure", one sentence on what `--from` means;
 
 Done when a replay whose start commit is missing from `main` stops at once and names the commit it probably meant.
 
+## T102 · The timeout test does not depend on the machine's speed
+Kind: agent
+Needs: T101
+Verify: `timeout 1200 pnpm check && for i in 1 2 3; do timeout 300 pnpm exec vitest run test/adapters/python.test.ts || exit 1; done`
+
+During the build of T101, `pnpm check` failed once on a busy machine: `test/adapters/python.test.ts > mutate > fails when the time is up` got `promise resolved "{ status: 'tested', … }" instead of rejecting`. The test sets `FAKE_MUTMUT=["hang"]` and `timeoutMs: 1500` and expects "timed out". It passed on the next run.
+
+- Find why the call can resolve with `status: 'tested'` when the fake hangs (for example: the budget is spent before the fake mutmut starts and that path does not count as a timeout, or the hang starts too late). Fix the cause in the adapter if the adapter is wrong (a call whose time is up must always reject with "timed out", whichever step used the time), otherwise in the test.
+- The test must not rely on wall-clock speed: give the deadline a value that cannot be met by the hanging step whatever the machine's load, or inject the clock or timer the adapter already uses, as other adapter tests do.
+- Look for the same pattern in the other tests with `timeoutMs` under 5 s (`grep -rn "timeoutMs: [0-9]\{3,4\}\b" test`) and fix those that have it.
+- Note the cause in `docs/DECISIONS.md`, one sentence.
+
+Done when the timeout tests pass under load and a call whose time is up always rejects.
+
+## T103 · A morning card worth sharing
+Kind: agent
+Needs: T102
+Verify: `timeout 1200 pnpm check`
+
+The card (`src/report/card.ts`, 1200x630, also posted to Slack as a picture) repeats itself and says little. On the official run it showed the title, "Night of 2026-12-20", the headline "Nothing needs you. 54 commits audited, 5 fixes merged, 14 test gaps closed.", then four tiles that repeat those numbers ("54 commits audited, 23 bot"; "61 of 76 mutants killed, 14 more by new tests"; "5 fixes merged"; "0 suspected bugs, 0 PRs waiting, 0 parked") and the pitch line. It does not say which repository was audited. The Slack message then repeats the headline and a facts block under the picture.
+
+New card, same size and fonts (`CARD_FONT`), pure SVG as now:
+
+- **Top:** the repository as `owner/name` (from the `origin` remote URL; the folder name when there is none; add it to what the report is built from, never a token or URL), and under it in small muted text `Night of 2026-12-20`, plus ` · ran 8 h 0 min` when the run's length is known to the report (only then).
+- **Status, one pill:** green `Nothing needs you` when no suspected bug, no pull request waiting and nothing parked; otherwise amber `N things need you` (their sum, singular when 1). Nothing else on the card is green or amber.
+- **One hero number:** the share of mutants the tests catch, before and after the night: before = killed / generated, after = (killed + killedByNewTests) / generated, as whole percent: `80% → 99%` large, with the label `of mutants caught by the tests` and a thin bar under it that shows both values (after in the accent colour, before as a muted mark). When no mutant was generated, show the number of commits audited instead (`54 commits audited`).
+- **One row of three small facts, no boxes:** `54 commits audited`, `5 test PRs merged` (merged pull requests), `0 SonarQube issues open` (issues found and not fixed). Value bold, label muted, same baseline.
+- **Removed:** the headline sentence, the four tiles, the author breakdown, the pitch line, every zero that is not one of the facts above.
+- **Look:** dark background (one flat colour or a very soft gradient), one accent colour for the hero and its bar, generous margins (at least 64 px), at most three font sizes plus the hero, nothing closer than 24 px to the edge. Text never overflows: wrap or shorten with an ellipsis as now. A quiet night: repository, date, and `Nothing merged. Nothing to audit.` in muted text, nothing else.
+- **Slack** (`src/report/slack.ts`): when the picture is attached, the message is the header, the picture, the "needs you" list only when it is not empty, and one context line with the time and the link. The headline section and the facts block are sent only when there is no picture (the text fallback stays as it is).
+- The HTML page (`src/report/html.ts`) uses the new card at its top in place of what it shows now, if it shows the old tiles; the Markdown report keeps its table.
+- Unit tests: the SVG of the official run's numbers contains the repository, `80% → 99%`, the three facts and no pitch line; the pill text and colour for 0, 1 and 3 things; no mutants; a quiet night; a long repository name is shortened; the Slack message with and without a picture; the run length shown only when known. Update the snapshot or golden files the tests use.
+
+Docs: README section "What you get in the morning": replace the description of the card (keep it short); `docs/DECISIONS.md`, two sentences on why the card shows one number.
+
+Done when the card names the repository, says in one pill whether anything needs a person, shows the night's change in mutants caught as its one large number, and the Slack message does not repeat it in text.
+
+## T104 · A README a judge reads in one screen
+Kind: agent
+Needs: T103
+Verify: `timeout 1200 pnpm check && test $(sed -n '1,/^## /p' README.md | wc -l) -le 70 && test $(wc -l < README.md) -le 400`
+
+`README.md` has 825 lines. A stranger has to scroll far to learn what it is, whether it works and how to try it.
+
+- **First screen, at most 70 lines up to the first `##` heading:** the name and the one-sentence pitch; the card of the official run (`reports/2026-12-20.png`, relative link); three proof lines with links: the 8-hour run log (`reports/runlog-2026-12-20.md`), the 5 merged test pull requests on the ufo fork (https://github.com/Ishaan2053/ufo/pulls?q=is%3Apr+is%3Amerged), and the SonarQube project with its passed quality gate; "Try it" with the `npx github:Ishaan2053/night-audit demo` command and one sentence on what is real and what is canned; then a short table of contents.
+- **The rest:** keep "Six stages, four agents" (shortened), "Install", "Quick start", "Merge policies and guardrails", "What you get in the morning", "Replay mode disclosure" and "AI tools used" in the README, each shortened to what a user needs. Move the long reference parts (configuration keys, doctor checks, every-night details, traces, evaluating the agents, the drill, Windows, limits, auditing this repository, development) into `docs/GUIDE.md` with the same headings, and link to each from the README. Move, do not drop: every fact in the old README is in one of the two files afterwards, unless it said the same thing twice.
+- Fix every link to a README heading that moved: `grep -rn "README.md#" docs src scripts *.md` and the links inside both files.
+- "AI tools used" stays accurate (Tirion builds; Omega; Claude at run time; Claude Code as operator).
+- No numbers that are not in `docs/ACCEPTANCE.md` or the reports.
+
+Docs: this is the docs change; add one line to `docs/DECISIONS.md`.
+
+Done when the README's first screen says what Night Audit is, shows the official run's card and proof, and how to try it, and the reference lives in `docs/GUIDE.md` with no broken links.
+
 ## T20 · Official run, video, submission
 Kind: manual
 

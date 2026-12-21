@@ -162,3 +162,7 @@ day by the owner's choice: T99 the analyst's coverage tool sent fields the Sonar
 brief had coverage; T100 Tirion is not told which test constructs are refused, so good tests were parked with a
 wrong reason; T101 replay accepts a start commit that the repository does not have (what cost the pathe scene).
 Then the pathe SonarQube scene is run again, without a kill.
+
+Then, by the owner's choice instead of the pathe rehearsal: T102 makes a timeout test independent of the
+machine's load, T103 redesigns the morning card and trims the Slack message, T104 gives the README a first
+screen and moves the reference into `docs/GUIDE.md`. A one-hour pathe run afterwards checks T99 and the new card live.

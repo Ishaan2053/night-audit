@@ -1,5 +1,14 @@
 # Decisions
 
+## T99: The analyst reads coverage again
+
+- The live input schema of `get_file_coverage_details` (from `tools/list` of the SonarQube Cloud MCP server,
+  Dec 21) is `{ key, branch?, pullRequest? }` with `additionalProperties: false`, so `sonar_coverage` sends
+  only `key` and `branch`; the `from` and `to` it sent before made every call of the official run fail.
+- The server has no way to ask for some lines, so `src/agents/coverage-answer.ts` parses its JSON answer and
+  keeps the summary and the uncovered and partly covered lines inside the commit's changed ranges, which keeps
+  the agent's context small; any other text is passed on as it is.
+
 ## T98: Tool caches never go into a fix
 
 - On pathe (Dec 20), Tirion ran pnpm during two CI repairs, pnpm put its store in the worktree, and

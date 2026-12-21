@@ -147,6 +147,17 @@ describe("planReplay", () => {
     expect(traces()).toEqual(before);
   });
 
+  it("warns when main does not have the start commit and still plans", async () => {
+    const b = fork.addUpstream("b");
+    const c = fork.addUpstream("c");
+    expect(await plan({ source: { upstream: "upstream/main", from: b } })).toEqual({
+      applied: 0,
+      skipped: 0,
+      warning: expect.stringMatching(new RegExp(`^main does not contain ${b.slice(0, 7)}\\. .*Did you mean ${fork.base.slice(0, 7)}, its parent\\?$`)) as string,
+      commits: [{ sha: c, subject: "add c", files: 0, lines: 0, pick: "clean" }],
+    });
+  });
+
   it("needs a source when there is no ledger", async () => {
     await expect(plan({ source: {} })).rejects.toThrow("needs --upstream");
     expect(existsSync(join(fork.clone.dir, ".nightaudit"))).toBe(false);

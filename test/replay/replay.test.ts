@@ -207,4 +207,71 @@ describe("replay", () => {
     await expect(run({ source: { upstream: "upstream/main", from: other } })).rejects.toThrow("is not a commit of");
     await expect(run({ source: {} })).rejects.toThrow("needs --upstream");
   });
+
+  describe("start commit", () => {
+    const short = (sha: string): string => sha.slice(0, 7);
+
+    /** Puts an upstream commit on the fork's `main` as it is, with its history. */
+    function pushUpstream(sha: string): void {
+      fork.clone.run("fetch", "--quiet", "upstream");
+      fork.clone.run("push", "--quiet", "origin", `${sha}:refs/heads/main`);
+    }
+
+    it("starts after a commit that main has as an ancestor", async () => {
+      const b = fork.addUpstream("b");
+      pushUpstream(b);
+      fork.addUpstream("c");
+      expect(await run({ source: { upstream: "upstream/main", from: b } })).toMatchObject({ applied: 1 });
+      expect(fork.subjects()).toEqual(["base", "add b", "add c"]);
+    });
+
+    it("refuses a commit that main does not have, before any push, and names its parent", async () => {
+      const b = fork.addUpstream("b");
+      fork.addUpstream("c");
+      await expect(run({ source: { upstream: "upstream/main", from: b } })).rejects.toThrow(
+        `main does not contain ${short(b)}. --from names the last upstream commit that is already in main; ` +
+          `the commits after it are replayed. Did you mean ${short(fork.base)}, its parent?`,
+      );
+      expect(fork.subjects()).toEqual(["base"]);
+      await expect(run({ source: {} })).rejects.toThrow("needs --upstream");
+    });
+
+    it("names no parent that main does not have either", async () => {
+      fork.addUpstream("b");
+      const c = fork.addUpstream("c");
+      fork.addUpstream("d");
+      const error = await run({ source: { upstream: "upstream/main", from: c } }).catch((thrown: unknown) => thrown);
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toMatch(new RegExp(`^main does not contain ${short(c)}\\. .* are replayed\\.$`));
+      expect(fork.subjects()).toEqual(["base"]);
+    });
+
+    it("starts after a commit that main has as a cherry-pick", async () => {
+      const b = fork.addUpstream("b");
+      fork.addUpstream("c");
+      fork.clone.run("fetch", "--quiet", "upstream");
+      fork.clone.run("cherry-pick", "-x", b);
+      fork.clone.run("push", "--quiet", "origin", "main");
+      expect(await run({ source: { upstream: "upstream/main", from: b } })).toMatchObject({ applied: 1 });
+      expect(fork.subjects()).toEqual(["base", "add b", "add c"]);
+    });
+
+    it("is not checked again once a commit of the source was replayed", async () => {
+      fork.addUpstream("b");
+      await run({ count: 1 });
+      fork.addUpstream("c");
+      const checks: string[][] = [];
+      const { git } = fork.clone;
+      const watched: Git = {
+        dir: git.dir,
+        run: (args) => {
+          if (args.includes("--is-ancestor")) checks.push([...args]);
+          return git.run(args);
+        },
+      };
+      expect(await run({ git: watched, source: {} })).toMatchObject({ applied: 1 });
+      expect(checks).toEqual([]);
+      expect(fork.subjects()).toEqual(["base", "add b", "add c"]);
+    });
+  });
 });

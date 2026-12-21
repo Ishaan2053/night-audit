@@ -117,6 +117,16 @@ describe("runReplay", () => {
     expect(fork.subjects()).toEqual(["base", "add src/a.ts"]);
   });
 
+  it("warns with --plan when main does not have the start commit", async () => {
+    writeConfig();
+    const b = fork.addUpstream("b");
+    fork.addUpstream("c");
+    const { code, out, err } = await run({ plan: true, upstream: "upstream/main", from: b });
+    expect(code).toBe(0);
+    expect(err).toMatch(new RegExp(`^nightaudit replay: warning: main does not contain ${b.slice(0, 7)}\\. .*its parent\\?$`));
+    expect(out).toMatch(/^Commit/);
+  });
+
   it("shows only the totals when nothing is left", async () => {
     writeConfig();
     const { out } = await run({ plan: true, upstream: "upstream/main", from: fork.base });

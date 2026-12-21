@@ -106,6 +106,7 @@ async function planIn(cwd: string, env: Env, parsed: ReturnType<typeof parsePlan
   const ledgerPath = join(cwd, REPLAY_LEDGER_FILE);
   const { source, interval } = parsed;
   const plan = await planReplay({ git: openGit(cwd), ledgerPath, mainBranch, source, include: scope.include });
+  if (plan.warning !== undefined) output.err(`nightaudit replay: warning: ${plan.warning}`);
   for (const line of planLines(plan, interval)) output.out(line);
 }
 

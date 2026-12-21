@@ -2043,6 +2043,28 @@ Docs: this is the docs change; add one line to `docs/DECISIONS.md`.
 
 Done when the README's first screen says what Night Audit is, shows the official run's card and proof, and how to try it, and the reference lives in `docs/GUIDE.md` with no broken links.
 
+## T105 · The card says what made it, and counts only new issues
+Kind: agent
+Needs: T104
+Verify: `timeout 1200 pnpm check`
+
+Two details of T103's card (`src/report/card.ts`), seen on the official run's card:
+
+- The card no longer names Night Audit, so a shared picture does not say what made it. Add `Night Audit` in small
+  muted text at the bottom right, on the baseline of the row of three facts or below it (at least 24 px from the
+  edges, never overlapping a fact; on a quiet night too). Text only, no logo.
+- The third fact reads `0 SonarQube issues open`, but it counts the night's issues on new code that were found and
+  not fixed; the ufo project itself has an older issue open, so the card reads as wrong next to SonarQube's page.
+  Label it `new SonarQube issue(s) left` (singular for 1), and check the same wording in the HTML page and Slack
+  text if they use this fact.
+- The Markdown report's image alt text (`src/report/markdown.ts`, `alt`) still repeats the headline; make it
+  describe the card: repository, night, the status, and the before → after share of mutants caught when there is one.
+- Unit tests: the name on the card, also on a quiet night; the new label, singular and plural; the alt text.
+  Update the snapshots.
+
+Done when the card names Night Audit, its SonarQube fact counts only new issues and says so, and the alt text
+describes the card.
+
 ## T20 · Official run, video, submission
 Kind: manual
 

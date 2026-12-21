@@ -249,9 +249,26 @@ The pathe run of the night before (2026-12-20, 8 h 4 min, no restart) did not re
 its replay started one commit too late, upstream's own tests failed from `1492827` on, and SonarQube stopped
 analysing `main`. See [ROADMAP.md](ROADMAP.md). Its eval results are in [EVALS.md](EVALS.md).
 
+## After T99–T105: one hour on pathe
+
+Run on 2026-12-21, 15:40 to 16:40 IST, from the second clone at `681fb74`, on the pathe fork after
+`scripts/reset-forks.sh --yes --only pathe` and `merge: all`: `run --hours 1` and
+`replay --upstream upstream/main --from c885fe6 --count 8 --interval 3m`. A check of the fixes, not a qualifying run.
+
+- **Coverage (T99):** 4 calls of the Analyst's `sonar_coverage` tool, 4 answered, none refused (the official run
+  had every call refused). Briefs now name covered and uncovered lines, for example `690a8ad`: "line 32 of
+  src/path.ts has a branch with 0 of 1 conditions covered".
+- **Result:** 8 commits replayed, 3 test pull requests merged
+  ([pathe#7](https://github.com/Ishaan2053/pathe/pull/7), [#8](https://github.com/Ishaan2053/pathe/pull/8),
+  [#9](https://github.com/Ishaan2053/pathe/pull/9)), 0 parked, 0 restarts, at least 3.5 GB free.
+- **Report:** [on the fork](https://github.com/Ishaan2053/pathe/blob/main/reports/2026-12-21.md), with the card of
+  T103 and T105; Slack posted.
+- **Card of the official run:** the files in `reports/` were rebuilt once more after T105.
+
 ## Open points
 
-- In the official run the Analyst's agent could rarely read coverage: the SonarQube MCP coverage tool
-  answered with a schema validation error, so most briefs say coverage is unknown. The run did not depend on it.
+- The Analyst's agent sometimes says a SonarQube tool was unavailable without having called it: in the
+  check after T99, `bc3fcc7`'s brief says so with no tool call, and `7ff5b70`'s says coverage could not be read
+  after calling only the duplication tool. The tools were offered on every turn.
 - No run on a real repository has had a SonarQube issue to fix, or a suspected bug.
 - The humanize fork was not audited. See [FORKS.md](FORKS.md) for what blocks merges there.

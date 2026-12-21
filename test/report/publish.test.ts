@@ -287,7 +287,7 @@ describe("the report of a run", () => {
 });
 
 describe("the card of a run", () => {
-  const CARD_LINE = `![Night Audit, night of ${NIGHT}: `;
+  const CARD_LINE = "![Night Audit card of ";
   const imageBlocks = (post: { blocks?: unknown[] } | undefined): unknown[] =>
     (post?.blocks ?? []).filter((block) => (block as { type: string }).type === "image");
 
@@ -298,7 +298,7 @@ describe("the card of a run", () => {
     expect(pngOnMain()).toEqual(Buffer.from(FAKE_PNG));
     const [title, card] = onMain(MD).split("\n\n");
     expect(title).toBe(`# Night Audit, night of ${NIGHT}`);
-    expect(card).toMatch(new RegExp(String.raw`^!\[Night Audit, night of ${NIGHT}: .+\]\(${NIGHT}\.png\)$`));
+    expect(card).toMatch(new RegExp(String.raw`^!\[Night Audit card of \S+, night of ${NIGHT}: .+\]\(${NIGHT}\.png\)$`));
     expect(existsSync(join(fork.clone.dir, PNG))).toBe(false);
     forget("report-");
     // Other bytes on another machine do not make another commit.
@@ -343,7 +343,9 @@ describe("the card of a run", () => {
     const url = `https://raw.githubusercontent.com/acme/shop/${reportCommit()}/reports/${NIGHT}.png`;
     expect(post?.blocks?.[1]).toEqual({ type: "image", image_url: url, alt_text: expect.stringMatching(/\S/) as string });
     expect(post?.blocks?.[0]).toMatchObject({ type: "header" });
-    expect(onMain(MD)).toContain(`${CARD_LINE}${(post?.blocks?.[1] as { alt_text: string }).alt_text}](${NIGHT}.png)`);
+    const alt = (post?.blocks?.[1] as { alt_text: string }).alt_text;
+    expect(alt.startsWith(CARD_LINE.slice(2))).toBe(true);
+    expect(onMain(MD)).toContain(`![${alt}](${NIGHT}.png)`);
   });
 
   it("takes the commit from the ledger when the report was committed by an earlier run", async () => {

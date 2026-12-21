@@ -1,5 +1,13 @@
 # Decisions
 
+## T102: The timeout test does not depend on the machine's speed
+
+- Cause: a step of the mutmut session that started after the deadline, or ended after it (a late timer, or
+  a failure after the time was up), did not count as a timeout, so the session tried mutmut again and the
+  fake, which hangs only once, let the call resolve `tested`; every step now rejects as timed out once the
+  time is up, and the tests use a hang that never ends and move the adapter's `performance.now()` instead
+  of relying on the machine's speed.
+
 ## T101: Replay refuses a start commit the repository does not have
 
 - `listUpstream` checks the start commit only while no commit after it has a `<sha>:replay` step in the

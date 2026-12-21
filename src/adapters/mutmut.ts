@@ -115,12 +115,14 @@ class MutmutSession {
   readonly #run: MutmutRun;
   readonly #files: readonly FileRanges[];
   readonly #copy: string;
+  readonly #timeoutMs: number;
   readonly #deadline: number;
 
   constructor(run: MutmutRun, files: readonly FileRanges[], timeoutMs: number) {
     this.#run = run;
     this.#files = files;
     this.#copy = join(run.workDir, "repo");
+    this.#timeoutMs = timeoutMs;
     // The monotonic clock, as the child process timeouts use: the wall clock can be set back meanwhile.
     this.#deadline = performance.now() + timeoutMs;
   }
@@ -148,10 +150,28 @@ class MutmutSession {
     await writeFile(join(this.#copy, "pyproject.toml"), mutmutConfig(pyproject, { sources, others, changed }, settings));
   }
 
-  #python(label: string, args: readonly string[]): Promise<string> {
+  /** The error of a step when the time is up: the step's own timeout, or a new one. */
+  #timeUp(label: string, cause?: unknown): CommandError {
+    if (cause instanceof CommandError && cause.timedOut) return cause;
+    return new CommandError(label, `timed out after ${String(this.#timeoutMs)} ms`, "", "", true);
+  }
+
+  /**
+   * Runs a step within the time that is left. Whichever step uses up the time, it fails as timed out: also
+   * when the time was up before it started, or when it ended late, for example because its timer fired late.
+   */
+  async #python(label: string, args: readonly string[]): Promise<string> {
     const { repo, env } = this.#run;
-    const timeoutMs = Math.max(1, Math.ceil(this.#deadline - performance.now()));
-    return runCommand(venvPython(repo), args, { label, timeoutMs, cwd: this.#copy, env });
+    const left = this.#deadline - performance.now();
+    if (left <= 0) throw this.#timeUp(label);
+    let stdout: string;
+    try {
+      stdout = await runCommand(venvPython(repo), args, { label, timeoutMs: Math.ceil(left), cwd: this.#copy, env });
+    } catch (error) {
+      throw this.timedOut ? this.#timeUp(label, error) : error;
+    }
+    if (this.timedOut) throw this.#timeUp(label);
+    return stdout;
   }
 
   async #helper(name: string, input: unknown): Promise<unknown> {

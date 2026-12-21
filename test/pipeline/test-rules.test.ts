@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FixCheckout } from "../../src/pipeline/fix-checkout.ts";
-import { describeTestProblems } from "../../src/pipeline/test-rules.ts";
+import {
+  describeTestProblems,
+  REFUSED_PYTHON_CODE,
+  REFUSED_SCRIPT_CODE,
+  type TestProblem,
+} from "../../src/pipeline/test-rules.ts";
 import { TempRepo } from "../git/temp-repo.ts";
 import { FakeAdapter } from "./world.ts";
 
@@ -16,13 +21,18 @@ function writeAll(files: Record<string, string | Buffer>): void {
   for (const [path, contents] of Object.entries(files)) repo.write(path, contents);
 }
 
+/** A problem as one string: refused code in brackets before the line. */
+function show({ where, construct }: TestProblem): string {
+  return construct === undefined ? where : `[${construct}] ${where}`;
+}
+
 /** Commits `before`, lets `change` work on it and returns what `changedTests` says. */
 async function problemsAfter(before: Record<string, string | Buffer>, change: () => void): Promise<string[]> {
   writeAll(before);
   const base = repo.commit("base");
   const checkout = await FixCheckout.prepare(repo.git, new FakeAdapter(repo.dir), base);
   change();
-  return checkout.changedTests(repo.commit("change"));
+  return (await checkout.changedTests(repo.commit("change"))).map(show);
 }
 
 function edit(path: string, before: string, after: string): Promise<string[]> {
@@ -93,27 +103,37 @@ describe("changes to existing TypeScript tests", () => {
     expect(await edit("test/a.test.ts", TS, after)).toEqual([`test/a.test.ts: ${line}`]);
   });
 
+  const SKIPS = ".skip, .skipIf, .runIf, .todo, .only, .fails or .failing";
+
   it.each([
-    'it.skip("b", () => {});',
-    'it.skipIf(slow)("b", () => {});',
-    'it.runIf(slow)("b", () => {});',
-    'it.todo("b");',
-    'describe.only("b", () => {});',
-    'it.fails("b", () => {});',
-    'it.failing("b", () => {});',
-    'xit("b", () => {});',
-    'xtest("b", () => {});',
-    'xdescribe("b", () => {});',
-    "return;",
-    "if (slow) return",
-    "if (false) {",
-    "if (0) {",
-    'vi.mock("../src/a.ts");',
-    'jest.mock("../src/a.ts");',
-    'vi.doMock("../src/a.ts");',
-    'vi.stubGlobal("fetch", a);',
-  ])("refuses the new line %s", async (line) => {
-    expect(await edit("test/a.test.ts", TS, `${TS}${line}\n`)).toEqual([`test/a.test.ts: ${line}`]);
+    ['it.skip("b", () => {});', SKIPS],
+    ['it.skipIf(slow)("b", () => {});', SKIPS],
+    ['it.runIf(slow)("b", () => {});', SKIPS],
+    ['it.todo("b");', SKIPS],
+    ['describe.only("b", () => {});', SKIPS],
+    ['it.fails("b", () => {});', SKIPS],
+    ['it.failing("b", () => {});', SKIPS],
+    ['xit("b", () => {});', "xit, xtest or xdescribe"],
+    ['xtest("b", () => {});', "xit, xtest or xdescribe"],
+    ['xdescribe("b", () => {});', "xit, xtest or xdescribe"],
+    ["return;", "an early return"],
+    ["if (slow) return", "an early return"],
+    ["if (false) {", "if (false) or if (0)"],
+    ["if (0) {", "if (false) or if (0)"],
+    ['vi.mock("../src/a.ts");', "vi.mock or jest.mock"],
+    ['jest.mock("../src/a.ts");', "vi.mock or jest.mock"],
+    ['vi.doMock("../src/a.ts");', "vi.doMock or jest.doMock"],
+    ['vi.stubGlobal("fetch", a);', "vi.stubGlobal"],
+  ])("refuses the new line %s", async (line, construct) => {
+    expect(await edit("test/a.test.ts", TS, `${TS}${line}\n`)).toEqual([`[${construct}] test/a.test.ts: ${line}`]);
+  });
+
+  it("tells a refused new line from a changed old one", async () => {
+    const after = `${swap(TS, "toBe(y)", "toBeDefined()")}vi.stubGlobal("process", undefined);\n`;
+    expect(await edit("test/a.test.ts", TS, after)).toEqual([
+      "test/a.test.ts: expect(a(x)).toBe(y);",
+      '[vi.stubGlobal] test/a.test.ts: vi.stubGlobal("process", undefined);',
+    ]);
   });
 
   it("allows a forbidden word that was there before", async () => {
@@ -153,20 +173,23 @@ describe("changes to existing Python tests", () => {
     expect(await edit("test/test_a.py", PY, after)).toEqual([`test/test_a.py: ${line}`]);
   });
 
+  const PYTEST = "pytest.skip, pytest.xfail or pytest.importorskip";
+  const MARK = "pytest.mark.skip, pytest.mark.skipif or pytest.mark.xfail";
+
   it.each([
-    'pytest.skip("slow")',
-    "pytest.xfail()",
-    'np = pytest.importorskip("numpy")',
-    "@pytest.mark.skip",
-    "@pytest.mark.skipif(slow)",
-    "@pytest.mark.xfail",
-    "pytestmark = []",
-    "__test__ = 0",
-    "return",
-    "if slow: return  # later",
-    "if False:",
-  ])("refuses the new line %s", async (line) => {
-    expect(await edit("test/test_a.py", PY, `${PY}        ${line}\n`)).toEqual([`test/test_a.py: ${line}`]);
+    ['pytest.skip("slow")', PYTEST],
+    ["pytest.xfail()", PYTEST],
+    ['np = pytest.importorskip("numpy")', PYTEST],
+    ["@pytest.mark.skip", MARK],
+    ["@pytest.mark.skipif(slow)", MARK],
+    ["@pytest.mark.xfail", MARK],
+    ["pytestmark = []", "pytestmark"],
+    ["__test__ = 0", "__test__"],
+    ["return", "an early return"],
+    ["if slow: return  # later", "an early return"],
+    ["if False:", "if False"],
+  ])("refuses the new line %s", async (line, construct) => {
+    expect(await edit("test/test_a.py", PY, `${PY}        ${line}\n`)).toEqual([`[${construct}] test/test_a.py: ${line}`]);
   });
 });
 
@@ -206,8 +229,36 @@ describe("changes to whole files", () => {
 });
 
 describe("describeTestProblems", () => {
+  const changed = (where: string): TestProblem => ({ where });
+  const stub = { where: "test/path.test.ts: vi.stubGlobal(\"process\", undefined);", construct: "vi.stubGlobal" };
+
   it("lists the first five", () => {
-    expect(describeTestProblems(["a: 1"])).toBe("Tirion changed existing tests: a: 1");
-    expect(describeTestProblems(["1", "2", "3", "4", "5", "6", "7"])).toBe("Tirion changed existing tests: 1, 2, 3, 4, 5 and 2 more");
+    expect(describeTestProblems([changed("a: 1")])).toBe("Tirion changed existing tests: a: 1");
+    expect(describeTestProblems(["1", "2", "3", "4", "5", "6", "7"].map(changed))).toBe(
+      "Tirion changed existing tests: 1, 2, 3, 4, 5 and 2 more",
+    );
+  });
+
+  it("names refused code in new lines", () => {
+    expect(describeTestProblems([stub])).toBe(
+      'Tirion used vi.stubGlobal, which new tests may not use: test/path.test.ts: vi.stubGlobal("process", undefined);',
+    );
+  });
+
+  it("lists changed tests and refused code together, five lines in all", () => {
+    const skip = { where: "b: it.skip", construct: "it.skip" };
+    expect(describeTestProblems([stub, changed("a: 1"), skip])).toBe(
+      "Tirion changed existing tests: a: 1; " +
+        `Tirion used vi.stubGlobal, which new tests may not use: ${stub.where}; ` +
+        "Tirion used it.skip, which new tests may not use: b: it.skip",
+    );
+    const many = [stub, ...["1", "2", "3", "4", "5"].map(changed)];
+    expect(describeTestProblems(many)).toBe("Tirion changed existing tests: 1, 2, 3, 4, 5 and 1 more");
+  });
+});
+
+describe("refused code", () => {
+  it.each([REFUSED_SCRIPT_CODE, REFUSED_PYTHON_CODE])("describes every pattern", ({ patterns, descriptions }) => {
+    expect(descriptions).toHaveLength(patterns.length);
   });
 });

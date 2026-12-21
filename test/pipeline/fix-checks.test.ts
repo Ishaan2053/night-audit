@@ -4,6 +4,7 @@ import { parseConfig } from "../../src/config/schema.ts";
 import type { FixCheckout } from "../../src/pipeline/fix-checkout.ts";
 import { checkReadyFix, type ReadyFix } from "../../src/pipeline/fix-checks.ts";
 import type { FixJob } from "../../src/pipeline/fixer.ts";
+import type { TestProblem } from "../../src/pipeline/test-rules.ts";
 import { Meter } from "../../src/pipeline/meter.ts";
 import type { StageContext, StageResults } from "../../src/pipeline/types.ts";
 import { FakeClock } from "../replay/fork.ts";
@@ -19,7 +20,7 @@ function mutant(line: number, status: Mutant["status"]): Mutant {
 interface Found {
   paths?: string[];
   outside?: string[];
-  changedTests?: string[];
+  changedTests?: TestProblem[];
   failed?: TestCase[];
   lost?: string[];
   mutants?: Mutant[];
@@ -84,8 +85,16 @@ describe("checkReadyFix", () => {
   });
 
   it("refuses a loosened test", async () => {
-    const job = jobFor({ changedTests: ["test/old.test.ts: 3"] });
+    const job = jobFor({ changedTests: [{ where: "test/old.test.ts: 3" }] });
     expect(await checkReadyFix(job, TESTS, "h2")).toEqual({ ok: false, reason: "Tirion changed existing tests: test/old.test.ts: 3" });
+  });
+
+  it("names refused code in new tests", async () => {
+    const job = jobFor({ changedTests: [{ where: "test/new.test.ts: vi.stubGlobal(a)", construct: "vi.stubGlobal" }] });
+    expect(await checkReadyFix(job, TESTS, "h2")).toEqual({
+      ok: false,
+      reason: "Tirion used vi.stubGlobal, which new tests may not use: test/new.test.ts: vi.stubGlobal(a)",
+    });
   });
 
   it("refuses a change that loses a kill", async () => {

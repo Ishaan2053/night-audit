@@ -100,3 +100,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T97 | Reports say what made them | 2026-12-19 18:42:04 | sess_94ee9e92525b4560 | 1 |
 | T98 | Tool caches never go into a fix | 2026-12-20 19:07:33 | sess_e09797eebb78cbee | 1 |
 | T99 | The analyst reads coverage again | 2026-12-21 07:14:58 | sess_2678613c35a6d9a5 | 1 |
+| T100 | Tirion knows which test tools are refused | 2026-12-21 07:34:35 | sess_e4a98f7c67a7848a | 1 |

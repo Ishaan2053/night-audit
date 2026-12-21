@@ -7,11 +7,27 @@ import { modelTriage, triageOf, type Triage } from "../agents/triage.ts";
 import type { LineRange } from "../git/diff.ts";
 import type { FailedCheck, GateFailure } from "../pipeline/gate-failure.ts";
 import type { GateCondition } from "../sonar/client.ts";
+import { REFUSED_PYTHON_CODE, REFUSED_SCRIPT_CODE, type RefusedCode } from "../pipeline/test-rules.ts";
 import type { IssueLocation, SonarIssue, TouchedFile } from "../sonar/issues.ts";
+
+/** One rule per language, from the same list that refuses the lines afterwards. */
+function refusedCodeRule(language: string, { descriptions }: RefusedCode, instead: string): string {
+  return `New ${language} test lines are refused if they use: ${[...new Set(descriptions)].join("; ")}. ${instead}`;
+}
+
+export const REFUSED_CODE_RULES: readonly string[] = [
+  refusedCodeRule(
+    "TypeScript and JavaScript",
+    REFUSED_SCRIPT_CODE,
+    "To test code that reads `process` or another global at import time, set the property with `Object.defineProperty` and restore it in `finally`.",
+  ),
+  refusedCodeRule("Python", REFUSED_PYTHON_CODE, "To replace a global or an attribute, use the `monkeypatch` fixture."),
+];
 
 const COMMON_RULES = [
   "Never weaken a test: do not delete, skip or rename tests, and do not remove or loosen assertions.",
   "In test files that already exist, only add lines. Put new cases at the end of a table: the ids of tests can contain the position. The only line you may change is an import that needs more names.",
+  ...REFUSED_CODE_RULES,
   "Do not change configuration, dependencies, lockfiles or CI workflows.",
   "Do not commit, push, switch branches or open pull requests. Leave your changes in the working tree.",
   "Do not ask questions and do not use the network. If you cannot finish, say why and stop.",

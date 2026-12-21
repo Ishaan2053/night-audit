@@ -1,5 +1,9 @@
 # Decisions
 
+## T100: Tirion knows which test tools are refused
+
+- The refused test constructs live once in `src/pipeline/test-rules.ts` as patterns with a description at the same index; the Tirion prompts list the descriptions (one line per language), and a refused added line parks with `Tirion used <construct>, which new tests may not use` instead of "changed existing tests", which stays for removed, changed, hidden or replaced old lines.
+
 ## T99: The analyst reads coverage again
 
 - The live input schema of `get_file_coverage_details` (from `tools/list` of the SonarQube Cloud MCP server,

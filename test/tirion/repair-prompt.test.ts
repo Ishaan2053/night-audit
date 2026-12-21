@@ -39,6 +39,8 @@ describe("repairPrompt", () => {
     expect(prompt).toContain('- "new_coverage" is "10", the threshold is "80"\n');
     expect(prompt).toContain('- "src/cart.ts" line 4: typescript:S3776 (CRITICAL CODE_SMELL): "Too complex."\n');
     expect(prompt).toContain("- money math\n");
+    expect(prompt).toContain("vi.stubGlobal");
+    expect(prompt).toContain("pytest.skip");
   });
 
   it("quotes a log as JSON, so that it cannot start a section or a rule", () => {

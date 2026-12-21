@@ -41,6 +41,25 @@ describe("killMutantsPrompt", () => {
     expect(prompt).toContain("do not edit it to pass");
   });
 
+  it("lists the refused test code per language, one line each", () => {
+    const prompt = killMutantsPrompt({ mutants: [mutant()], adapter });
+    const script = prompt.split("\n").filter((line) => line.startsWith("- New TypeScript and JavaScript test lines"));
+    const python = prompt.split("\n").filter((line) => line.startsWith("- New Python test lines"));
+    expect(script).toHaveLength(1);
+    expect(python).toHaveLength(1);
+    for (const construct of ["vi.stubGlobal", "vi.mock or jest.mock", ".only", "an early return", "if (false) or if (0)"]) {
+      expect(script[0]).toContain(construct);
+    }
+    expect(script[0]).toContain("set the property with `Object.defineProperty` and restore it in `finally`");
+    expect(script[0]?.split("an early return")).toHaveLength(2);
+    for (const construct of ["pytest.skip", "pytest.mark.xfail", "pytestmark", "__test__", "if False"]) {
+      expect(python[0]).toContain(construct);
+    }
+    expect(fixIssuesPrompt({ issues: [issue], files: [{ path: "src/cart.ts", ranges: [{ start: 4, end: 4 }] }] })).toContain(
+      "vi.stubGlobal",
+    );
+  });
+
   it("names the parts that must never break, if any", () => {
     const job = { mutants: [mutant()], adapter };
     expect(killMutantsPrompt({ ...job, mustNeverBreak: ["money math"] })).toContain("never break\n\n- money math");

@@ -3,7 +3,7 @@ import type { Baseline, FileRanges, RepoAdapter, TestCase, TestRun } from "../ad
 import type { Git } from "../git/command.ts";
 import { diffFiles, diffText, touchedPaths, type FileText, type LineRange } from "../git/diff.ts";
 import { resolveCommit } from "../git/remote.ts";
-import { testProblems } from "./test-rules.ts";
+import { testProblems, type TestProblem } from "./test-rules.ts";
 
 async function untrackedFiles(worktree: Git): Promise<string[]> {
   const stdout = await worktree.run(["ls-files", "--others", "--exclude-standard", "-z"]);
@@ -132,7 +132,7 @@ export class FixCheckout {
    * What was done to the tests of the base other than adding to them, as `file: line`. Tests that
    * Tirion added itself are not in the base, so a later attempt may rewrite them.
    */
-  async changedTests(head: string): Promise<string[]> {
+  async changedTests(head: string): Promise<TestProblem[]> {
     const files = await diffText(this.worktree, this.#base, head);
     const oldText = async ({ path, status }: FileText): Promise<string> =>
       status === "modified" && path.endsWith(".py") ? this.worktree.run(["cat-file", "blob", `${this.#base}:${path}`]) : "";

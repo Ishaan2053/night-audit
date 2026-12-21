@@ -8,10 +8,73 @@ interface ImportStatement {
   names: string[];
 }
 
+/**
+ * Code that new test lines may not contain, because it can switch tests off or replace what they
+ * test. `descriptions` name the patterns, at the same index, for prompts and reasons.
+ */
+export interface RefusedCode {
+  patterns: readonly RegExp[];
+  descriptions: readonly string[];
+}
+
+const EARLY_RETURN = "an early return";
+
+export const REFUSED_SCRIPT_CODE: RefusedCode = {
+  patterns: [
+    /\.\s*(?:skip|skipIf|runIf|todo|only|fails|failing)\b/,
+    /\bx(?:it|test|describe)\b/,
+    /\breturn\s*;/,
+    // Without a semicolon, the end of the line ends the statement too.
+    /(?:^|[;{})]|\belse)\s*return\s*(?:$|\}|\/\/)/,
+    /\bif\s*\(\s*(?:false|0)\s*\)/,
+    /\b(?:vi|jest)\s*\.\s*mock\b/,
+    /\bdoMock\b/,
+    /\bstubGlobal\b/,
+  ],
+  descriptions: [
+    ".skip, .skipIf, .runIf, .todo, .only, .fails or .failing",
+    "xit, xtest or xdescribe",
+    EARLY_RETURN,
+    EARLY_RETURN,
+    "if (false) or if (0)",
+    "vi.mock or jest.mock",
+    "vi.doMock or jest.doMock",
+    "vi.stubGlobal",
+  ],
+};
+
+export const REFUSED_PYTHON_CODE: RefusedCode = {
+  patterns: [
+    /\bpytest\s*\.\s*(?:skip|xfail|importorskip)\b/,
+    /\bmark\s*\.\s*(?:skip|skipif|xfail)\b/,
+    /\bpytestmark\b/,
+    /\b__test__\b/,
+    /(?:^|[:;])\s*return\s*(?:$|[;#])/,
+    /\bif\s*\(?\s*False\b/,
+  ],
+  descriptions: [
+    "pytest.skip, pytest.xfail or pytest.importorskip",
+    "pytest.mark.skip, pytest.mark.skipif or pytest.mark.xfail",
+    "pytestmark",
+    "__test__",
+    EARLY_RETURN,
+    "if False",
+  ],
+};
+
+/**
+ * A line that Tirion should not have written, as `file: line`. `construct` describes refused code in
+ * an added line; without it, existing tests were removed or changed.
+ */
+export interface TestProblem {
+  where: string;
+  construct?: string;
+}
+
 /** What has to be known about a language to judge changed test code. */
 interface Language {
   /** Added lines that can switch tests off or replace what they test. */
-  forbidden: readonly RegExp[];
+  refused: RefusedCode;
   importStart: RegExp;
   lineComment: RegExp;
   /** Reads a whole import statement on one line. Undefined when it is not complete. */
@@ -73,16 +136,7 @@ function redefinedTests(added: readonly string[], before: string): string[] {
 }
 
 const SCRIPT: Language = {
-  forbidden: [
-    /\.\s*(?:skip|skipIf|runIf|todo|only|fails|failing)\b/,
-    /\bx(?:it|test|describe)\b/,
-    /\breturn\s*;/,
-    // Without a semicolon, the end of the line ends the statement too.
-    /(?:^|[;{})]|\belse)\s*return\s*(?:$|\}|\/\/)/,
-    /\bif\s*\(\s*(?:false|0)\s*\)/,
-    /\b(?:vi|jest)\s*\.\s*mock\b/,
-    /\b(?:doMock|stubGlobal)\b/,
-  ],
+  refused: REFUSED_SCRIPT_CODE,
   importStart: /^\s*import\b(?!\s*[.(])/,
   lineComment: /(?:^|\s)\/\/.*$/,
   parseImport: parseScriptImport,
@@ -90,14 +144,7 @@ const SCRIPT: Language = {
 };
 
 const PYTHON: Language = {
-  forbidden: [
-    /\bpytest\s*\.\s*(?:skip|xfail|importorskip)\b/,
-    /\bmark\s*\.\s*(?:skip|skipif|xfail)\b/,
-    /\bpytestmark\b/,
-    /\b__test__\b/,
-    /(?:^|[:;])\s*return\s*(?:$|[;#])/,
-    /\bif\s*\(?\s*False\b/,
-  ],
+  refused: REFUSED_PYTHON_CODE,
   importStart: /^\s*(?:from\s+\S+\s+)?import\b/,
   lineComment: /#.*$/,
   parseImport: parsePythonImport,
@@ -180,14 +227,41 @@ function compare(removed: readonly string[], added: readonly string[]): { missin
   return { missing, fresh: [...fresh, added.slice(next)] };
 }
 
-function hunkProblems(hunk: Hunk, before: string, language: Language | undefined): string[] {
-  if (language === undefined) return compare(hunk.removed, hunk.added).missing;
+/** A problem before the file is known: the line and, for refused code, what it is. */
+type LineProblem = [line: string, construct?: string];
+
+function refusedConstruct(line: string, { patterns, descriptions }: RefusedCode): string | undefined {
+  const index = patterns.findIndex((pattern) => pattern.test(line));
+  return index === -1 ? undefined : descriptions[index];
+}
+
+function freshProblems(lines: readonly string[], before: string, language: Language): LineProblem[] {
+  const refused = lines.flatMap((line): LineProblem[] => {
+    const construct = refusedConstruct(line, language.refused);
+    return construct === undefined ? [] : [[line, construct]];
+  });
+  // Lines that hide or replace old tests change them.
+  return [...refused, ...language.inContext(lines, before).map((line): LineProblem => [line])];
+}
+
+function hunkProblems(hunk: Hunk, before: string, language: Language | undefined): LineProblem[] {
+  if (language === undefined) return compare(hunk.removed, hunk.added).missing.map((line) => [line]);
   const { missing, fresh } = compare(withoutExtendedImports(hunk, language), hunk.added);
-  const refused = fresh.flatMap((lines) => [
-    ...lines.filter((line) => language.forbidden.some((pattern) => pattern.test(line))),
-    ...language.inContext(lines, before),
-  ]);
-  return [...missing, ...refused];
+  return [...missing.map((line): LineProblem => [line]), ...fresh.flatMap((lines) => freshProblems(lines, before, language))];
+}
+
+function placed(path: string, [line, construct]: LineProblem): TestProblem {
+  const where = `${path}: ${line.trim().slice(0, MAX_LINE_LENGTH) || "(empty line)"}`;
+  return construct === undefined ? { where } : { where, construct };
+}
+
+/** Each problem once. A line that is both missing and refused counts as refused. */
+function distinct(problems: readonly TestProblem[]): TestProblem[] {
+  const byWhere = new Map<string, TestProblem>();
+  for (const problem of problems) {
+    if (byWhere.get(problem.where)?.construct === undefined) byWhere.set(problem.where, problem);
+  }
+  return [...byWhere.values()];
 }
 
 const SETUP_FILE = /(?:^|[/._-])(?:global-?)?setup(?:-?(?:tests?|files?|env|vitest|jest))?\.[cm]?[jt]sx?$/i;
@@ -198,26 +272,40 @@ function isSharedSetup(path: string): boolean {
 }
 
 /**
- * What a diff does to the tests that were there before, as `file: line`. Empty when it only adds to
- * them. `before` is the old text of the file; only the rules for Python need it.
+ * What a diff does to the tests that were there before, and refused code in its new test lines.
+ * Empty when it only adds to them. `before` is the old text of the file; only the rules for Python need it.
  */
-export function testProblems(file: FileText, before: string, adapter: TestPaths): string[] {
+export function testProblems(file: FileText, before: string, adapter: TestPaths): TestProblem[] {
   const { path, previousPath = path, status, hunks, isBinary } = file;
   if (status === "added") {
-    return adapter.isTestPath(path) && isSharedSetup(path) ? [`${path}: new setup for other tests`] : [];
+    return adapter.isTestPath(path) && isSharedSetup(path) ? [{ where: `${path}: new setup for other tests` }] : [];
   }
   if (!adapter.isTestPath(previousPath)) return [];
-  if (status === "deleted") return [`${path}: deleted`];
-  if (status === "renamed") return [`${previousPath}: renamed to ${path}`];
-  if (isBinary) return [`${path}: binary`];
+  if (status === "deleted") return [{ where: `${path}: deleted` }];
+  if (status === "renamed") return [{ where: `${previousPath}: renamed to ${path}` }];
+  if (isBinary) return [{ where: `${path}: binary` }];
   const language = languageOf(path);
-  const lines = new Set(hunks.flatMap((hunk) => hunkProblems(hunk, before, language)));
-  return [...lines].map((line) => `${path}: ${line.trim().slice(0, MAX_LINE_LENGTH) || "(empty line)"}`);
+  return distinct(hunks.flatMap((hunk) => hunkProblems(hunk, before, language)).map((problem) => placed(path, problem)));
 }
 
-/** The reason to refuse a change with these problems. */
-export function describeTestProblems(problems: readonly string[]): string {
+function headline(construct: string | undefined): string {
+  return construct === undefined ? "Tirion changed existing tests" : `Tirion used ${construct}, which new tests may not use`;
+}
+
+/**
+ * The reason to refuse a change with these problems: changed tests first, then each refused
+ * construct. At most `MAX_LISTED` lines are listed in all.
+ */
+export function describeTestProblems(problems: readonly TestProblem[]): string {
+  const groups = new Map<string | undefined, string[]>([[undefined, []]]);
+  for (const { where, construct } of problems) groups.set(construct, [...(groups.get(construct) ?? []), where]);
+  let left = MAX_LISTED;
+  const parts: string[] = [];
+  for (const [construct, lines] of groups) {
+    const listed = lines.slice(0, left);
+    left -= listed.length;
+    if (listed.length > 0) parts.push(`${headline(construct)}: ${listed.join(", ")}`);
+  }
   const more = problems.length - MAX_LISTED;
-  const listed = problems.slice(0, MAX_LISTED).join(", ");
-  return `Tirion changed existing tests: ${listed}${more > 0 ? ` and ${String(more)} more` : ""}`;
+  return `${parts.join("; ")}${more > 0 ? ` and ${String(more)} more` : ""}`;
 }

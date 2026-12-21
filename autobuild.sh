@@ -27,6 +27,7 @@
 #
 # Settings (environment variables):
 #   TIRION_BIN                 tirion executable                    [tirion]
+#   AUTOBUILD_MODEL            model that Tirion builds with; "" for Tirion's saved setting  [claude-opus-5-6]
 #   AUTOBUILD_TICKETS          tickets file                         [TICKETS.md]
 #   AUTOBUILD_MAIN             main branch                          [main]
 #   AUTOBUILD_TIMEOUT          seconds per Tirion run               [2700]
@@ -51,6 +52,7 @@
 set -Eeuo pipefail
 
 TIRION_BIN="${TIRION_BIN:-tirion}"
+MODEL="${AUTOBUILD_MODEL-claude-opus-5-6}"
 TICKETS_FILE="${AUTOBUILD_TICKETS:-TICKETS.md}"
 MAIN="${AUTOBUILD_MAIN:-main}"
 TIMEOUT="${AUTOBUILD_TIMEOUT:-2700}"
@@ -123,6 +125,7 @@ run_tirion() {
   out="$LOGS/$id.$label.json"; err="$LOGS/$id.$label.stderr"
   local args=(--prompt "@$prompt" --mode build --format result-json
               --timeout "$TIMEOUT" --prompt-permission-mode "$PERMISSION")
+  [[ -n "$MODEL" ]] && args+=(--build-base-model "$MODEL")
   [[ -n "$SID" ]] && args+=(--resume "$SID")
   if [[ "$ALLOW_NET" == "all" ]]; then args+=(--allow-network)
   elif [[ -n "$ALLOW_NET" ]]; then args+=("--allow-network=$ALLOW_NET"); fi

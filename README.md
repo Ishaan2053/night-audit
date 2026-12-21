@@ -228,8 +228,8 @@ The demo uses three forks ([docs/FORKS.md](docs/FORKS.md)): `unjs/ufo`, `python-
 - **Claude Code** planned the second and later phases (`TICKETS.md` from T21, `docs/ROADMAP.md`) and operated
   the build, the rehearsals and the official run, with its own scripts under `.autobuild/` (not in the repository).
   It wrote the operator's records: the results in `docs/ACCEPTANCE.md`, `docs/FORKS.md`, `docs/DEMO.md`,
-  `docs/SUBMISSION.md`, and the reports copied into `reports/`. It wrote no product code or tests. It changed one
-  line of `autobuild.sh` and added `.gitattributes`.
+  `docs/SUBMISSION.md`, and the reports copied into `reports/`. It wrote no product code or tests. It made two small
+  changes to `autobuild.sh` (one line, and the setting for Tirion's model) and added `.gitattributes`.
 
 ## Licence
 

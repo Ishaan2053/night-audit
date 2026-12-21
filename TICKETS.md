@@ -1933,6 +1933,62 @@ Docs: `docs/DECISIONS.md`, two sentences: what happened on pathe and why caches 
 
 Done when a CI repair in which Tirion runs pnpm, npm or pytest commits only the files of the fix.
 
+## T99 · The analyst reads coverage again
+Kind: agent
+Needs: T98
+Verify: `timeout 1200 pnpm check`
+
+In the official run (ufo, Dec 21) every call of the analyst's `sonar_coverage` tool failed: "Tool (get_file_coverage_details) input validation failed: ... property 'from' is not defined in the schema and the schema does not allow additional properties, ... property 'to' ...". `src/agents/sonar-tools.ts` adds `from` and `to` (`changedSpan`) to the request. The live input schema of `get_file_coverage_details` is `{ key: string (required), branch?: string, pullRequest?: string }` with `additionalProperties: false`, read from `tools/list` of https://api.sonarcloud.io/mcp on Dec 21. A call with only `key` and `branch` works and returns JSON text like:
+
+```json
+{ "fileKey": "ishaan2053_ufo:src/utils.ts", "filePath": "src/utils.ts",
+  "summary": { "totalLines": 776, "coverableLines": 184, "coveredLines": 182, "uncoveredLines": 2,
+               "lineCoveragePercent": 98.9, "totalConditions": 160, "coveredConditions": 152,
+               "uncoveredConditions": 8, "branchCoveragePercent": 95.0 },
+  "uncoveredLines": [ { "lineNumber": 645 }, { "lineNumber": 657 } ],
+  "partiallyConditionalLines": [ { "lineNumber": 199, "totalConditions": 2, "coveredConditions": 1, "uncoveredConditions": 1 } ] }
+```
+
+- The request is `{ key, branch }` only. Remove `changedSpan`.
+- The tool keeps the answer about the changed lines: parse the text as JSON and return a short text with the file's summary (line and branch coverage in percent) and only the uncovered lines and partly covered lines inside the commit's changed ranges of that file (`FileRanges.ranges`), with their numbers; then "N other uncovered lines outside the change" when there are any. When the text is not JSON of this shape, return it as it is (cut as now). Never throw on an unexpected shape.
+- The other three tools are unchanged; check their requests against the schemas: `show_rule {key}`, `get_duplications {key, branch?, pullRequest?}`, `search_sonar_issues_in_projects {projectKeys?, branch?, impactSoftwareQualities?, pageSize?, ...}` all with `additionalProperties: false`.
+- Unit tests with a fake MCP: the request has no `from` or `to`; the answer above with a change at lines 640-650 lists 645 and 644 (partly) but not 657 or 199, and says 1 other uncovered line; a change with no uncovered line says so; non-JSON text is passed on; an `isError` result still throws as now.
+
+Docs: `docs/DECISIONS.md`, two sentences (the schema and why the filtering is done on our side); the official run's open point in `docs/ACCEPTANCE.md` stays until a live run shows it.
+
+Done when `sonar_coverage` sends only the fields the server accepts and answers with the coverage of the changed lines.
+
+## T100 · Tirion knows which test tools are refused
+Kind: agent
+Needs: T99
+Verify: `timeout 1200 pnpm check`
+
+On pathe (Dec 20) two good test fixes were parked with "Tirion changed existing tests: test/path.test.ts: vi.stubGlobal("process", undefined);". Tirion had only added a new `describe` block, but used `vi.stubGlobal`, which `src/pipeline/test-rules.ts` refuses in added lines (`forbidden` of `SCRIPT`: skips, `.only`, `vi.mock`/`jest.mock`, `doMock`, `stubGlobal`, early `return`, `if (false)`; for Python: `pytest.skip`, `xfail`, `pytestmark`, ...). The prompts in `src/tirion/prompts.ts` never say so, and the reason names the wrong rule.
+
+- `src/tirion/prompts.ts`: the shared test rules say, per language, which constructs are refused in new test lines, generated from the same `forbidden` list (export a short human description next to each pattern, e.g. `vi.mock or jest.mock`, `vi.stubGlobal`), and what to do instead in one sentence: "To test code that reads `process` or another global at import time, set the property with `Object.defineProperty` and restore it in `finally`." Keep it short: one line per language.
+- `src/pipeline/test-rules.ts`: a refused construct in an added line gets its own reason: `Tirion used vi.stubGlobal, which new tests may not use: test/path.test.ts: <line>`. "Tirion changed existing tests" stays for removed or changed lines. When both happen, both are listed. `describeTestProblems` keeps its limit of listed lines.
+- The repair prompt that follows a refusal (if any) names the refused construct.
+- Unit tests: the prompt lists the refused constructs for TypeScript and Python; an added `vi.stubGlobal` line gives the new reason; a removed line still gives "changed existing tests"; both together; the patterns and their descriptions have the same length.
+
+Docs: `docs/DECISIONS.md`, one sentence.
+
+Done when Tirion is told the refused test constructs before it writes tests, and a refusal names the construct.
+
+## T101 · Replay refuses a start commit the repository does not have
+Kind: agent
+Needs: T100
+Verify: `timeout 1200 pnpm check`
+
+`nightaudit replay --from <sha>` feeds the commits after `<sha>`, so `<sha>` itself must already be in the repository. On pathe (Dec 20) the replay was started with `--from 7534c0c` while `main` was at its parent `c885fe6`: `7534c0c` was never applied, upstream's own tests failed 40 commits later, `main` turned red and SonarQube stopped analysing. Nothing warned.
+
+- In `src/replay/source.ts` (`listUpstream`), when no commit of this source has been replayed yet (the replay ledger has no `<sha>:replay` key for it), check that the start commit is in `main`: it is an ancestor of `main` (`git merge-base --is-ancestor`), or `main` has a cherry-pick of it (`findCherryPick` in `src/git/cherry-pick.ts`). If neither, fail before any push with: `main does not contain <short from>. --from names the last upstream commit that is already in main; the commits after it are replayed. Did you mean <short parent>, its parent?` (the parent only when the parent is in `main`). `replay --plan` prints the same line as a warning and still prints the plan.
+- A later replay with the saved source is not checked again.
+- Unit tests with a real temporary git repository (as the other replay tests do): `--from` = an ancestor passes; `--from` = a commit not in main fails with the parent suggested; a cherry-picked start commit passes; `--plan` warns; a second replay is not checked.
+
+Docs: `README.md` "Replay mode disclosure", one sentence on what `--from` means; `docs/DECISIONS.md`.
+
+Done when a replay whose start commit is missing from `main` stops at once and names the commit it probably meant.
+
 ## T20 · Official run, video, submission
 Kind: manual
 

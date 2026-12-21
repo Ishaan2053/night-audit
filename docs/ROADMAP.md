@@ -154,3 +154,11 @@ upstream's basename fix never reached the fork and upstream's own tests failed f
 and SonarQube stopped analysing. The window now starts at `c885fe6`. The owner skipped a second pathe rehearsal
 and the 6-hour ufo rehearsal (ufo was rehearsed with two `kill -9` on Dec 17). The one fix before the freeze is
 T98: two CI repairs committed `.pnpm-store/` and were parked.
+
+# Monday Dec 21: T99–T101
+
+After the official run (8 h on ufo, passed), a review of both nights' logs found three bugs, fixed on the spare
+day by the owner's choice: T99 the analyst's coverage tool sent fields the SonarQube MCP server refuses, so no
+brief had coverage; T100 Tirion is not told which test constructs are refused, so good tests were parked with a
+wrong reason; T101 replay accepts a start commit that the repository does not have (what cost the pathe scene).
+Then the pathe SonarQube scene is run again, without a kill.

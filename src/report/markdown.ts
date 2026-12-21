@@ -1,4 +1,5 @@
 import type { NightReport } from "./build.ts";
+import { cardAlt } from "./card.ts";
 import {
   facts,
   isQuiet,
@@ -63,8 +64,7 @@ function section({ title, intro, items, table }: Section): string {
 
 /** The picture of the night. `file` is relative to the report, so the link works wherever the report is. */
 function cardLine(report: NightReport, file: string): string {
-  const alt = `Night Audit, night of ${report.night}: ${headline(report)}`.replaceAll(/[[\]]/g, "");
-  return `![${alt}](${encodeURI(file)})`;
+  return `![${cardAlt(report)}](${encodeURI(file)})`;
 }
 
 /** The notice as a quote, every line of it. */

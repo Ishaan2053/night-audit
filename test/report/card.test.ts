@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { buildReport, type NightReport, type ReportedPull } from "../../src/report/build.ts";
-import { CARD_COLOURS, CARD_HEIGHT, CARD_WIDTH, fitLine, pillOf, renderCardSvg, TITLE_CHARS, wrapText } from "../../src/report/card.ts";
+import {
+  CARD_COLOURS,
+  CARD_HEIGHT,
+  CARD_WIDTH,
+  cardAlt,
+  cardFacts,
+  factRowEnd,
+  fitLine,
+  NAME_Y,
+  pillOf,
+  renderCardSvg,
+  TITLE_CHARS,
+  wrapText,
+} from "../../src/report/card.ts";
 import { renderHtml } from "../../src/report/html.ts";
 import { NO_FONT, svgToPng } from "../../src/report/png.ts";
 import { busyNight, NIGHT } from "./night-ledger.ts";
@@ -53,7 +66,7 @@ describe("renderCardSvg", () => {
     expect(text).toContain("Night of 2026-12-20 · ran 8 h 0 min");
     expect(text).toContain("80% → 99%");
     expect(text).toContain("of mutants caught by the tests");
-    for (const fact of ["54 commits audited", "5 test PRs merged", "0 SonarQube issues open"]) expect(text).toContain(fact);
+    for (const fact of ["54 commits audited", "5 test PRs merged", "0 new SonarQube issues left"]) expect(text).toContain(fact);
     expect(text).toContain("Nothing needs you");
     for (const gone of ["Your agents ship", "bot", "Nothing needs you.", "parked", "suspected"]) expect(text).not.toContain(gone);
   });
@@ -92,8 +105,51 @@ describe("renderCardSvg", () => {
 
   it("shows only the repository, the night and the quiet line on a quiet night", () => {
     const svg = renderCardSvg(buildReport([], NIGHT, [], { repository: "acme/shop" }));
-    expect(words(svg).split("\n").filter((line) => line.trim() !== "")).toEqual(["acme/shop", "Night of 2026-12-18", "Nothing merged. Nothing to audit."]);
+    expect(words(svg).split("\n").filter((line) => line.trim() !== "")).toEqual(["acme/shop", "Night of 2026-12-18", "Nothing merged. Nothing to audit.", "Night Audit"]);
     expect(svg).not.toContain(CARD_COLOURS.green);
+  });
+
+  it.each([
+    ["busy", busy],
+    ["quiet", quiet],
+    ["official", officialRun],
+  ])("names Night Audit small and muted at the bottom right, below the facts, on a %s night", (_name, report) => {
+    const svg = renderCardSvg(report());
+    const name = /<text x="(\d+)" y="(\d+)" text-anchor="end" font-size="(\d+)" font-weight="400" fill="([^"]+)">Night Audit<\/text>/.exec(svg);
+    const [x, y, size] = [name?.[1], name?.[2], name?.[3]].map(Number);
+    expect(name?.[4]).toBe(CARD_COLOURS.muted);
+    expect(CARD_WIDTH - (x ?? 0)).toBeGreaterThanOrEqual(24);
+    expect(CARD_HEIGHT - (y ?? 0)).toBeGreaterThanOrEqual(24);
+    expect(y).toBe(NAME_Y);
+    expect(size).toBeLessThan(24);
+    for (const [, factY] of svg.matchAll(/<text x="\d+" y="(\d+)" font-size="24">/g)) expect(NAME_Y - Number(factY) - (size ?? 0)).toBeGreaterThan(0);
+    expect(svg).not.toContain("<image");
+  });
+
+  it("keeps the row of facts inside the card", () => {
+    const many = { ...officialRun(), issues: { found: 120, confirmed: 0, waiting: 0, before: { closed: 0, open: 0 } } };
+    for (const report of [officialRun(), busy(), many]) expect(factRowEnd(report)).toBeLessThanOrEqual(CARD_WIDTH - 24);
+  });
+
+  it.each([
+    [0, "0 new SonarQube issues left"],
+    [1, "1 new SonarQube issue left"],
+    [2, "2 new SonarQube issues left"],
+  ])("counts %i new SonarQube issues found and not fixed", (left, fact) => {
+    const report = { ...officialRun(), issues: { found: left + 3, confirmed: 3, waiting: 0, before: { closed: 0, open: 5 } } };
+    expect(cardFacts(report).at(-1)).toEqual({ value: left, label: fact.replace(/^\d+ /, "") });
+    expect(words(renderCardSvg(report))).toContain(fact);
+    expect(words(renderCardSvg(report))).not.toContain("open");
+  });
+
+  it("describes the card in its alt text", () => {
+    expect(cardAlt(officialRun())).toBe("Night Audit card of acme/shop, night of 2026-12-20: Nothing needs you. Mutants caught by the tests: 80% → 99%.");
+    expect(cardAlt(withNeeds(1))).toBe("Night Audit card of acme/shop, night of 2026-12-20: 1 thing needs you. Mutants caught by the tests: 80% → 99%.");
+    const none = { ...withNeeds(2), mutants: { generated: 0, killed: 0, survived: 0, inconclusive: 0, unattributed: 0, killedByNewTests: 0 } };
+    expect(cardAlt(none)).toBe("Night Audit card of acme/shop, night of 2026-12-20: 2 things need you.");
+    expect(cardAlt(quiet())).toBe("Night Audit card of acme/shop, night of 2026-12-18: Nothing merged. Nothing to audit.");
+    expect(cardAlt(buildReport([], NIGHT))).toBe("Night Audit card, night of 2026-12-18: Nothing merged. Nothing to audit.");
+    expect(cardAlt({ ...officialRun(), repository: "a[b]/c" })).toContain("card of ab/c,");
   });
 
   it("shortens a long repository name with an ellipsis, and escapes it", () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { JsonValue, LedgerEntry } from "../../src/ledger/entries.ts";
 import { mutantKey } from "../../src/pipeline/guardrails.ts";
 import { buildReport } from "../../src/report/build.ts";
+import { cardAlt } from "../../src/report/card.ts";
 import { renderHtml } from "../../src/report/html.ts";
 import { renderMarkdown } from "../../src/report/markdown.ts";
 import { renderSlack, type SlackMessage } from "../../src/report/slack.ts";
@@ -46,7 +47,8 @@ describe("the outputs", () => {
   it("show the card right below the title, only when there is one", () => {
     for (const report of [buildReport(busyNight(), NIGHT), buildReport([], NIGHT)]) {
       const lines = renderMarkdown(report, { card: "2026-12-18.png" }).split("\n");
-      expect(lines.slice(0, 3)).toEqual(["# Night Audit, night of 2026-12-18", "", expect.stringMatching(/^!\[Night Audit, night of 2026-12-18: .+\]\(2026-12-18\.png\)$/)]);
+      expect(lines.slice(0, 3)).toEqual(["# Night Audit, night of 2026-12-18", "", `![${cardAlt(report)}](2026-12-18.png)`]);
+      expect(lines[2]).toMatch(/^!\[Night Audit card, night of 2026-12-18: .+\]\(2026-12-18\.png\)$/);
       expect(renderMarkdown(report)).not.toContain("![");
     }
   });

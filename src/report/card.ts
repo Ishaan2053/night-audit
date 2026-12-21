@@ -23,7 +23,7 @@ export const CARD_COLOURS = {
 } as const;
 
 /** Three sizes of text, and the hero. */
-const SIZE = { title: 44, fact: 26, small: 22, hero: 112 } as const;
+const SIZE = { title: 44, fact: 24, small: 22, name: 20, hero: 112 } as const;
 /** A generous guess of the width of a character, as a share of the font size, so that text is never wider than guessed. */
 const CHAR = 0.62;
 
@@ -31,7 +31,10 @@ const PAD_X = 64;
 const INNER = CARD_WIDTH - 2 * PAD_X;
 /** The most characters of the repository's name on one line. */
 export const TITLE_CHARS = Math.floor(INNER / (SIZE.title * CHAR));
-const FACT_GAP = 56;
+const FACT_GAP = 48;
+const FACT_Y = 538;
+/** The baseline of the name of Night Audit, below the row of facts and 40 px above the bottom edge. */
+export const NAME_Y = CARD_HEIGHT - 40;
 const PILL_HEIGHT = 44;
 const PILL_PAD = 22;
 const HERO_Y = 340;
@@ -180,14 +183,20 @@ export function cardFacts(report: NightReport): CardFact[] {
   const facts = [
     { value: commits, label: commitsLabel(commits) },
     { value: merged, label: merged === 1 ? "test PR merged" : "test PRs merged" },
-    { value: open, label: open === 1 ? "SonarQube issue open" : "SonarQube issues open" },
+    { value: open, label: open === 1 ? "new SonarQube issue left" : "new SonarQube issues left" },
   ];
   return caughtShare(report) === undefined ? facts.slice(1) : facts;
 }
 
+/** The guessed right edge of the row of facts, generous like `CHAR`. */
+export function factRowEnd(report: NightReport): number {
+  const widths = cardFacts(report).map(({ value, label }) => `${String(value)} ${label}`.length * SIZE.fact * CHAR);
+  return PAD_X + widths.reduce((sum, width) => sum + width, 0) + FACT_GAP * Math.max(0, widths.length - 1);
+}
+
 /** Value bold, label muted, on one baseline, each after the one before. */
 function factRow(report: NightReport): string {
-  const y = 538;
+  const y = FACT_Y;
   let x = PAD_X;
   return cardFacts(report)
     .map(({ value, label }) => {
@@ -197,6 +206,21 @@ function factRow(report: NightReport): string {
       return element;
     })
     .join("\n");
+}
+
+/** What made the card, small and muted at the bottom right, below the facts. Text only. */
+function maker(): string {
+  const at = `x="${String(CARD_WIDTH - PAD_X)}" y="${String(NAME_Y)}" text-anchor="end"`;
+  return `<text ${at} font-size="${String(SIZE.name)}" font-weight="400" fill="${CARD_COLOURS.muted}">Night Audit</text>`;
+}
+
+/** The alt text of the card: the repository, the night, the status and the share of mutants caught when there is one. */
+export function cardAlt(report: NightReport): string {
+  const repository = report.repository === undefined ? "" : ` of ${report.repository}`;
+  const share = caughtShare(report);
+  const status = isQuiet(report) ? QUIET : `${pillOf(report).label}.`;
+  const caught = isQuiet(report) || share === undefined ? "" : ` Mutants caught by the tests: ${String(share.before)}% → ${String(share.after)}%.`;
+  return `Night Audit card${repository}, night of ${report.night}: ${status}${caught}`.replaceAll(/[[\]]/g, "");
 }
 
 function body(report: NightReport): string {
@@ -211,6 +235,7 @@ export function renderCardSvg(report: NightReport): string {
 <rect ${size} fill="${CARD_COLOURS.background}"/>
 ${top(report)}
 ${body(report)}
+${maker()}
 </svg>
 `;
 }

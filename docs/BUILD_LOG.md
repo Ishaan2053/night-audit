@@ -105,3 +105,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T102 | The timeout test does not depend on the machine's speed | 2026-12-21 08:46:00 | sess_41166ca84a32e3ba | 1 |
 | T103 | A morning card worth sharing | 2026-12-21 09:11:17 | sess_e9eb57718912d1f4 | 1 |
 | T104 | A README a judge reads in one screen | 2026-12-21 09:33:11 | sess_9a9a9ace8bae183f | 1 |
+| T105 | The card says what made it, and counts only new issues | 2026-12-21 10:03:00 | sess_1477185a29ac7db3 | 1 |

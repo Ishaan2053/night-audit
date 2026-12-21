@@ -9,13 +9,12 @@ import type { LedgerEntry } from "../ledger/entries.ts";
 import type { Ledger } from "../ledger/ledger.ts";
 import { retryRemote } from "../pipeline/remote-retry.ts";
 import { buildReport, slackKeyPrefix, type NightReport } from "./build.ts";
-import { renderCardSvg } from "./card.ts";
+import { cardAlt, renderCardSvg } from "./card.ts";
 import type { RenderOptions } from "./content.ts";
 import { readReportContext } from "./context.ts";
 import { reportCommitter, reportPath, writeReportFile, type CommittedReport, type ReportFile } from "./files.ts";
 import { renderHtml } from "./html.ts";
 import { renderMarkdown } from "./markdown.ts";
-import { headline } from "./headline.ts";
 import { finishedCommits, nightOf } from "./night.ts";
 import { svgToPng, type SvgToPng } from "./png.ts";
 import { renderSlack, SLACK_LIMITS, type SlackImage } from "./slack.ts";
@@ -165,7 +164,7 @@ async function slackImage(deps: PublishDeps, report: NightReport, card: ReportFi
   if (card === undefined || committed === undefined || gh === undefined) return undefined;
   if (!(await isPublic(gh, config.repo))) return undefined;
   const url = rawUrl(config.repo, committed.commit, card.path);
-  return url.length > SLACK_LIMITS.imageUrl ? undefined : { url, alt: headline(report) };
+  return url.length > SLACK_LIMITS.imageUrl ? undefined : { url, alt: cardAlt(report) };
 }
 
 /** How often Slack certainly did not get the message of the night. Each such try has its own effect key. */

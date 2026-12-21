@@ -10,6 +10,7 @@ End-to-end checks of Night Audit. They use real services, so they run only with 
 | (c) | The pull-the-plug drill | **Pass** |
 | (d) | `nightaudit demo`: 2 commits, 1 merged, 1 suspected bug | Not run yet. `NIGHTAUDIT_LIVE=1 pnpm exec vitest run test/e2e/demo.live.test.ts --disable-console-intercept`; downloads about 130 MB the first time |
 | | `init` and a short `run` on this repository | **Works**, but the commit had nothing to mutate |
+| (e) | Official run on ufo, 8 hours, 2026-12-21 | **Pass**: 8 h 0 min, no restart, no gap; 53 commits replayed, 5 pull requests merged. See [Official run](#official-run-t20) |
 
 Run the commands in the root of this repository, from a normal terminal. Inside Tirion's shell sandbox,
 `pnpm install` and `pip install -e` fail with `EXDEV` (invalid cross-device link). Keep the order of the
@@ -210,8 +211,45 @@ just after a Fixer step had finished, and once at 04:45 UTC while Tirion worked 
 This rehearsal had few fixes to find: upstream ufo in this range is mostly dependency updates. The longer
 rehearsal of T20 goes further into the history.
 
+## Official run (T20)
+
+Run on the night of Monday 2026-12-21, 00:54 to 08:54 IST, from the second clone at `c07b7bf` (T98 merged,
+none parked), with `autobuild.sh` stopped and nothing else running. The ufo fork was reset first
+(`scripts/reset-forks.sh --yes --only ufo`); `doctor --probe --hours 8` had no FAIL, only the WSL sleep warning.
+
+```sh
+cd ~/code/forks/ufo
+nightaudit run --hours 8
+nightaudit replay --upstream upstream/main --from f2857c73037af061718a777f521533432ac52504 --count 53 --interval 7m
+```
+
+- **Run log:** [reports/runlog-2026-12-20.md](../reports/runlog-2026-12-20.md) (also
+  [on the fork](https://github.com/Ishaan2053/ufo/blob/main/reports/runlog-2026-12-20.md)). Ran for 8 h 0 min,
+  0 restarts after an interruption, 0 gaps longer than 3 minutes, 508 heartbeats. Windows was kept awake.
+  Nobody touched the machine.
+- **Report:** [reports/2026-12-20.md](../reports/2026-12-20.md), with the [HTML page](../reports/2026-12-20.html)
+  and the [card](../reports/2026-12-20.png). Headline: "Nothing needs you. 54 commits audited, 5 fixes merged,
+  14 test gaps closed." The night is the 20th because a night runs from noon to noon.
+- **Numbers:** 54 commits audited (53 replayed plus the setup commit; 31 by people, 23 by bots). 76 mutants:
+  61 killed, 15 survived. 5 pull requests of new tests, all merged after CI, the quality gate and the second
+  agent's review, killing 14 surviving mutants. 0 SonarQube issues on new code, 0 suspected bugs, 0 parked.
+- **The highlighted fix:** upstream `5cd9e67` (`fix(withoutBase): collapse leading slashes`), replayed as
+  `03affa9`, left a surviving mutant at `src/utils.ts:333`; Tirion's tests killed it in
+  [ufo#6](https://github.com/Ishaan2053/ufo/pull/6), merged.
+- **Left:** one mutant at `src/parse.ts:205` in `4a28bd0`; Tirion tried twice and could not kill it.
+- **Agents:** 23 Omega agent runs, 37 model calls, 154k tokens; none fell back to fixed rules.
+- **Time:** 17 minutes of work and 7 Tirion runs in all. The replay fed all 53 commits by 06:40 IST, and
+  the last step ended at 06:43.
+- **Effects:** 5 pull requests, 5 merges, 1 report, 1 run log, 1 Slack message, each once in the ledger.
+- **Memory:** at least 4.2 GB free the whole night (WSL, 6.8 GB, no swap).
+
+The pathe run of the night before (2026-12-20, 8 h 4 min, no restart) did not reach its SonarQube commits:
+its replay started one commit too late, upstream's own tests failed from `1492827` on, and SonarQube stopped
+analysing `main`. See [ROADMAP.md](ROADMAP.md). Its eval results are in [EVALS.md](EVALS.md).
+
 ## Open points
 
-- The official run of at least 6 hours is ticket T20. Nothing here ran longer than 5 minutes.
+- In the official run the Analyst's agent could rarely read coverage: the SonarQube MCP coverage tool
+  answered with a schema validation error, so most briefs say coverage is unknown. The run did not depend on it.
 - No run on a real repository has had a SonarQube issue to fix, or a suspected bug.
 - The humanize fork was not audited. See [FORKS.md](FORKS.md) for what blocks merges there.

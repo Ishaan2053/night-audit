@@ -31,8 +31,8 @@ shows it, not when it is planned.
 
 The ufo fork was reset, `doctor --probe --hours 8` had no FAIL, sleep was off on mains power, and the run was
 started from a normal terminal with `run --hours 8` and a replay of 53 commits. `nightaudit demo` passed as a
-live check ([ACCEPTANCE.md](ACCEPTANCE.md), check (d)). Future AGI keys were not created, so no run is traced in
-Future AGI.
+live check ([ACCEPTANCE.md](ACCEPTANCE.md), check (d)). Future AGI access is behind an early-access waitlist, so no
+run is traced there.
 
 ## What to hand in
 

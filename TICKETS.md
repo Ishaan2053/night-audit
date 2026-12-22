@@ -2100,6 +2100,75 @@ the agent's choice.
 Done when every brief is written with the coverage of its changed files already in hand, read by code, and the agent
 cannot claim it was unavailable when it was not.
 
+## T107 · Unfinished Tirion work is judged by our own checks
+Kind: agent
+Needs: T106
+Verify: `timeout 1200 pnpm check`
+
+In the pathe scene of Dec 22 no SonarQube fix pull request was opened, for two reasons:
+
+- `1f7598d`: Tirion fixed both `typescript:S8786` issues and all tests passed, but `tsc` already failed on that repository
+  before the change. Tirion counts its own failing check, so the run ended with outcome `incomplete`, reason
+  `recovery_exhausted`, and `src/pipeline/fix-issues.ts` threw the finished fix away without looking at it.
+- `eed6760`: Tirion fixed four issues and also added tests, because the analyst's notes said "add tests there". The guard
+  of `checkIssueFix` then refused the fix: "Tirion changed more than the allowed lines: test/glob.spec.ts".
+
+Part 1, unfinished work:
+
+- In `src/tirion/run.ts`, a result with outcome `incomplete` and reason `recovery_exhausted` (exit `failed`, no
+  `permission_fail`, no `budget_cap`) is parked with a new `TirionParkReason`, `"unverified"`: Tirion ended its turn, and
+  only a check that it chose itself still failed. Every other outcome keeps its reason.
+- `src/pipeline/fix-issues.ts`, `src/pipeline/kill-mutants.ts` and `src/pipeline/repair.ts`: a run parked as `unverified`
+  goes on like a done run: commit, then the same checks as always (`checkIssueFix`, `checkNewTests`, `checkReadyFix`).
+  Put the decision in one shared helper. The checks are not loosened. When the run left no change, the result is parked
+  with Tirion's reason, as today.
+- When such a fix is accepted, log one line that Tirion's own check had failed and that Night Audit's checks passed.
+
+Part 2, SonarQube fixes leave tests alone:
+
+- In `src/tirion/prompts.ts`, `ISSUE_RULES` says first: "Change source files only. Never add or change a test file, even
+  when the notes ask for it." It no longer carries the rules on how to write test lines, which contradict that. It
+  keeps the rules on configuration, commits, questions, network and data. A repair of a SonarQube fix uses the same
+  rules. `MUTANT_RULES` stays as it is.
+- In `src/agents/analyst-brief.ts`, the instructions say that `summary` and `approach` never ask for tests, because
+  another job writes them; missing tests belong only in `testGaps`. `issueNotes` in `prompts.ts` does not show test gaps.
+
+Unit tests with fakes: an `unverified` run with a good change becomes `ready`, for issues and for mutants; one with a
+change outside the allowed lines is parked by the guard; one without a change is parked with Tirion's reason;
+`permission_fail`, `step_limit` and a plain failure are still parked without a commit; the prompt for issues holds the
+new rule and no rule on test lines.
+
+Docs: `docs/DECISIONS.md`, at most four sentences.
+
+Done when both fixes of the pathe scene would have reached Night Audit's own checks.
+
+## T108 · The cleanup after a crash finds Tirion itself
+Kind: agent
+Needs: T107
+Verify: `timeout 1200 pnpm check`
+
+`src/heartbeat/leftovers.ts` (T79) finds the processes of a killed run by their working directory. Tirion hides its own:
+`readlink /proc/<pid>/cwd` fails for the `tirion` process of the same user, while `/proc/<pid>/cmdline` and `/proc/<pid>/stat`
+can be read. `readProc` drops such a process, so after a `kill -9` of the run the old Tirion can go on beside the new one.
+Its telemetry child shows a directory, but it has a process group of its own.
+
+- `readProc` keeps a process whose working directory cannot be read: `cwd` is then undefined, and `Proc` gets `args`, the
+  arguments from `/proc/<pid>/cmdline` split at the NUL bytes. A process whose `stat` or `cmdline` cannot be read is
+  still skipped.
+- A process also counts as a leftover when one of its arguments is `@` followed by a path inside this repository's
+  `.nightaudit/prompts/` (the real path, as in `leftoverTest`) and the argument before it is `--prompt`. Share the
+  folder name with `src/pipeline/ask-tirion.ts` instead of writing it twice.
+- The rules on this process, its parent, its process group and groups <= 1 stay the same. `waitForGroups` must also see
+  processes without a readable directory.
+- Never log arguments.
+- Unit tests with a fake process table: a Tirion of this repository without a directory is stopped; one of another
+  repository, one without a directory or a matching argument, and one in our own process group are left alone. One test
+  on Linux with a real, harmless child process checks that `procTable` returns its arguments.
+
+Docs: `docs/DECISIONS.md`, two sentences.
+
+Done when a restart after `kill -9` stops a Tirion whose working directory is hidden.
+
 ## T20 · Official run, video, submission
 Kind: manual
 

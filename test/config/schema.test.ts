@@ -25,7 +25,8 @@ describe("parseConfig", () => {
     scope: { include: ["src/**"], exclude: [], mustNeverBreak: [] },
     requiredChecks: [],
     pullRequests: { labels: [], reviewers: [] },
-    budgets: { minutesPerCommit: 25, mutantsPerCommit: 80, maxAttemptsPerMutant: 2, mutationWorkers: 2, planWaitHours: 6 },
+    budgets: { minutesPerCommit: 25, mutantsPerCommit: 80, maxAttemptsPerMutant: 2, mutationWorkers: 2, planWaitHours: 6, ciWaitMinutes: 30 },
+    tirion: {},
     report: { branch: "main", markdownDir: "reports", slackWebhookEnv: "NIGHTAUDIT_SLACK_WEBHOOK", slackWhen: "always", html: true, image: true },
     agents: { model: "none", claudeModel: "sonnet", timeoutSec: 120, maxCallsPerCommit: 12, review: true, remember: true },
     fuzz: { enabled: false, maxFunctions: 3, runsPerProperty: 1000, minutesPerCommit: 5 },
@@ -36,7 +37,7 @@ describe("parseConfig", () => {
   });
 
   it("treats empty keys and sections as missing", () => {
-    expect(parseConfig({ ...minimal, merge: null, scope: null, budgets: { mutationWorkers: null } })).toEqual(
+    expect(parseConfig({ ...minimal, merge: null, scope: null, budgets: { mutationWorkers: null }, tirion: { model: null } })).toEqual(
       withDefaults,
     );
   });
@@ -53,7 +54,8 @@ describe("parseConfig", () => {
       requiredChecks: ["test", "lint (ubuntu-latest)"],
       pullRequests: { labels: ["x", "night-audit", "needs review: yes"], reviewers: ["mona", "mona-lisa_acme", "acme/core.team"] },
       sonar: { organization: "acme", projectKey: "acme:shop", minSeverity: "MAJOR", ignoreRules: ["typescript:S1135", "external_eslint_repo:@typescript-eslint/no-shadow"] },
-      budgets: { minutesPerCommit: 1, mutantsPerCommit: 2, maxAttemptsPerMutant: 3, mutationWorkers: 4, planWaitHours: 0 },
+      budgets: { minutesPerCommit: 1, mutantsPerCommit: 2, maxAttemptsPerMutant: 3, mutationWorkers: 4, planWaitHours: 0, ciWaitMinutes: 1 },
+      tirion: { model: "openrouter/anthropic/claude-opus-4.5:beta" },
       report: { branch: "night-audit/reports", markdownDir: "docs/audit", slackWebhookEnv: "MY_HOOK", slackWhen: "needs-you", html: false, image: false },
       agents: { model: "claude-plan", claudeModel: "claude-opus-4-5[1m]", timeoutSec: 60, maxCallsPerCommit: 3, review: false, remember: false },
       fuzz: { enabled: true, maxFunctions: 1, runsPerProperty: 50, minutesPerCommit: 2 },
@@ -117,6 +119,15 @@ describe("parseConfig", () => {
     ["budgets.mutationWorkers", { budgets: { mutationWorkers: 0 } }, "1 or more"],
     ["budgets.planWaitHours", { budgets: { planWaitHours: -1 } }, "whole number of 0 or more"],
     ["budgets.planWaitHours", { budgets: { planWaitHours: 0.5 } }, "whole number of 0 or more"],
+    ["budgets.ciWaitMinutes", { budgets: { ciWaitMinutes: 0 } }, "whole number of 1 or more"],
+    ["budgets.ciWaitMinutes", { budgets: { ciWaitMinutes: 1.5 } }, "whole number of 1 or more"],
+    ["tirion", { tirion: "sonnet" }, "mapping"],
+    ["tirion.model", { tirion: { model: "--yolo" } }, "model for Tirion"],
+    ["tirion.model", { tirion: { model: "/sonnet" } }, "model for Tirion"],
+    ["tirion.model", { tirion: { model: "sonnet --yolo" } }, "model for Tirion"],
+    ["tirion.model", { tirion: { model: "" } }, "model for Tirion"],
+    ["tirion.model", { tirion: { model: 5 } }, "model for Tirion"],
+    ["tirion.effort", { tirion: { effort: "high" } }, "unknown key"],
     ["report.branch", { report: { branch: "--force" } }, "branch name"],
     ["report.branch", { report: { branch: 1 } }, "branch name"],
     ["report.branch", { report: { branch: "nightaudit/reports" } }, "belong to the fixes and may be replaced"],

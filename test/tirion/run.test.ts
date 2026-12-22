@@ -85,6 +85,15 @@ describe("runTirion", () => {
     ]);
   });
 
+  it("names the model only when one is set, also when a session is resumed", async () => {
+    tirion.reply([TIMEOUT, DONE, DONE]);
+    await run({ model: "acme/night-1" });
+    await run();
+    const models = tirion.runs.map(({ args }) => (args.includes("--build-base-model") ? args[args.indexOf("--build-base-model") + 1] : undefined));
+    expect(models).toEqual(["acme/night-1", "acme/night-1", undefined]);
+    expect(resumed()).toEqual([undefined, "sess_1", undefined]);
+  });
+
   it("opens a resumed session here, also from another worktree, and only when resuming", async () => {
     tirion.reply([TIMEOUT, DONE]);
     await run();

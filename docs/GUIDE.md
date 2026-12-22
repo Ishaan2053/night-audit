@@ -307,6 +307,8 @@ block with the command's output, so it cannot go stale.
 | `budgets.maxAttemptsPerMutant` | `2` | Tirion attempts before a mutant is reported as not killed; at most 1 for a mutant that the triage agent finds likely equivalent |
 | `budgets.mutationWorkers` | `2` | parallel mutation workers |
 | `budgets.planWaitHours` | `6` | hours to wait for a model provider that refuses, such as at a plan limit; `0` means three short waits, 21 minutes in all |
+| `budgets.ciWaitMinutes` | `30` | minutes to wait for CI on a pull request, and for each analysis of SonarQube, before the commit is parked; 1 or more. Set it higher when your CI is slower. The wait holds up the queue |
+| `tirion.model` | not set | the model Tirion works with at night, also when it continues a session, such as `claude-opus-5-5`; a name with a `/` is fine. Not set, the model saved in Tirion's own settings on this machine counts. The small print of the report names it when it is set |
 | `report.branch` | `mainBranch` | the branch that gets the reports and the run logs. When it is not on GitHub yet, the first report creates it from the head of `mainBranch`; it is never forced. Use a branch of its own, such as `night-audit-reports`, when `mainBranch` is protected. Names under `nightaudit/` are refused: those branches belong to the fixes and may be replaced |
 | `report.markdownDir` | `reports` | where reports go |
 | `report.slackWebhookEnv` | `NIGHTAUDIT_SLACK_WEBHOOK` | **name** of the variable with the webhook, not the webhook |
@@ -337,8 +339,8 @@ Every policy needs green CI **and** a passed SonarQube quality gate. These rules
 - **Which checks count.** Without `requiredChecks`, every check on the pull request must pass, so one
   unrelated red workflow blocks every merge. With `requiredChecks: [test-and-scan]` (the job name, not the
   workflow name), only checks of those names count; every entry of a name must pass, since a matrix can
-  repeat it. A required check that GitHub does not show is pending, never passed: after the normal 30
-  minutes the commit is parked and the reason names the missing checks. The quality gate is needed with
+  repeat it. A required check that GitHub does not show is pending, never passed: after
+  `budgets.ciWaitMinutes` (30 by default) the commit is parked and the reason names the missing checks. The quality gate is needed with
   every setting, and only a failed required check can start a repair.
 - **Left-out issues still count for the gate.** `sonar.minSeverity` and `sonar.ignoreRules` only choose which
   issues on the changed lines Night Audit works on. An issue that they leave out is not given to the agent or to
@@ -347,7 +349,7 @@ Every policy needs green CI **and** a passed SonarQube quality gate. These rules
   gate still decides what merges. To change what the gate counts, change it in SonarQube.
 - **A check must really run.** A merge needs at least one check that ran and passed. A skipped or
   neutral check (for example a job whose `if:` was false) is no pass: when every check that counts was
-  skipped, the Gatekeeper waits the normal 30 minutes, then parks the commit with the reason
+  skipped, the Gatekeeper waits the normal `budgets.ciWaitMinutes`, then parks the commit with the reason
   `CI ran no check: every check was skipped`. It never merges then, under any policy.
 
 - Under `tests-only`, the paths in the git diff decide. One path outside the tests, and the pull request
@@ -399,7 +401,7 @@ Every policy needs green CI **and** a passed SonarQube quality gate. These rules
   timeout or a used-up budget, and never twice. Still red, or refused, and the pull request is parked with the
   first failure and what the repair led to. `repair: false` turns this off.
 - What waiting cannot fix is parked at once: a problem of the commit, such as red CI, but also a rejected
-  token or CI that did not finish within 30 minutes. The ledger records whether the cause was the machine or
+  token or CI that did not finish within `budgets.ciWaitMinutes`. The ledger records whether the cause was the machine or
   the commit.
 - Tirion does not get the GitHub, SonarQube or Slack secrets. Known secrets are removed from reports.
 - Nobody is asked anything during a run. What is refused or uncertain is parked with a reason.
@@ -411,7 +413,8 @@ With every policy, also `none`, Night Audit pushes its report and its run log st
 
 Every report and run log ends with one line in small print that says what made it, such as `Night Audit 0.1.0
 (abc1234) · Tirion 0.5.0.983 · Omega 1.4.0 · agents: claude-plan (sonnet)`; a report rebuilt with `nightaudit report`
-shows the versions at rebuild time and adds `(rebuilt)`.
+shows the versions at rebuild time and adds `(rebuilt)`. With `tirion.model`, the name of the model follows Tirion's version
+in brackets.
 
 - `reports/YYYY-MM-DD.md`, committed to `main` (or `report.branch`) on GitHub. These commits are not audited. It opens with one
   sentence that says what you must do, then the numbers, such as `1 suspected bug and 2 more items need you. 18

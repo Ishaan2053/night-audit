@@ -179,7 +179,7 @@ describe("waitForAnalysis", () => {
     const error = await failure(client().waitForAnalysis(MAIN, SHA, 20_000));
     expect(error.kind).toBe("timeout");
     expect(error.message).toBe(
-      `SonarQube did not analyse ${SHA} on branch main in time: the latest analysis is of ${OLDER}`,
+      `SonarQube did not analyse ${SHA} on branch main within 1 minute: the latest analysis is of ${OLDER}`,
     );
     expect(clock.sleeps).toEqual([5000, 10_000, 5000]);
   });

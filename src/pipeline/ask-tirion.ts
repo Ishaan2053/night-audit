@@ -111,10 +111,11 @@ export async function askTirion(deps: PipelineDeps, meter: Meter, job: TirionJob
   mkdirSync(dirname(promptFile), { recursive: true });
   writeFileSync(promptFile, job.prompt);
 
+  const { model } = deps.config.tirion;
   const start = async (resumeSessionId: string | undefined): Promise<TirionRun> => {
     // Halved, because a run that reaches its limit is resumed once with the same limit.
     const timeoutSec = Math.max(1, Math.floor(meter.remainingMs / 2000));
-    const run = await meter.time(() => deps.tirion({ cwd: job.cwd, promptFile, timeoutSec, resumeSessionId }));
+    const run = await meter.time(() => deps.tirion({ cwd: job.cwd, promptFile, timeoutSec, resumeSessionId, model }));
     noteSession(job.sessions, run.sessionId);
     if (!isProviderBusy(run)) meter.spend({ tirionRuns: run.attempts });
     return run;

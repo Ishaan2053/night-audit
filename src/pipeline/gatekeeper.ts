@@ -1,7 +1,8 @@
+import { inMinutes } from "../clock.ts";
 import { diffFiles, touchedPaths } from "../git/diff.ts";
 import type { PullRequestChecks, PullRequestRef } from "../git/github.ts";
 import type { JsonValue } from "../ledger/entries.ts";
-import { CI_TIMEOUT_MS } from "./analyst.ts";
+import { ciWaitMs } from "./analyst.ts";
 import { detectAdapter } from "./checkout.ts";
 import { classifyFailure, describeError, StepFailure, type Failure } from "./failure.ts";
 import type { ReadyFix } from "./fix-checks.ts";
@@ -49,10 +50,9 @@ const NO_RUN_REASON = "CI ran no check: every check was skipped";
  */
 function ciTimeout(deps: PipelineDeps, head: string, last: PullRequestChecks | undefined, relevant: PullRequestChecks | undefined): StepFailure {
   if (relevant?.state === "no-run") return new StepFailure(NO_RUN_REASON, { cause: "commit", retry: false });
-  const minutes = String(CI_TIMEOUT_MS / 60_000);
   const missing = missingChecks(last ?? { headSha: head, state: "none", checks: [] }, deps.config.requiredChecks);
   const why = missing.length === 0 ? "" : `; GitHub does not show the required checks ${missing.join(", ")}`;
-  return new StepFailure(`CI did not finish on ${shortSha(head)} within ${minutes} minutes${why}`, { cause: "machine", retry: false });
+  return new StepFailure(`CI did not finish on ${shortSha(head)} within ${inMinutes(ciWaitMs(deps))}${why}`, { cause: "machine", retry: false });
 }
 
 /**
@@ -62,7 +62,7 @@ function ciTimeout(deps: PipelineDeps, head: string, last: PullRequestChecks | u
  * were read last, also then.
  */
 async function isCiGreen(deps: PipelineDeps, number: number, head: string, evidence: PullEvidence): Promise<boolean> {
-  const deadline = deps.clock.now().getTime() + CI_TIMEOUT_MS;
+  const deadline = deps.clock.now().getTime() + ciWaitMs(deps);
   let last: PullRequestChecks | undefined;
   let relevant: PullRequestChecks | undefined;
   for (;;) {
@@ -90,7 +90,7 @@ async function decide(context: StageContext, head: string, number: number, evide
   let gatePassed = false;
   if (ciGreen) {
     const target = { pullRequest: number };
-    await deps.sonar.waitForAnalysis(target, head, CI_TIMEOUT_MS);
+    await deps.sonar.waitForAnalysis(target, head, ciWaitMs(deps));
     evidence.gate = await deps.sonar.qualityGate(target);
     gatePassed = evidence.gate.status === "passed";
     // Checks that started late were not there the first time.
@@ -169,7 +169,7 @@ async function handlePull(
     const kind = fix.source === "fuzzer" ? "property tests" : "new tests";
     return { ...common, action: "park", reason: `suspected bug, ${kind} fail on the current code: ${tests}` };
   }
-  // First: after a repair, GitHub shows its head, and waiting for the checks of the old one would last 30 minutes.
+  // First: after a repair, GitHub shows its head, and waiting for the checks of the old one would use up the whole wait.
   const recorded = recordedRepair(context, fix.source);
   if (recorded !== undefined && isRepairOf(context, fix)) return afterRepair(context, fix, pull, recorded, evidence);
   const decision = await decide(context, fix.head, pull.number, evidence);

@@ -239,6 +239,8 @@ export class World {
   conditionsOn: (head: string) => GateCondition[] = () => this.conditions;
   /** Called before SonarQube answers about an analysis. Can throw. `call` counts from 1. */
   onAnalysis: (call: number) => void = () => undefined;
+  /** Replaces the wait for an analysis. By default, every commit is analysed at once. */
+  waitForAnalysis: PipelineDeps["sonar"]["waitForAnalysis"] = (_target, commit) => Promise.resolve({ commit, date: "2026-12-18T20:00:00+0000" });
   /** What SonarQube says of a fixed issue. Each call of `issueStates` is in `confirmAsked`. */
   issueState: (key: string) => IssueState = () => "closed";
   readonly confirmAsked: string[][] = [];
@@ -430,11 +432,10 @@ export class World {
   #sonar(): PipelineDeps["sonar"] {
     return {
       // Async, so that an error of `onAnalysis` is a rejection.
-      // eslint-disable-next-line @typescript-eslint/require-await
-      waitForAnalysis: async (target, commit) => {
+      waitForAnalysis: async (target, commit, timeoutMs) => {
         this.analysed.push({ target, commit });
         this.onAnalysis(this.analysed.length);
-        return { commit, date: "2026-12-18T20:00:00+0000" };
+        return await this.waitForAnalysis(target, commit, timeoutMs);
       },
       newIssues: (_target, touched = []) => {
         const source = this.#git("show", `main:${SOURCE_FILE}`).split("\n");

@@ -64,6 +64,10 @@ describe("initRepo", () => {
     expect(config).toContain("\n  reviewers: [] # ");
     expect(config).toContain("\n  minSeverity: INFO # ");
     expect(config).toContain("\n  ignoreRules: [] # ");
+    expect(config).toContain("\n  ciWaitMinutes: 30 # ");
+    expect(config).toContain("\ntirion:\n  # model: ");
+    writeFileSync(join(dir, "nightaudit.yml"), config.replace("  # model: ", "  model: "));
+    expect(loadConfig(join(dir, "nightaudit.yml"), {}).config.tirion).toEqual({ model: "claude-opus-5-5" });
     expect(config).not.toMatch(/not used yet/i);
     const sonar = read("sonar-project.properties");
     expect(sonar).toContain("sonar.sources=src\n");

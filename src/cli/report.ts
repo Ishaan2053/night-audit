@@ -55,7 +55,7 @@ export async function runReport(
   output: CliOutput,
   clock: Clock = systemClock,
   toPng: SvgToPng = svgToPng,
-  readMade: (config: NightAuditConfig) => Provenance = (config) => readProvenance(systemProvenanceProbes(config.agents)),
+  readMade: (config: NightAuditConfig) => Provenance = (config) => readProvenance(systemProvenanceProbes(config)),
 ): Promise<number> {
   const date = typeof options["date"] === "string" ? options["date"] : undefined;
   if (date !== undefined && !isNight(date)) {

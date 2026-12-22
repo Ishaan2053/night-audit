@@ -10,9 +10,11 @@ import { nightOf } from "../../src/report/night.ts";
 import { LEDGER_FILE, openLedger } from "../../src/ledger/ledger.ts";
 import { refuseApproval, WORKFLOW_FILE } from "../../src/pipeline/workflow.ts";
 import { createRedactor, redactEntry } from "../../src/report/redact.ts";
+import { SonarClient } from "../../src/sonar/client.ts";
 import { SonarError } from "../../src/sonar/errors.ts";
 import { TempFork } from "../replay/fork.ts";
 import { TOKENS } from "../report/night-ledger.ts";
+import { FakeSonar, PROJECT, TOKEN } from "../sonar/fake-sonar.ts";
 import { BrokenInstall, CONFIG, DONE, FakeAdapter, parked, SOURCE_FILE, TEST_FILE, World, write } from "./world.ts";
 
 const MINUTE = 60_000;
@@ -871,6 +873,45 @@ describe("the Gatekeeper", () => {
     ]);
     expect(world.clock.sleeps.reduce((total, ms) => total + ms, 0)).toBe(30 * MINUTE);
     expect(world.gh.pulls).toMatchObject([{ state: "OPEN" }]);
+  });
+
+  describe("with budgets.ciWaitMinutes", () => {
+    const waited = (): number => world.clock.sleeps.reduce((total, ms) => total + ms, 0);
+    let sonar: FakeSonar;
+    beforeEach(async () => {
+      sonar = new FakeSonar();
+      await sonar.start();
+    });
+    afterEach(() => sonar.stop());
+
+    it.each([
+      [1, "1 minute"],
+      [45, "45 minutes"],
+    ])("waits %i min for CI, and the reason says so", async (minutes, text) => {
+      fork.clone.write("nightaudit.yml", `${CONFIG}budgets:\n  ciWaitMinutes: ${String(minutes)}\n`);
+      merge("weak\n");
+      world.checks = [];
+      await run();
+      expect(reasons()).toEqual([expect.stringMatching(new RegExp(String.raw`^gatekeeper: .*CI did not finish on \w{7} within ${text}$`))]);
+      expect(waited()).toBe(minutes * MINUTE);
+    });
+
+    it.each([
+      ["analyst", "branch", "branch main"],
+      ["gatekeeper", "pullRequest", "pull request"],
+    ])("waits as long for SonarQube in the %s, and the reason says so", async (stage, kind, name) => {
+      fork.clone.write("nightaudit.yml", `${CONFIG}budgets:\n  ciWaitMinutes: 45\n`);
+      merge("weak\n");
+      // The real client, with a SonarQube that never analyses the commit.
+      const client = new SonarClient({ projectKey: PROJECT, token: TOKEN, clock: world.clock, baseUrl: sonar.url });
+      const analysed = world.waitForAnalysis;
+      world.waitForAnalysis = (target, commit, timeoutMs) =>
+        kind in target ? client.waitForAnalysis(target, commit, timeoutMs) : analysed(target, commit, timeoutMs);
+      await run();
+      expect(reasons()).toEqual([expect.stringMatching(new RegExp(`^${stage}: .*SonarQube did not analyse .* on ${name}.* within 45 minutes: `))]);
+      expect(world.ledger.parked()).toMatchObject([{ cause: "machine" }]);
+      expect(waited()).toBe(45 * MINUTE);
+    });
   });
 
   it("parks, never merges, a pull request whose checks were all skipped", async () => {

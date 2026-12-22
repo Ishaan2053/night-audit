@@ -45,6 +45,9 @@ budgets:
   maxAttemptsPerMutant: 2
   mutationWorkers: 2
   planWaitHours: 6 # hours to wait for a model provider that refuses, such as at a plan limit; 0: three short waits, 21 minutes in all
+  ciWaitMinutes: 30 # minutes to wait for CI, and for each analysis of SonarQube, before the commit is parked
+tirion:
+  # model: claude-opus-5-5 # the model Tirion works with; not set: the one saved in Tirion on this machine
 report:
   branch: ${scalar(identity.mainBranch)} # gets the reports and run logs; if ${identity.mainBranch} is protected, name another one, such as night-audit-reports, which is created
   markdownDir: reports

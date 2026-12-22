@@ -77,7 +77,7 @@ function classifySonar({ kind }: SonarError): Failure {
     case "unavailable":
     case "rate-limited":
       return TEMPORARY;
-    // A timeout comes after 30 minutes of waiting.
+    // A timeout comes after a long wait, `budgets.ciWaitMinutes`.
     case "timeout":
     case "unauthorized":
     case "forbidden":

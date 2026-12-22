@@ -6,8 +6,10 @@ import { wantedIssues, type SonarIssue } from "../sonar/issues.ts";
 import { describeError } from "./failure.ts";
 import { resultOf, type AnalystResult, type PipelineDeps, type StageContext } from "./types.ts";
 
-/** For the analysis of `main`, and for CI and the analysis of a pull request. */
-export const CI_TIMEOUT_MS = 30 * 60_000;
+/** The limit of each wait: for the analysis of `main`, and for CI and the analysis of a pull request. */
+export function ciWaitMs({ config }: Pick<PipelineDeps, "config">): number {
+  return config.budgets.ciWaitMinutes * 60_000;
+}
 
 /**
  * Whether a changed line is outside the tests. Test paths are known from the adapter of the audited
@@ -66,7 +68,7 @@ export async function analystStage(context: StageContext): Promise<AnalystResult
   if (files.length === 0) return { issues: [] };
   const target = { branch: config.mainBranch };
   // The line numbers in `files` are those of `base`.
-  await sonar.waitForAnalysis(target, base, CI_TIMEOUT_MS);
+  await sonar.waitForAnalysis(target, base, ciWaitMs(context.deps));
   const all = await sonar.newIssues(target, files);
   const issues = wantedIssues(all, config.sonar);
   const leftOut = all.length - issues.length;

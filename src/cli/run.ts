@@ -83,7 +83,7 @@ export interface RunOverrides {
 
 /** Read once per run: the line at the end of the report and the run log. */
 function provenanceText(config: NightAuditConfig, overrides: RunOverrides): string {
-  return formatProvenance(overrides.provenance ?? readProvenance(systemProvenanceProbes(config.agents)));
+  return formatProvenance(overrides.provenance ?? readProvenance(systemProvenanceProbes(config)));
 }
 
 interface RunSettings {

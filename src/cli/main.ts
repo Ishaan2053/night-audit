@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import type { Env } from "../config/load.ts";
-import { runDoctor } from "./doctor.ts";
 import { runDrillCommand } from "./drill.ts";
 import { runInit } from "./init.ts";
 import { EXIT_OK, EXIT_USAGE, type CliOutput } from "./output.ts";
@@ -36,8 +35,11 @@ async function runCommand({ name, options, action, argument }: Command, output: 
       return runRetry(cwd, { argument, options }, output);
     case "status":
       return runStatus(cwd, env, output);
-    case "doctor":
+    case "doctor": {
+      // Loaded only here, as for `run`: its check of Tirion loads Omega.
+      const { runDoctor } = await import("./doctor.ts");
       return runDoctor(cwd, env, output, {}, options);
+    }
     case "drill":
       return runDrillCommand(cwd, env, options, output);
     case "schedule":

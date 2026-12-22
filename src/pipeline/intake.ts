@@ -84,7 +84,7 @@ export async function intakeStage({ deps, sha }: StageContext): Promise<IntakeRe
   }
   const commit = await readCommit(git, sha);
   const files: FileRanges[] = [];
-  for (const { path } of scopedFiles(config.scope.include, await changedFiles(git, sha))) {
+  for (const { path } of scopedFiles(config.scope, await changedFiles(git, sha))) {
     const ranges = await linesFrom(git, sha, path, base);
     if (ranges !== undefined) files.push({ path, ranges });
   }

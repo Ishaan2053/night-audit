@@ -1,7 +1,7 @@
 import type { Clock } from "../clock.ts";
 import { cherryPick, findCherryPick, type PickResult } from "../git/cherry-pick.ts";
 import type { Git } from "../git/command.ts";
-import { scopedFiles } from "../config/scope.ts";
+import { scopedFiles, type Scope } from "../config/scope.ts";
 import { changedFiles, readCommit } from "../git/history.ts";
 import { fetchBranch, pushCommit, remoteBranch, RemoteError, resolveCommit, type RemoteBranch } from "../git/remote.ts";
 import { withWorktree } from "../git/worktree.ts";
@@ -27,10 +27,10 @@ export interface ReplayOptions {
   count: number;
   intervalMs: number;
   /**
-   * The globs of `scope.include`, given with `--skip-unscoped`. Commits without code in scope are then
+   * The scope of the audit, given with `--skip-unscoped`. Commits without code in scope are then
    * parked without being picked or waited for, and do not count.
    */
-  skipUnscoped?: { include: readonly string[] };
+  skipUnscoped?: Scope;
 }
 
 export interface ReplaySummary {
@@ -92,7 +92,7 @@ async function replayCommit(options: ReplayOptions, main: RemoteBranch, sha: str
 async function leaveOutUnscoped(options: ReplayOptions, sha: string): Promise<boolean> {
   const { git, ledger, log, skipUnscoped } = options;
   if (skipUnscoped === undefined) return false;
-  if (scopedFiles(skipUnscoped.include, await changedFiles(git, sha)).length > 0) return false;
+  if (scopedFiles(skipUnscoped, await changedFiles(git, sha)).length > 0) return false;
   const { subject } = await readCommit(git, sha);
   ledger.begin(`${sha}:replay`);
   ledger.park(`${sha}:replay`, "no code in scope");

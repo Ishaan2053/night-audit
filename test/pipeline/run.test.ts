@@ -91,6 +91,43 @@ describe("nightaudit run", () => {
     expect(report.issues).toMatchObject({ found: 1, confirmed: 1, waiting: 0 });
   });
 
+  describe("with scope.exclude", () => {
+    const GENERATED = "src/generated/api.ts";
+    beforeEach(() => {
+      fork.clone.write("nightaudit.yml", `${CONFIG}scope:\n  exclude: ["src/generated/**"]\n`);
+    });
+
+    it("finds no code in scope in a commit that changes only excluded files", async () => {
+      const sha = merge("weak\n", GENERATED);
+      await run();
+      expect(reasons()).toEqual([]);
+      expect(world.ledger.status(`${sha}:intake`)).toMatchObject({ result: { files: [] } });
+      expect(world.ledger.status(`${sha}:mutator`)).toMatchObject({ result: { counts: { killed: 0, survived: 0 }, used: { mutants: 0 } } });
+      expect(world.ledger.status(`${sha}:gatekeeper`).state).toBe("done");
+      expect(world.requests).toEqual([]);
+      expect(world.analysed).toEqual([]);
+    });
+
+    it("neither mutates an excluded file nor names it to Tirion when the commit also changes others", async () => {
+      const prompts: string[] = [];
+      const work = world.tirion;
+      world.tirion = (request, prompt, call) => {
+        prompts.push(prompt);
+        return work(request, prompt, call);
+      };
+      fork.pushFilesToOrigin({ [SOURCE_FILE]: "weak smell\n", [GENERATED]: "weak\n" });
+      const sha = fork.clone.run("rev-parse", "HEAD");
+      await run();
+      expect(reasons()).toEqual([]);
+      expect(world.ledger.status(`${sha}:intake`)).toMatchObject({ result: { files: [{ path: SOURCE_FILE }] } });
+      expect(world.ledger.status(`${sha}:mutator`)).toMatchObject({
+        result: { counts: { killed: 0, survived: 1 }, survivors: [{ file: SOURCE_FILE }] },
+      });
+      expect(prompts).toHaveLength(2);
+      expect(prompts.filter((prompt) => prompt.includes(GENERATED))).toEqual([]);
+    });
+  });
+
   it("does not audit its own merge, and says so when nothing was merged", async () => {
     merge("weak\n");
     await run();

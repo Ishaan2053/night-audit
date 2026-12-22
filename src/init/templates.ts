@@ -28,6 +28,7 @@ repair: true # let Tirion repair a red pull request once
 keepAwake: true # keep the machine from sleeping while a run with --hours is active
 scope:
   include: [${include.join(", ")}]
+  exclude: [] # globs of files to leave out, also when include matches them, such as "src/generated/**"
   mustNeverBreak: [] # hints for the fixer, such as "auth" or "money math"
 requiredChecks: [] # names of the check jobs that must pass, such as test-and-scan; empty: every check
 sonar:

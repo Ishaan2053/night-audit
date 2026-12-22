@@ -18,7 +18,8 @@ export interface NightAuditConfig {
   repair: boolean;
   /** Keep the machine from sleeping while a run with `--hours` is active. */
   keepAwake: boolean;
-  scope: { include: string[]; mustNeverBreak: string[] };
+  /** A file that matches `exclude` is out of scope, also when `include` matches it. */
+  scope: { include: string[]; exclude: string[]; mustNeverBreak: string[] };
   /** Names of the check jobs that must pass for a merge. Empty: every check. */
   requiredChecks: string[];
   sonar: { organization: string; projectKey: string };
@@ -215,7 +216,7 @@ const FUZZ_KEYS = ["enabled", "maxFunctions", "runsPerProperty", "minutesPerComm
 export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAuditConfig {
   const issues: ConfigIssue[] = [];
   const root = new Section(value, "", ROOT_KEYS, issues);
-  const scope = root.section("scope", ["include", "mustNeverBreak"]);
+  const scope = root.section("scope", ["include", "exclude", "mustNeverBreak"]);
   const sonar = root.section("sonar", ["organization", "projectKey"]);
   const budgets = root.section("budgets", BUDGET_KEYS);
   const report = root.section("report", ["branch", "markdownDir", "slackWebhookEnv", "html", "image"]);
@@ -232,6 +233,7 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
     keepAwake: root.optional("keepAwake", BOOLEAN, true),
     scope: {
       include: scope.optional("include", textList("must be a list of one or more glob patterns", 1), ["src/**"]),
+      exclude: scope.optional("exclude", textList("must be a list of glob patterns", 0), []),
       mustNeverBreak: scope.optional("mustNeverBreak", textList("must be a list of short descriptions", 0), []),
     },
     requiredChecks: root.optional("requiredChecks", textList("must be a list of check names", 0), []),

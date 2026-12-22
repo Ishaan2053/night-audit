@@ -293,6 +293,7 @@ block with the command's output, so it cannot go stale.
 | `repair` | `true` | let Tirion repair a red pull request once, see below |
 | `keepAwake` | `true` | keep the machine from sleeping while a run with `--hours` is active, see [Every night](#every-night) |
 | `scope.include` | `["src/**"]` | globs of the files to audit |
+| `scope.exclude` | `[]` | globs of files to leave out, also when `scope.include` matches them, such as `"src/generated/**"` for generated code, vendored code or migrations |
 | `scope.mustNeverBreak` | `[]` | hints for the Fixer, such as `"auth"` or `"money math"` |
 | `requiredChecks` | `[]` | names of the checks that must pass before a merge; empty means every check. A name is that of the **job**, not of the workflow, compared exactly: for the workflow that `init` writes it is `test-and-scan`. See below |
 | `sonar.organization` | required | SonarQube Cloud organization key |
@@ -625,12 +626,12 @@ nightaudit replay --once                    # one more commit, then stop
   mutants that Tirion could not kill (see `agents.remember`).
 - A commit that does not apply cleanly, or that changes nothing, is recorded, skipped and not counted.
   The next one is tried right away.
-- `--plan` lists the commits that are left: the changed files and lines in `scope.include`, and whether each
+- `--plan` lists the commits that are left: the changed files and lines in scope, and whether each
   one applies or why it will be skipped. Then it says how long the clean ones last at `--interval`. It fetches,
   tries the commits in a temporary worktree and removes that again. Nothing is pushed or recorded, so it also
   works while a replay runs. `--once` and `--count` do not go with it.
 - `--skip-unscoped` leaves out commits with no code in scope: those whose changed files are all outside
-  `scope.include` or deleted, such as docs, dependency or CI changes. They are recorded as parked, logged as
+  `scope.include`, in `scope.exclude` or deleted, such as docs, dependency or CI changes. They are recorded as parked, logged as
   `left out <sha> (no code in scope)`, not pushed and not counted, and the next commit is tried without
   waiting. The last line then also says how many were left out. Leaving a commit out is final: a later start
   without the flag does not bring it back. It is off by default, and better so for a long run: leaving out

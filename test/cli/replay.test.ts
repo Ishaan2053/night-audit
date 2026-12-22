@@ -64,9 +64,9 @@ describe("runReplay", () => {
     return { code, out: out.join("\n"), err: err.join("\n") };
   }
 
-  function writeConfig(): void {
+  function writeConfig(more = ""): void {
     const sonar = "sonar:\n  organization: jane\n  projectKey: jane_fork\n";
-    fork.clone.write("nightaudit.yml", `repo: jane/fork\n${sonar}`);
+    fork.clone.write("nightaudit.yml", `repo: jane/fork\n${sonar}${more}`);
   }
 
   it("applies a single commit with --once and reports when upstream runs out", async () => {
@@ -115,6 +115,18 @@ describe("runReplay", () => {
     expect(out).toContain(`left out ${docs.slice(0, 7)} (no code in scope): add README.md`);
     expect(out).toMatch(/done: 1 replayed, 0 skipped, 1 left out \(no code in scope\)$/);
     expect(fork.subjects()).toEqual(["base", "add src/a.ts"]);
+  });
+
+  it("has no code in scope in a commit of excluded files, with --plan and with --skip-unscoped", async () => {
+    writeConfig('scope:\n  exclude: ["src/generated/**"]\n');
+    const generated = fork.addUpstream("src/generated/api.ts");
+    const source = { upstream: "upstream/main", from: fork.base };
+    const { out } = await run({ plan: true, ...source });
+    expect(out).toMatch(/^Remaining: +1$/m);
+    expect(out).toMatch(/^Code in scope: +0$/m);
+    const skipped = await run({ count: "1", "skip-unscoped": true, ...source });
+    expect(skipped.out).toContain(`left out ${generated.slice(0, 7)} (no code in scope)`);
+    expect(fork.subjects()).toEqual(["base"]);
   });
 
   it("warns with --plan when main does not have the start commit", async () => {

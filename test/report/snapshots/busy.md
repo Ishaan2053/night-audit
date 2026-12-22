@@ -1,6 +1,6 @@
 # Night Audit, night of 2026-12-18
 
-1 suspected bug and 2 more items need you. 3 commits audited, 1 fix merged. 1 commit is not finished yet.
+1 suspected bug and 2 more items need you. 3 commits audited, 1 test pull request merged. 1 commit is not finished yet.
 
 ## Needs you
 
@@ -22,9 +22,13 @@ A suspected bug is a new test that fails on the current code. It was not edited 
 - Pull request waiting: [#2](https://github.com/acme/shop/pull/2) SonarQube fix for `1111111`: `sources changed`
 - Parked: `3333333` intake: `git fetch failed fatal:`
 
+## Merged
+
+- `Round prices <b>up</b> & @everyone 'now'`: 1 change at `src/price.ts:3` that no test noticed is now caught. [#1](https://github.com/acme/shop/pull/1)
+
 | | |
 |---|---|
-| Commits audited | 3 (1 human, 1 agent-written, 1 unknown), 1 not finished yet |
+| Commits audited | 3 (1 human, 1 agent-written, 1 unknown), 2 with code in scope, 1 not finished yet |
 | Mutants | 22 generated, 18 killed, 3 survived, 1 inconclusive |
 | New tests | 1 pull request, 1 merged, killing 1 surviving mutant |
 | SonarQube issues | 1 found, 0 fixed and confirmed closed by SonarQube, 1 waiting |
@@ -33,10 +37,6 @@ A suspected bug is a new test that fails on the current code. It was not edited 
 | Commits parked | 2 |
 | Budget used | 17 minutes, 22 mutants, 3 Tirion runs |
 | Time used | working 17 min, waiting 0 s |
-
-## Merged
-
-- [#1](https://github.com/acme/shop/pull/1) tests for `1111111`: `CI and the quality gate passed, and only tests changed`
 
 ## Evidence
 
@@ -68,6 +68,11 @@ These tests gave different results on the same code and were not trusted.
 
 ## Commits
 
+<details>
+<summary>3 commits</summary>
+
 - `1111111` (agent) `Round prices <b>up</b> & @everyone 'now'`
 - `2222222` (human) `Add discounts`
 - `3333333` (unknown)
+
+</details>

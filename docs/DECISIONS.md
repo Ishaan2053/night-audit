@@ -1,5 +1,12 @@
 # Decisions
 
+## T119: A morning report worth reading over coffee
+
+- **Merged** and **What went wrong** come before the table of facts, right after **Needs you**, so that the first screen
+  answers what is protected, what failed and what to do. A SonarQube fix is `a fix for N issues` and not `N issues
+  fixed`, because only SonarQube can say that they are closed. Waits for a plan limit are shown only for a step that gave
+  up and was retried, since a wait that helped is logged but never written to the ledger.
+
 ## T118: Slack only when something needs you
 
 - With `report.slackWhen: needs-you`, a message that is held back is a log line and not an effect in the ledger, because

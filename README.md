@@ -180,9 +180,10 @@ protected, set `report.branch` to a branch of their own, which Night Audit creat
 ## What you get in the morning
 
 - `reports/YYYY-MM-DD.md`, committed to `main`. It opens with one sentence, written by fixed code, that says
-  what you must do, such as `Nothing needs you. 54 commits audited, 5 fixes merged, 14 test gaps closed.`
-  **Needs you** lists suspected bugs, pull requests waiting and parked commits; **Evidence** shows one chain
-  per fix, from the finding to the merge. See [reports/2026-12-20.md](reports/2026-12-20.md).
+  what you must do, such as `Nothing needs you. 54 commits audited, 5 test pull requests merged, 14 test gaps closed.`
+  **Needs you** lists suspected bugs, pull requests waiting and parked commits; **Merged** says what each merge
+  protects now; **What went wrong** names a kill, mutants that Tirion could not kill and data that could not be
+  read; **Evidence** shows one chain per fix, from the finding to the merge. See [reports/2026-12-20.md](reports/2026-12-20.md).
 - `reports/YYYY-MM-DD.html`, one file that loads nothing, and `reports/YYYY-MM-DD.png`, the card above.
 - One Slack message per night, if a webhook is set.
 - `reports/runlog-YYYY-MM-DD.md`: every step with its times, restarts and every gap of more than three minutes

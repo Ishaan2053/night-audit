@@ -5,7 +5,7 @@
 <rect x="64" y="184" width="276" height="44" rx="22" fill="#f5a524"/>
 <text x="86" y="214" font-size="22" font-weight="700" fill="#0b1020">4 things need you</text>
 <text x="64" y="340" font-size="112" font-weight="700" fill="#8fb8ff">82% → 86%</text>
-<text x="64" y="390" font-size="22" font-weight="400" fill="#a9b2d3">of mutants caught by the tests</text>
+<text x="64" y="390" font-size="22" font-weight="400" fill="#a9b2d3">of 22 mutants on the changed lines caught by the tests</text>
 <rect x="64" y="422" width="1072" height="8" rx="4" fill="#1f2747"/>
 <rect x="64" y="422" width="922" height="8" rx="4" fill="#8fb8ff"/>
 <rect x="941" y="416" width="4" height="20" rx="2" fill="#a9b2d3"/>

@@ -2,8 +2,8 @@ import type { NightReport } from "./build.ts";
 import { cardAlt } from "./card.ts";
 import {
   facts,
+  firstSections,
   isQuiet,
-  needsSection,
   QUIET,
   sections,
   type Inline,
@@ -56,10 +56,16 @@ export function renderTable({ head, rows }: Table): string {
   return [line(head.map(cell)), line(head.map(() => "---")), ...rows.map((row) => line(row.map(cell)))].join("\n");
 }
 
-function section({ title, intro, items, table }: Section): string {
+/** Text from outside stays inside code here too, so it cannot end the block. The empty lines make GitHub read the list as Markdown. */
+function fold(summary: string, list: string): string {
+  return `<details>\n<summary>${summary}</summary>\n\n${list}\n\n</details>`;
+}
+
+function section({ title, intro, items, table, folded }: Section): string {
   const list = items.map(item).join("\n").trimEnd();
   const blocks = [`## ${title}`, ...(intro === undefined ? [] : [intro]), ...(table === undefined ? [] : [renderTable(table)])];
-  return [...blocks, ...(list === "" ? [] : [list])].join("\n\n");
+  const shown = folded === undefined ? list : fold(folded, list);
+  return [...blocks, ...(list === "" ? [] : [shown])].join("\n\n");
 }
 
 /** The picture of the night. `file` is relative to the report, so the link works wherever the report is. */
@@ -86,8 +92,7 @@ export function renderMarkdown(report: NightReport, options: RenderOptions = {})
   if (isQuiet(report)) return `${[title, QUIET, ...last].join("\n\n")}\n`;
   const rows = Object.values(facts(report)).map(({ label, value }) => `| ${label} | ${value} |`);
   const table = ["| | |", "|---|---|", ...rows].join("\n");
-  const needs = needsSection(report);
-  const first = needs === undefined ? [] : [section(needs)];
+  const first = firstSections(report).map(section);
   const trend = trendSection(options.trends ?? []);
   const rest = [...sections(report), ...(trend === undefined ? [] : [trend])];
   return `${[title, headline(report), ...first, table, ...rest.map(section), ...last].join("\n\n")}\n`;

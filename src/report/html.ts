@@ -3,8 +3,8 @@ import { renderCardSvg } from "./card.ts";
 import { trendChart } from "./chart.ts";
 import {
   facts,
+  firstSections,
   isQuiet,
-  needsSection,
   sections,
   type Inline,
   type Item,
@@ -27,6 +27,7 @@ a { color: #8fb8ff; }
 code, pre { font-family: ui-monospace, monospace; font-size: 14px; background: #161e3d; border-radius: 4px; }
 code { padding: 1px 5px; overflow-wrap: anywhere; }
 pre { padding: 12px; overflow-x: auto; }
+summary { cursor: pointer; }
 `;
 
 // Not in `STYLE`: without a notice, the page must not change by a byte.
@@ -66,11 +67,12 @@ function renderTable({ head, rows }: Table): string {
   return `\n<table>\n${[header, ...body].join("\n")}\n</table>`;
 }
 
-function section({ title, intro, items, table }: Section): string {
+function section({ title, intro, items, table, folded }: Section): string {
   const text = intro === undefined ? "" : `\n<p>${escape(intro)}</p>`;
   const shown = table === undefined ? "" : renderTable(table);
   const list = items.length === 0 ? "" : `\n<ul>\n${items.map(item).join("\n")}\n</ul>`;
-  return `<h2>${escape(title)}</h2>${text}${shown}${list}`;
+  const body = folded === undefined ? list : `\n<details>\n<summary>${escape(folded)}</summary>${list}\n</details>`;
+  return `<h2>${escape(title)}</h2>${text}${shown}${body}`;
 }
 
 /** The section with its chart. Empty with fewer than two nights. */
@@ -81,8 +83,7 @@ function trend(points: readonly NightPoint[]): string {
 
 function details(report: NightReport, { trends = [] }: RenderOptions): string {
   const rows = Object.values(facts(report)).map(({ label, value }) => `<tr><th>${escape(label)}</th><td>${escape(value)}</td></tr>`);
-  const needs = needsSection(report);
-  const first = needs === undefined ? "" : `${section(needs)}\n`;
+  const first = firstSections(report).map((each) => `${section(each)}\n`).join("");
   const rest = `${sections(report).map(section).join("\n")}${trend(trends)}`;
   return `<main>\n${first}<table>\n${rows.join("\n")}\n</table>\n${rest}\n</main>\n`;
 }

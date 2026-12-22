@@ -415,11 +415,18 @@ shows the versions at rebuild time and adds `(rebuilt)`.
 
 - `reports/YYYY-MM-DD.md`, committed to `main` (or `report.branch`) on GitHub. These commits are not audited. It opens with one
   sentence that says what you must do, then the numbers, such as `1 suspected bug and 2 more items need you. 18
-  commits audited, 7 fixes merged.` or `Nothing needs you. 18 commits audited and no gap found.` Fixed code writes
-  that sentence, never a model. Below it, **Needs you** lists each problem once: suspected bugs, pull requests
+  commits audited, 7 test pull requests merged.` or `Nothing needs you. 18 commits audited and no gap found.` Only a merged
+  SonarQube fix is called a `fix`. Fixed code writes that sentence, never a model. Below it, **Needs you** lists each problem once: suspected bugs, pull requests
   waiting (with the reason when the commit was parked for one) and parked commits. When a run was killed while
   posting to Slack, the message is not sent again and **Needs you** says `The Slack message may not have been
-  posted; check the channel.`, without failing the night. Then come the facts, among them
+  posted; check the channel.`, without failing the night. **Merged** says what each merge protects now, such as
+  `fix(withoutBase): collapse leading slashes (#335)`: 1 change at `src/utils.ts:333` that no test noticed is now caught,
+  or for a SonarQube fix the number of issues, their rules and places; at most three places, then `+N more`. A repair
+  and an objection of the second agent are shown there too. **What went wrong** has one short line for each thing that
+  happened: the run was killed and continued (both times, from the heartbeats), mutants that Tirion could not kill,
+  commits of which SonarQube's coverage could not be read, agents that fell back to the fixed rules, and a wait for a
+  model provider that made a step give up before the commit was retried (a wait that helped is not in the ledger). What needs you is not
+  repeated there, and without any of this the section is left out. Then come the facts, among them
   **Time used** (`working 1 h 40 min, waiting 55 min`: the budget's minutes, and the rest of the time between start
   and end of the commits' steps), and the other sections. An issue counts as fixed only when SonarQube itself
   says so: at the start of the Reporter, Night Audit asks SonarQube (`api/issues/search` with the issue keys)
@@ -430,16 +437,18 @@ shows the versions at rebuild time and adds `(rebuilt)`.
   its link. New security hotspots on changed lines of `main` (`api/hotspots/search`, status `TO_REVIEW`) are
   listed under **Needs you** with their probability, rule, file and line and a link: a person reviews them,
   Tirion is never asked to change them. The Analyst's agent sees them as context. **Commits audited** says who wrote them, such as
-  `31 (15 human, 16 bot)`: only coding agents (Claude, Codex, Cursor, Aider, OpenHands, Copilot's coding agent,
+  `31 (15 human, 16 bot), 12 with code in scope` (those with a changed line in a file in scope): only coding agents (Claude, Codex, Cursor, Aider, OpenHands, Copilot's coding agent,
   Devin, Jules, Tirion) count as agent-written; Renovate, Dependabot, `github-actions[bot]` and other `[bot]`
-  authors count as `bot`, and the commit list shows `(bot)`. A person's commit with an agent as co-author is
+  authors count as `bot`, and the commit list, folded at the end of the report, shows `(bot)`. A person's commit with an agent as co-author is
   agent-written. Each surviving mutant has its reason: `Tirion tried 2 times and could not kill it`, `undecided`
   for a commit with a suspected bug, or `likely equivalent` only when the triage agent said so. A survivor that
   may break a `scope.mustNeverBreak` item and has no such verdict is also listed under **Needs you**. Below each suspected bug is one line to copy, such as
   `gh pr checkout https://github.com/acme/shop/pull/3 && pnpm install && pnpm exec vitest run test/price.test.ts`:
-  it fetches the pull request, installs the dependencies and runs the failing test's file. For Python the line is
+  it fetches the pull request, installs the dependencies and runs the failing test's file. The output below it, also in the pull request, has no stack lines of
+  packages or of Node, and paths are relative to the repository; when the runner lost the message, it says
+  `the test runner gave no message`. For Python the line is
   `python -m pytest <file>`, so Python users need the project and pytest installed in their own environment first.
-  After **Merged**, **Evidence** shows one chain per fix, all from the ledger, such as `fa3d659` tests: survivor
+  After the facts, **Evidence** shows one chain per fix, with the second agent's verdict and the reason of the merge, all from the ledger, such as `fa3d659` tests: survivor
   `src/utils.ts:333` -> Omega step `fa3d659-fixer` -> Tirion `sess_...` -> #1 -> CI passed -> gate passed -> merged.
   A chain ends at the first missing link and says why (`Tirion found nothing it could change`, `parked: <reason>`,
   `suspected bug, waits for you`). What the ledger lacks reads `not recorded`, never `passed`; after red CI it says
@@ -457,9 +466,9 @@ shows the versions at rebuild time and adds `(rebuilt)`.
 - `reports/YYYY-MM-DD.png` from `nightaudit report`, unless `report.image` is `false`: the same card as a 1200x630
   picture, so nobody needs a screenshot. It names the repository (`owner/name` from `origin`, else the folder),
   the night and, when known, how long the run took; one pill, green `Nothing needs you` or amber `3 things need
-  you`; one large number, the share of mutants the tests catch before and after the night (`80% → 99%`, or the
-  commits audited when there were no mutants); and one row: commits audited, test PRs merged, SonarQube issues
-  open. A quiet night shows only the name, the night and `Nothing merged. Nothing to audit.` A run draws it before the report, commits
+  you`; one large number, the share of mutants the tests catch before and after the night (`80% → 99%`, with
+  `of 76 mutants on the changed lines caught by the tests` below it, or the commits audited when there were no mutants);
+  and one row: commits audited, test PRs merged (without SonarQube fixes), SonarQube issues open. A quiet night shows only the name, the night and `Nothing merged. Nothing to audit.` A run draws it before the report, commits
   it in the same commit, and the report shows it right below its title. In a public repository the Slack
   message shows it too, right below the header, from `raw.githubusercontent.com` at the SHA of the report
   commit. A private repository's picture cannot be fetched by Slack, so there the message has none. When no
@@ -483,8 +492,9 @@ shows the versions at rebuild time and adds `(rebuilt)`.
   price, and the calls are on your plan.
 - When an agent ran, the report and the run log also have a table **Agents**: one row each for `analyst`,
   `triage`, `reviewer` and `repair-brief`, with the commits it was asked for, how often a model or the fixed rules answered, the
-  calls, the tokens, and the last reason for the fixed rules. An agent that was not needed is not counted. The
-  report's **Analyst brief** lists each commit with a brief: `model` and its summary, or `fixed rules (<reason>)`.
+  calls, the tokens, and the last reason for the fixed rules. An agent that was not needed is not counted; one that
+  did not run at all is only in the run log. The report's **Analyst brief** lists the commits with a SonarQube issue or a surviving mutant,
+  with `model` and its summary, or `fixed rules (<reason>)`, and counts the others, which had nothing to advise on.
   With a triage of a model, **Surviving mutants** lists first those that may break a `scope.mustNeverBreak` item,
   then by importance, with `may break: ...` or `likely equivalent (the triage agent's opinion): ...`. That is an
   opinion: a mutant that Tirion failed to kill is not proven equivalent, and without a verdict it never reads

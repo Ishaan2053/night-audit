@@ -19,6 +19,7 @@ a { color: #8fb8ff; }
 code, pre { font-family: ui-monospace, monospace; font-size: 14px; background: #161e3d; border-radius: 4px; }
 code { padding: 1px 5px; overflow-wrap: anywhere; }
 pre { padding: 12px; overflow-x: auto; }
+summary { cursor: pointer; }
 </style>
 </head>
 <body>
@@ -30,7 +31,7 @@ pre { padding: 12px; overflow-x: auto; }
 <rect x="64" y="184" width="276" height="44" rx="22" fill="#f5a524"/>
 <text x="86" y="214" font-size="22" font-weight="700" fill="#0b1020">7 things need you</text>
 <text x="64" y="340" font-size="112" font-weight="700" fill="#8fb8ff">38% → 50%</text>
-<text x="64" y="390" font-size="22" font-weight="400" fill="#a9b2d3">of mutants caught by the tests</text>
+<text x="64" y="390" font-size="22" font-weight="400" fill="#a9b2d3">of 8 mutants on the changed lines caught by the tests</text>
 <rect x="64" y="422" width="1072" height="8" rx="4" fill="#1f2747"/>
 <rect x="64" y="422" width="536" height="8" rx="4" fill="#8fb8ff"/>
 <rect x="469" y="416" width="4" height="20" rx="2" fill="#a9b2d3"/>
@@ -51,8 +52,12 @@ pre { padding: 12px; overflow-x: auto; }
 <li>Parked: <code>6666666</code> gatekeeper: <code>https://github.com/acme/shop/pull/13: suspected bug</code></li>
 <li>Parked: <code>ddddddd</code> mutator: <code>the baseline tests fail</code></li>
 </ul>
+<h2>Merged</h2>
+<ul>
+<li><code>Add units</code>: 1 change at <code>src/price.ts:333</code> that no test noticed is now caught. <a href="https://github.com/acme/shop/pull/11">#11</a></li>
+</ul>
 <table>
-<tr><th>Commits audited</th><td>8 (7 human, 1 agent-written)</td></tr>
+<tr><th>Commits audited</th><td>8 (7 human, 1 agent-written), 0 with code in scope</td></tr>
 <tr><th>Mutants</th><td>8 generated, 3 killed, 5 survived</td></tr>
 <tr><th>New tests</th><td>2 pull requests, 1 merged, killing 1 surviving mutant</td></tr>
 <tr><th>SonarQube issues</th><td>6 found, 0 fixed and confirmed closed by SonarQube, 5 waiting</td></tr>
@@ -62,10 +67,6 @@ pre { padding: 12px; overflow-x: auto; }
 <tr><th>Budget used</th><td>12 minutes, 8 mutants, 8 Tirion runs</td></tr>
 <tr><th>Time used</th><td>working 12 min, waiting 0 s</td></tr>
 </table>
-<h2>Merged</h2>
-<ul>
-<li><a href="https://github.com/acme/shop/pull/11">#11</a> tests for <code>5555555</code>: <code>CI and the quality gate passed, and only tests changed</code></li>
-</ul>
 <h2>Evidence</h2>
 <p>For each fix, what the ledger has, from the finding to the decision. What it does not have reads not recorded.</p>
 <ul>
@@ -87,6 +88,8 @@ pre { padding: 12px; overflow-x: auto; }
 <li><code>src/price.ts:7</code> <code>Regex</code> replaced with <code>/x/</code> in <code>9999999</code>: Tirion could not kill it</li>
 </ul>
 <h2>Commits</h2>
+<details>
+<summary>8 commits</summary>
 <ul>
 <li><code>5555555</code> (agent) <code>Add units</code></li>
 <li><code>6666666</code> (human) <code>Add discounts</code></li>
@@ -97,6 +100,7 @@ pre { padding: 12px; overflow-x: auto; }
 <li><code>ccccccc</code> (human) <code>More docs</code></li>
 <li><code>ddddddd</code> (human) <code>Broken</code></li>
 </ul>
+</details>
 </main>
 </body>
 </html>

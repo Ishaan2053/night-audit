@@ -11,6 +11,8 @@ export const PROMPT_DIR = ".nightaudit/prompts";
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const CONNECTION_DELAYS_MS = [1, 5, 15, 30].map((minutes) => minutes * MINUTE_MS);
+/** Begins the reason of a step that waited for the model provider in vain. An ISO 8601 time follows. */
+export const REFUSED_SINCE = "the model provider has refused since ";
 /** The first waits after a refusal. A rate limit is usually over by then. */
 const REFUSAL_DELAYS_MS = [1, 5, 15].map((minutes) => minutes * MINUTE_MS);
 /** Between later tries. A plan limit can last hours. */
@@ -79,7 +81,7 @@ class ProviderWaits {
     this.#refusals += 1;
     const delay = short ?? Math.min(PLAN_DELAY_MS, planWaitLeft);
     if (delay <= 0) {
-      throw new StepFailure(`the model provider has refused since ${since}: ${detail}`, { cause: "machine", retry: false });
+      throw new StepFailure(`${REFUSED_SINCE}${since}: ${detail}`, { cause: "machine", retry: false });
     }
     log(`the model provider has refused since ${since}; trying again in ${String(Math.ceil(delay / MINUTE_MS))} min`);
     // The long waits are cut into minutes, so that the end of the run is noticed.

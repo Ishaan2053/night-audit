@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import type { Git } from "../git/command.ts";
-import { readBeats, type Beat } from "../heartbeat/beats.ts";
+import { lastBeat, readBeats, restartsOf, type Beat } from "../heartbeat/beats.ts";
 import type { ReportContext } from "./build.ts";
 
 /** The last two parts of a path, such as `acme/shop`, when both are plain names. */
@@ -30,7 +30,17 @@ export function runLength(beats: readonly Beat[]): number | undefined {
   return ms > 0 ? ms : undefined;
 }
 
-/** The repository from `origin` and the length of the run from the heartbeat log. A problem leaves a part out, or uses the folder's name. */
+/** What the heartbeat log has about the run of the night. Empty when it cannot be read. */
+function readRun(dir: string, night: string): Pick<ReportContext, "runMs" | "restarts"> {
+  try {
+    const beats = readBeats(dir, night);
+    return { runMs: runLength(beats), restarts: restartsOf(beats, lastBeat(dir, night)) };
+  } catch {
+    return {};
+  }
+}
+
+/** The repository from `origin`, and the length and the restarts of the run from the heartbeat log. A problem leaves a part out, or uses the folder's name. */
 export async function readReportContext(git: Git, night: string): Promise<ReportContext> {
   let remote: string | undefined;
   try {
@@ -38,11 +48,5 @@ export async function readReportContext(git: Git, night: string): Promise<Report
   } catch {
     remote = undefined;
   }
-  let runMs: number | undefined;
-  try {
-    runMs = runLength(readBeats(git.dir, night));
-  } catch {
-    runMs = undefined;
-  }
-  return { repository: repositoryName(remote, git.dir), runMs };
+  return { repository: repositoryName(remote, git.dir), ...readRun(git.dir, night) };
 }

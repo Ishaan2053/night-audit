@@ -1,5 +1,5 @@
 {
-  "text": "1 suspected bug and 2 more items need you. 3 commits audited, 1 fix merged. 1 commit is not finished yet.\n*Night Audit, night of 2026-12-18*: commits audited: 3 (1 human, 1 agent-written, 1 unknown), 1 not finished yet\nMutants: 22 generated, 18 killed, 3 survived, 1 inconclusive. New tests: 1 pull request, 1 merged, killing 1 surviving mutant\nSonarQube issues: 1 found, 0 fixed and confirmed closed by SonarQube, 1 waiting\nNeeds you: suspected bugs: 1, pull requests waiting: 1, commits parked: 2\nBudget used: 17 minutes, 22 mutants, 3 Tirion runs\nThe report could not be committed. Run `nightaudit report` to see it.",
+  "text": "1 suspected bug and 2 more items need you. 3 commits audited, 1 test pull request merged. 1 commit is not finished yet.\n*Night Audit, night of 2026-12-18*: commits audited: 3 (1 human, 1 agent-written, 1 unknown), 2 with code in scope, 1 not finished yet\nMutants: 22 generated, 18 killed, 3 survived, 1 inconclusive. New tests: 1 pull request, 1 merged, killing 1 surviving mutant\nSonarQube issues: 1 found, 0 fixed and confirmed closed by SonarQube, 1 waiting\nNeeds you: suspected bugs: 1, pull requests waiting: 1, commits parked: 2\nBudget used: 17 minutes, 22 mutants, 3 Tirion runs\nThe report could not be committed. Run `nightaudit report` to see it.",
   "blocks": [
     {
       "type": "header",
@@ -12,7 +12,7 @@
       "type": "section",
       "text": {
         "type": "mrkdwn",
-        "text": "*1 suspected bug and 2 more items need you. 3 commits audited, 1 fix merged. 1 commit is not finished yet.*",
+        "text": "*1 suspected bug and 2 more items need you. 3 commits audited, 1 test pull request merged. 1 commit is not finished yet.*",
         "verbatim": true
       }
     },
@@ -29,7 +29,7 @@
       "fields": [
         {
           "type": "mrkdwn",
-          "text": "*Commits audited*\n3 (1 human, 1 agent-written, 1 unknown), 1 not finished yet",
+          "text": "*Commits audited*\n3 (1 human, 1 agent-written, 1 unknown), 2 with code in scope, 1 not finished yet",
           "verbatim": true
         },
         {

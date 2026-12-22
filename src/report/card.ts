@@ -159,12 +159,16 @@ function commitsLabel(amount: number): string {
   return amount === 1 ? "commit audited" : "commits audited";
 }
 
+function caughtLabel({ mutants: { generated } }: NightReport): string {
+  return `of ${count(generated, "mutant")} on the changed lines caught by the tests`;
+}
+
 /** The share of mutants caught, before and after; without a mutant, the commits audited. */
 function hero(report: NightReport): string {
   const share = caughtShare(report);
   const commits = report.commits.length;
   const value = share === undefined ? String(commits) : `${String(share.before)}% → ${String(share.after)}%`;
-  const label = share === undefined ? commitsLabel(commits) : "of mutants caught by the tests";
+  const label = share === undefined ? commitsLabel(commits) : caughtLabel(report);
   const big = text(value, { x: PAD_X, y: HERO_Y, size: SIZE.hero, fill: CARD_COLOURS.accent, weight: 700 });
   const words = text(label, { x: PAD_X, y: HERO_Y + 50, size: SIZE.small, fill: CARD_COLOURS.muted });
   return [big, words, ...(share === undefined ? [] : [bar(share.before, share.after)])].join("\n");
@@ -178,7 +182,8 @@ export interface CardFact {
 /** The three facts. Without a mutant, the commits are the hero, so they are not a fact again. */
 export function cardFacts(report: NightReport): CardFact[] {
   const commits = report.commits.length;
-  const merged = pullsIn(report, "merged").length;
+  // A SonarQube fix is not a test PR.
+  const merged = pullsIn(report, "merged").filter(({ source }) => source === "mutator").length;
   const open = Math.max(0, report.issues.found - report.issues.confirmed);
   const facts = [
     { value: commits, label: commitsLabel(commits) },
@@ -219,7 +224,7 @@ export function cardAlt(report: NightReport): string {
   const repository = report.repository === undefined ? "" : ` of ${report.repository}`;
   const share = caughtShare(report);
   const status = isQuiet(report) ? QUIET : `${pillOf(report).label}.`;
-  const caught = isQuiet(report) || share === undefined ? "" : ` Mutants caught by the tests: ${String(share.before)}% → ${String(share.after)}%.`;
+  const caught = isQuiet(report) || share === undefined ? "" : ` ${String(share.before)}% → ${String(share.after)}% ${caughtLabel(report)}.`;
   return `Night Audit card${repository}, night of ${report.night}: ${status}${caught}`.replaceAll(/[[\]]/g, "");
 }
 

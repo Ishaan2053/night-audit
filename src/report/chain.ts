@@ -1,5 +1,6 @@
 import type { LedgerView } from "../ledger/view.ts";
 import type { RepairResult } from "../pipeline/repair.ts";
+import type { Review } from "../review/reviewer.ts";
 import {
   shortSha,
   type Fix,
@@ -126,6 +127,19 @@ function pullLinks(view: LedgerView, sha: string, source: FixSource): ChainLink[
   return [{ label: `#${String(number)}`, url }, ...repairLink(view, sha, source)];
 }
 
+/** What the second agent said. The review is of the version that the Fixer made, so not of a repair. */
+export function describeReview(review: Review | undefined, isRepaired: boolean): string | undefined {
+  if (review === undefined) return undefined;
+  const said = review.state === "unavailable" ? `not reviewed: ${review.reason}` : `${review.state}: ${review.reason}`;
+  const text = review.rounds >= 2 ? `${said} (after one send-back)` : said;
+  return isRepaired ? `${text} (of the version before the repair)` : text;
+}
+
+function reviewLink(view: LedgerView, sha: string, { source, review }: Extract<Fix, { state: "ready" }>): ChainLink[] {
+  const text = describeReview(review, view.effectStatus(`${sha}:${source}:repair`).state === "done");
+  return text === undefined ? [] : [{ label: "second agent:", values: [text] }];
+}
+
 function outcomeLinks(view: LedgerView, sha: string, fix: Fix): ChainLink[] {
   switch (fix.state) {
     case "none":
@@ -140,7 +154,7 @@ function outcomeLinks(view: LedgerView, sha: string, fix: Fix): ChainLink[] {
       const pull = pullLinks(view, sha, fix.source);
       if (pull[0]?.url === undefined) return pull;
       const outcome = gatekeeperOf(view, sha)?.pulls?.find((candidate) => candidate.source === fix.source);
-      return [...pull, ...checksLinks(outcome ?? {}), decisionLink(view, sha, fix.source, outcome)];
+      return [...pull, ...reviewLink(view, sha, fix), ...checksLinks(outcome ?? {}), decisionLink(view, sha, fix.source, outcome)];
     }
   }
 }

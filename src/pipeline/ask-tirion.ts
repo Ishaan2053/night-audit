@@ -6,7 +6,7 @@ import type { Meter } from "./meter.ts";
 import type { PipelineDeps } from "./types.ts";
 
 /** Relative to the audited repository, and outside the worktrees, so that a fix never contains one. */
-const PROMPT_DIR = ".nightaudit/prompts";
+export const PROMPT_DIR = ".nightaudit/prompts";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;

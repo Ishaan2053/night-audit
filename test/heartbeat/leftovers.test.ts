@@ -1,4 +1,6 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -90,7 +92,12 @@ function deps(processes: ProcessTable, more: Partial<LeftoverDeps> = {}): Leftov
 }
 
 function proc(pid: number, cwd: string, pgid = pid): Proc {
-  return { pid, pgid, cwd };
+  return { pid, pgid, cwd, args: [] };
+}
+
+/** A Tirion that hides its working directory, with a prompt file of the repository `dir`. */
+function hiddenTirion(pid: number, dir: string, pgid = pid): Proc {
+  return { pid, pgid, cwd: undefined, args: ["tirion", "--prompt", `@${join(dir, ".nightaudit/prompts/abc-fixer.md")}`, "--format", "result-json"] };
 }
 
 describe("cleanLeftovers: processes", () => {
@@ -126,6 +133,58 @@ describe("cleanLeftovers: processes", () => {
     expect(await cleanLeftovers(deps(table))).toEqual({ processes: 0, tempDirs: 0, worktrees: 0 });
     expect(table.kills).toEqual([]);
     expect(lines).toEqual(["left process 60 running: its process group is that of this run"]);
+  });
+
+  it("stops a Tirion of this repository that hides its directory, and logs no argument", async () => {
+    const table = new FakeProcesses([hiddenTirion(100, realpathSync(repo.dir))]);
+    expect((await cleanLeftovers(deps(table))).processes).toBe(1);
+    expect(table.kills).toEqual([[100, "SIGTERM"]]);
+    expect(lines).toEqual(["cleaned up after the last run: 1 processes, 0 temp folders, 0 worktrees"]);
+  });
+
+  it("finds the prompt file through a symbolic link to the repository", async () => {
+    mkdirSync(join(repo.dir, ".nightaudit/prompts"), { recursive: true });
+    const link = join(tmp, "link");
+    symlinkSync(repo.dir, link);
+    const table = new FakeProcesses([hiddenTirion(100, link)]);
+    await cleanLeftovers(deps(table));
+    expect(table.kills).toEqual([[100, "SIGTERM"]]);
+  });
+
+  it("waits for a process without a directory, and sends SIGKILL when it stays", async () => {
+    const table = new FakeProcesses([hiddenTirion(100, realpathSync(repo.dir))]);
+    table.ignoresTerm = true;
+    await cleanLeftovers(deps(table));
+    expect(table.kills).toEqual([
+      [100, "SIGTERM"],
+      [100, "SIGKILL"],
+    ]);
+  });
+
+  it("leaves a Tirion of another repository and other processes without a directory alone", async () => {
+    const dir = realpathSync(repo.dir);
+    const prompt = join(dir, ".nightaudit/prompts/abc-fixer.md");
+    const hidden = (pid: number, ...args: string[]): Proc => ({ pid, pgid: pid, cwd: undefined, args });
+    const table = new FakeProcesses([
+      hiddenTirion(100, join(tmp, "other")),
+      hiddenTirion(200, `${dir}-other`),
+      hidden(300),
+      hidden(400, "tirion", "--prompt", "fix it"),
+      hidden(500, "tirion", "--prompt", prompt),
+      hidden(600, "cat", `@${prompt}`),
+      hidden(700, "tirion", "--prompt", "@.nightaudit/prompts/abc-fixer.md"),
+      hidden(800, "tirion", "--prompt", `@${join(dir, ".nightaudit/prompts/../other.md")}`),
+    ]);
+    expect((await cleanLeftovers(deps(table))).processes).toBe(0);
+    expect(table.kills).toEqual([]);
+  });
+
+  it("leaves a hidden Tirion in the process group of this run alone", async () => {
+    const dir = realpathSync(repo.dir);
+    const table = new FakeProcesses([proc(SELF.pid, dir, 50), hiddenTirion(60, dir, 50), hiddenTirion(70, dir, 1)]);
+    expect((await cleanLeftovers(deps(table))).processes).toBe(0);
+    expect(table.kills).toEqual([]);
+    expect(lines).toEqual([60, 70].map((pid) => `left process ${String(pid)} running: its process group is that of this run`));
   });
 
   it("skips a pid that vanished between the listing and the kill, and one that is not ours", async () => {
@@ -214,6 +273,18 @@ describe("procTable", () => {
     const self = procTable.list().find(({ pid }) => pid === process.pid);
     expect(self?.cwd).toBe(realpathSync(process.cwd()));
     expect(self?.pgid).toBeGreaterThan(0);
+  });
+
+  it.skipIf(process.platform !== "linux")("returns the arguments of a child process", async () => {
+    const args = ["-e", "setInterval(() => {}, 1000)", "two words", "", "last"];
+    const child = spawn(process.execPath, args, { stdio: "ignore", timeout: 30_000 });
+    try {
+      await once(child, "spawn");
+      const found = procTable.list().find(({ pid }) => pid === child.pid);
+      expect(found?.args.slice(1)).toEqual(args);
+    } finally {
+      child.kill("SIGKILL");
+    }
   });
 });
 

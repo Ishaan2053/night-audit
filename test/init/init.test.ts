@@ -52,6 +52,7 @@ describe("initRepo", () => {
       language: "typescript",
       merge: "tests-only",
       scope: { include: ["src/**"], exclude: [] },
+      pullRequests: { labels: [], reviewers: [] },
       sonar: { organization: "acme", projectKey: "Acme_shop", minSeverity: "INFO", ignoreRules: [] },
       report: { branch: "trunk" },
       fuzz: { enabled: false, maxFunctions: 3, runsPerProperty: 1000, minutesPerCommit: 5 },
@@ -59,6 +60,8 @@ describe("initRepo", () => {
     const config = read("nightaudit.yml");
     expect(config).toContain("review: true # a second agent reviews Tirion's change before the pull request; advises, never blocks\n");
     expect(config).toContain("\n  exclude: [] # globs of files to leave out");
+    expect(config).toContain("\n  labels: [] # added to every pull request; they must exist");
+    expect(config).toContain("\n  reviewers: [] # ");
     expect(config).toContain("\n  minSeverity: INFO # ");
     expect(config).toContain("\n  ignoreRules: [] # ");
     expect(config).not.toMatch(/not used yet/i);

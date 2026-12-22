@@ -1,5 +1,13 @@
 # Decisions
 
+## T116: Pull requests reach the right people
+
+- Labels and reviewers go through `gh api` and not `gh pr edit` as the ticket says, because the installed gh 2.45 always
+  asks there for classic projects, which GitHub now answers with an error; one call per name keeps a wrong one from
+  stopping the others, and a label is looked up first because the REST API would create a missing one. Reviewers are
+  asked as soon as the Gatekeeper leaves a pull request, but not after a temporary machine failure, since the next try
+  can still merge it.
+
 ## T115: Teams choose which SonarQube issues are fixed
 
 - `sonar.minSeverity` and `sonar.ignoreRules` filter only the issues that the Analyst passes on, never the quality

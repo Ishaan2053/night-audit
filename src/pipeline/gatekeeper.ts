@@ -7,6 +7,7 @@ import { classifyFailure, describeError, StepFailure, type Failure } from "./fai
 import type { ReadyFix } from "./fix-checks.ts";
 import { collectFailure, type GateFailure } from "./gate-failure.ts";
 import { decideMerge, type CommitBudget, type MergeDecision } from "./guardrails.ts";
+import { askReviewers, labelPull, type FixPull } from "./pull-people.ts";
 import { pullText, type PushedFix } from "./pull-text.ts";
 import { commentRetried, isRepairOf, isRetriedFix, pushFix } from "./push-fix.ts";
 import { retryRemote } from "./remote-retry.ts";
@@ -29,6 +30,8 @@ const POLL_MS = 20_000;
 interface Problem {
   text: string;
   failure: Failure;
+  /** A pull request that an error left without a decision. */
+  undecided?: FixPull;
 }
 
 /** The checks of pull request `number` that count, by `requiredChecks`. */
@@ -189,6 +192,7 @@ async function openPull(context: StageContext, fix: PushedFix): Promise<PullRequ
   const pull = { branch: fix.branch, base: deps.config.mainBranch, ...text };
   // One per branch: after a retry, the push gave the pull request its new head.
   const ref = await retryRemote(deps, () => deps.pulls.create(`${sha}:${fix.source}`, pull));
+  await labelPull(context, { source: fix.source, number: ref.number });
   if (isRetriedFix(context, fix)) await commentRetried(context, fix, ref);
   return ref;
 }
@@ -205,14 +209,16 @@ async function handleFix(context: StageContext, fix: Fix, pulls: PullOutcome[], 
     const outcome = await handlePull(context, fix, pull, evidence, used);
     pulls.push(outcome);
     context.deps.log(`${outcome.url}: ${outcome.action} (${outcome.reason})`);
+    if (outcome.action !== "merge") await askReviewers(context, outcome);
     if (outcome.action !== "park") return undefined;
     return { text: `${pull.url}: ${outcome.reason}`, failure: { cause: "commit", retry: false } };
   } catch (error) {
     const reason = describeError(error);
-    if (pull !== undefined) {
-      pulls.push({ source: fix.source, number: pull.number, url: pull.url, action: "park", reason, ...evidence });
-    }
-    return { text: `${pull?.url ?? fix.branch}: ${reason}`, failure: classifyFailure(error) };
+    const failure = classifyFailure(error);
+    if (pull === undefined) return { text: `${fix.branch}: ${reason}`, failure };
+    const { number, url } = pull;
+    pulls.push({ source: fix.source, number, url, action: "park", reason, ...evidence });
+    return { text: `${url}: ${reason}`, failure, undecided: { source: fix.source, number } };
   }
 }
 
@@ -230,6 +236,15 @@ function combine(problems: readonly Problem[], result: GatekeeperResult): StepFa
   return new StepFailure(problems.map(({ text }) => text).join("; "), failure, { result: result as unknown as JsonValue });
 }
 
+/** The stage failed. Unless it is tried again, which can still merge them, its undecided pull requests wait for a person. */
+async function failStage(context: StageContext, problems: readonly Problem[], pulls: PullOutcome[]): Promise<never> {
+  const failure = combine(problems, { pulls });
+  if (!failure.failure.retry) {
+    for (const { undecided } of problems) if (undecided !== undefined) await askReviewers(context, undecided);
+  }
+  throw failure;
+}
+
 /**
  * Opens a pull request per fix, waits for CI and the quality gate, and applies the merge policy. A red
  * pull request of a `ready` fix gets one repair by Tirion.
@@ -245,6 +260,6 @@ export async function gatekeeperStage(context: StageContext): Promise<Gatekeeper
     if (problem !== undefined) problems.push(problem);
     used = recordedRepair(context, fix.source)?.used ?? used;
   }
-  if (problems.length > 0) throw combine(problems, { pulls });
+  if (problems.length > 0) return failStage(context, problems, pulls);
   return { pulls };
 }

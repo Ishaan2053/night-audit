@@ -175,6 +175,76 @@ describe("squashMerge", () => {
   });
 });
 
+describe("addLabels", () => {
+  const LABEL_PATH = "repos/acme/shop/issues/1/labels";
+
+  it("adds each label that exists, once, also after a restart", async () => {
+    const pull = gh.add();
+    await pulls.addLabels(step, 1, ["night-audit", "needs review: yes"]);
+    expect(gh.calls).toEqual([
+      ["api", "repos/acme/shop/labels/night-audit"],
+      ["api", "--method", "POST", LABEL_PATH, "--raw-field", "labels[]=night-audit"],
+      ["api", "repos/acme/shop/labels/needs%20review%3A%20yes"],
+      ["api", "--method", "POST", LABEL_PATH, "--raw-field", "labels[]=needs review: yes"],
+    ]);
+    expect(pull.labels).toEqual(["night-audit", "needs review: yes"]);
+    expect(ledger.effectStatus(`${step}:labels`).state).toBe("done");
+    restart();
+    await pulls.addLabels(step, 1, ["night-audit", "needs review: yes"]);
+    expect(gh.calls).toHaveLength(4);
+  });
+
+  it("creates no label, and adds the others when one is wrong", async () => {
+    const pull = gh.add();
+    await expect(pulls.addLabels(step, 1, ["tpyo", "night-audit"])).rejects.toThrow(/^tpyo: gh: Not Found \(HTTP 404\)$/);
+    expect(pull.labels).toEqual(["night-audit"]);
+    expect(gh.repoLabels.has("tpyo")).toBe(false);
+    // Not finished, so the next try runs again.
+    gh.repoLabels.add("tpyo");
+    restart();
+    await pulls.addLabels(step, 1, ["tpyo", "night-audit"]);
+    expect(pull.labels).toEqual(["night-audit", "tpyo"]);
+  });
+
+  it("calls and records nothing without labels", async () => {
+    await pulls.addLabels(step, 1, []);
+    expect(gh.calls).toEqual([]);
+    expect(ledger.entries()).toEqual([]);
+  });
+});
+
+describe("requestReviewers", () => {
+  const REVIEWER_PATH = "repos/acme/shop/pulls/1/requested_reviewers";
+
+  it("asks people and teams once, also after a restart", async () => {
+    const pull = gh.add();
+    await pulls.requestReviewers(step, 1, ["mona", "Acme/core"]);
+    expect(gh.calls).toEqual([
+      ["api", "--method", "POST", REVIEWER_PATH, "--raw-field", "reviewers[]=mona"],
+      ["api", "--method", "POST", REVIEWER_PATH, "--raw-field", "team_reviewers[]=core"],
+    ]);
+    expect(pull.reviewers).toEqual(["mona", "team:core"]);
+    expect(ledger.effectStatus(`${step}:reviewers`).state).toBe("done");
+    restart();
+    await pulls.requestReviewers(step, 1, ["mona", "Acme/core"]);
+    expect(gh.calls).toHaveLength(2);
+  });
+
+  it("names every reviewer that failed, and asks the others", async () => {
+    const pull = gh.add();
+    await expect(pulls.requestReviewers(step, 1, ["author", "other/core", "mona"])).rejects.toThrow(
+      /^author: gh: Reviews may only .*; other\/core: not a team of acme, which owns the repository$/,
+    );
+    expect(pull.reviewers).toEqual(["mona"]);
+  });
+
+  it("calls and records nothing without reviewers", async () => {
+    await pulls.requestReviewers(step, 1, []);
+    expect(gh.calls).toEqual([]);
+    expect(ledger.entries()).toEqual([]);
+  });
+});
+
 describe("comment", () => {
   it("posts each named comment once, even when the reply was lost", async () => {
     const pull = gh.add();

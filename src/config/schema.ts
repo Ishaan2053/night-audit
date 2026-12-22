@@ -25,6 +25,12 @@ export interface NightAuditConfig {
   scope: { include: string[]; exclude: string[]; mustNeverBreak: string[] };
   /** Names of the check jobs that must pass for a merge. Empty: every check. */
   requiredChecks: string[];
+  pullRequests: {
+    /** Added to every pull request. They must exist in the repository. */
+    labels: string[];
+    /** Asked for a review when a pull request waits for a person: a login, or `organization/team`. */
+    reviewers: string[];
+  };
   sonar: {
     organization: string;
     projectKey: string;
@@ -123,11 +129,22 @@ function textList(expected: string, minLength: number): Rule<string[]> {
   };
 }
 
+/** A list, which can be empty, of texts that all match `form`. */
+function listOf(expected: string, form: RegExp): Rule<string[]> {
+  return {
+    expected,
+    parse: (value) => (Array.isArray(value) && value.every((item) => isText(item) && form.test(item)) ? value : undefined),
+  };
+}
+
 /** A key without a repository, such as `S1135`, would never match an issue. */
-const RULE_KEYS: Rule<string[]> = {
-  expected: "must be a list of rule keys with their repository, such as typescript:S1135",
-  parse: (value) => (Array.isArray(value) && value.every((key) => isText(key) && /^[^\s:]+:\S+$/.test(key)) ? value : undefined),
-};
+const RULE_KEYS = listOf("must be a list of rule keys with their repository, such as typescript:S1135", /^[^\s:]+:\S+$/);
+// Labels and reviewers become arguments of `gh`, so they must not look like options.
+const LABELS = listOf("must be a list of label names, each on one line, without spaces around it or '-' at its start", /^[^\s-](?:.*\S)?$/);
+const REVIEWERS = listOf(
+  "must be a list of GitHub logins or teams written as organization/team, without '@'",
+  /^[A-Za-z0-9][\w-]*(?:\/[A-Za-z0-9_][\w.-]*)?$/,
+);
 
 function isInsideRepo(path: string): boolean {
   return path.trim() !== "" && !/^(?:[\\/~]|[A-Za-z]:)/.test(path) && !path.split(/[\\/]/).includes("..");
@@ -223,7 +240,7 @@ class Section {
   }
 }
 
-const ROOT_KEYS = ["repo", "mainBranch", "language", "merge", "repair", "keepAwake", "scope", "requiredChecks", "sonar", "budgets", "report", "agents", "fuzz"];
+const ROOT_KEYS = ["repo", "mainBranch", "language", "merge", "repair", "keepAwake", "scope", "requiredChecks", "pullRequests", "sonar", "budgets", "report", "agents", "fuzz"];
 const BUDGET_KEYS = ["minutesPerCommit", "mutantsPerCommit", "maxAttemptsPerMutant", "mutationWorkers", "planWaitHours"];
 const AGENT_KEYS = ["model", "claudeModel", "timeoutSec", "maxCallsPerCommit", "review", "remember"];
 const FUZZ_KEYS = ["enabled", "maxFunctions", "runsPerProperty", "minutesPerCommit"];
@@ -233,6 +250,7 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
   const issues: ConfigIssue[] = [];
   const root = new Section(value, "", ROOT_KEYS, issues);
   const scope = root.section("scope", ["include", "exclude", "mustNeverBreak"]);
+  const pullRequests = root.section("pullRequests", ["labels", "reviewers"]);
   const sonar = root.section("sonar", ["organization", "projectKey", "minSeverity", "ignoreRules"]);
   const budgets = root.section("budgets", BUDGET_KEYS);
   const report = root.section("report", ["branch", "markdownDir", "slackWebhookEnv", "html", "image"]);
@@ -253,6 +271,10 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
       mustNeverBreak: scope.optional("mustNeverBreak", textList("must be a list of short descriptions", 0), []),
     },
     requiredChecks: root.optional("requiredChecks", textList("must be a list of check names", 0), []),
+    pullRequests: {
+      labels: pullRequests.optional("labels", LABELS, []),
+      reviewers: pullRequests.optional("reviewers", REVIEWERS, []),
+    },
     sonar: {
       organization: sonar.required("organization", SONAR_KEY),
       projectKey: sonar.required("projectKey", SONAR_KEY),

@@ -1,5 +1,12 @@
 # Decisions
 
+## T109: The cleanup after a crash stops only its own processes
+
+- The temp folders that a run works in carry the pid of the process that made them (`src/temp-name.ts`), and a process
+  in such a folder is a leftover only when that pid is gone; a folder without a pid, such as those of the drill, the
+  demo and the doctor, is never a reason to stop a process. A temp folder whose pid is alive is never removed, which is
+  asked with signal 0 because macOS has no `/proc`, and a reused pid only leaves something behind, the safe side.
+
 ## T108: The cleanup after a crash finds Tirion itself
 
 - Tirion hides its working directory (`/proc/<pid>/cwd` cannot be read), so the cleanup after a kill also takes a

@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { ownedTempName } from "../temp-name.ts";
 import { CommandError, openGit, type Git } from "./command.ts";
 
 /** Relative to the audited repository. */
@@ -62,7 +63,7 @@ export async function withWorktree<T>(
 
 /** Runs `work` in a temporary worktree without a branch. Nothing of it stays in the repository. */
 export async function withDetachedWorktree<T>(git: Git, base: string, work: (worktree: Git) => Promise<T>): Promise<T> {
-  const dir = await mkdtemp(join(realpathSync(tmpdir()), "nightaudit-worktree-"));
+  const dir = await mkdtemp(join(realpathSync(tmpdir()), ownedTempName("worktree")));
   const path = join(dir, "tree");
   try {
     await git.run([...NO_HOOKS, "worktree", "add", "--quiet", "--detach", "--end-of-options", path, base]);

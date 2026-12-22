@@ -109,3 +109,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T106 | The analyst gets coverage from code, not from a choice | 2026-12-21 11:37:39 | sess_67d6470fd3cb6f56 | 1 |
 | T107 | Unfinished Tirion work is judged by our own checks | 2026-12-22 07:26:35 | sess_1f0284b5e6c71a63 | 1 |
 | T108 | The cleanup after a crash finds Tirion itself | 2026-12-22 07:47:21 | sess_9e9e03c09a457c73 | 1 |
+| T109 | The cleanup after a crash stops only its own processes | 2026-12-22 11:25:55 | sess_ac185980e70fa2e8 | 1 |

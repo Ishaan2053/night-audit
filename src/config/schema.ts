@@ -2,6 +2,7 @@ export const LANGUAGES = ["auto", "typescript", "python"] as const;
 export const MERGE_POLICIES = ["tests-only", "none", "all"] as const;
 
 export const AGENT_MODELS = ["none", "claude-plan"] as const;
+export const SLACK_WHEN = ["always", "needs-you"] as const;
 /** The severities of SonarQube issues, the lowest first. */
 export const SEVERITIES = ["INFO", "MINOR", "MAJOR", "CRITICAL", "BLOCKER"] as const;
 
@@ -9,6 +10,7 @@ export type Language = (typeof LANGUAGES)[number];
 export type AgentModel = (typeof AGENT_MODELS)[number];
 export type MergePolicy = (typeof MERGE_POLICIES)[number];
 export type Severity = (typeof SEVERITIES)[number];
+export type SlackWhen = (typeof SLACK_WHEN)[number];
 
 /** The contents of `nightaudit.yml`, with defaults filled in. */
 export interface NightAuditConfig {
@@ -53,6 +55,8 @@ export interface NightAuditConfig {
     markdownDir: string;
     /** Name of the environment variable that holds the webhook, never the webhook itself. */
     slackWebhookEnv: string;
+    /** With `needs-you`, a night that needs nobody is not posted, unless its report could not be committed. */
+    slackWhen: SlackWhen;
     html: boolean;
     /** Also draw the card of the night as a PNG of 1200x630. */
     image: boolean;
@@ -253,7 +257,7 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
   const pullRequests = root.section("pullRequests", ["labels", "reviewers"]);
   const sonar = root.section("sonar", ["organization", "projectKey", "minSeverity", "ignoreRules"]);
   const budgets = root.section("budgets", BUDGET_KEYS);
-  const report = root.section("report", ["branch", "markdownDir", "slackWebhookEnv", "html", "image"]);
+  const report = root.section("report", ["branch", "markdownDir", "slackWebhookEnv", "slackWhen", "html", "image"]);
   const agents = root.section("agents", AGENT_KEYS);
   const fuzz = root.section("fuzz", FUZZ_KEYS);
 
@@ -292,6 +296,7 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
       branch: report.optional("branch", REPORT_BRANCH, mainBranch),
       markdownDir: report.optional("markdownDir", REPO_PATH, "reports"),
       slackWebhookEnv: report.optional("slackWebhookEnv", ENV_NAME, "NIGHTAUDIT_SLACK_WEBHOOK"),
+      slackWhen: report.optional("slackWhen", oneOf(SLACK_WHEN), "always"),
       html: report.optional("html", BOOLEAN, true),
       image: report.optional("image", BOOLEAN, true),
     },

@@ -49,6 +49,7 @@ report:
   branch: ${scalar(identity.mainBranch)} # gets the reports and run logs; if ${identity.mainBranch} is protected, name another one, such as night-audit-reports, which is created
   markdownDir: reports
   slackWebhookEnv: NIGHTAUDIT_SLACK_WEBHOOK # the variable's name, not the webhook
+  slackWhen: always # always | needs-you (only nights that need a person, or whose report could not be committed)
   html: true
   image: true # a 1200x630 picture of the night, <markdownDir>/<night>.png
 agents:

@@ -15,6 +15,7 @@ import { readReportContext } from "./context.ts";
 import { reportCommitter, reportPath, writeReportFile, type CommittedReport, type ReportFile } from "./files.ts";
 import { renderHtml } from "./html.ts";
 import { renderMarkdown } from "./markdown.ts";
+import { needsCount, needsYou } from "./needs.ts";
 import { finishedCommits, nightOf } from "./night.ts";
 import { svgToPng, type SvgToPng } from "./png.ts";
 import { renderSlack, SLACK_LIMITS, type SlackImage } from "./slack.ts";
@@ -181,9 +182,15 @@ function refusedPosts({ ledger }: PublishDeps, night: string): number {
   }).length;
 }
 
+/** Whether `report.slackWhen` wants a message. Without a link the report was not committed, so nobody would find it. */
+function wantsSlack({ config }: PublishDeps, report: NightReport, link: string | undefined): boolean {
+  return config.report.slackWhen === "always" || link === undefined || needsCount(needsYou(report)) > 0;
+}
+
 /**
  * Effect `<night>:reporter:slack-<try>`. Once a message may have been posted, there is no other: an
  * interrupted try is settled as posted but uncertain, which the report shows under "Needs you".
+ * A message that `report.slackWhen` holds back records no effect, so a later report can still post it.
  */
 async function notifySlack(deps: PublishDeps, report: NightReport, link: string | undefined, image: () => Promise<SlackImage | undefined>): Promise<void> {
   const { config, secrets, ledger, log } = deps;
@@ -192,6 +199,10 @@ async function notifySlack(deps: PublishDeps, report: NightReport, link: string 
   if (slackWebhook === undefined) return;
   const key = `${slackKeyPrefix(report.night)}${String(refusedPosts(deps, report.night) + 1)}` as const;
   if (ledger.effectStatus(key).state === "done") return;
+  if (!wantsSlack(deps, report, link)) {
+    log("Slack: nothing needs you, no message (report.slackWhen)");
+    return;
+  }
   const result = await ledger.once<SlackResult>(
     key,
     async () => postToSlack(slackWebhook, renderSlack(report, link, await image()), deps),

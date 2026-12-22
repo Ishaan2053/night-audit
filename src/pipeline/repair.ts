@@ -8,7 +8,7 @@ import type { JsonValue } from "../ledger/entries.ts";
 import { repairPrompt, type OriginalJob } from "../tirion/prompts.ts";
 import { askTirion } from "./ask-tirion.ts";
 import { branchFor, inCheckout } from "./checkout.ts";
-import { classifyFailure, classifyTirion, describeError, StepFailure, StepLeftOpen } from "./failure.ts";
+import { classifyFailure, describeError, StepFailure, StepLeftOpen } from "./failure.ts";
 import { checkReadyFix, type ReadyFix } from "./fix-checks.ts";
 import { FixCheckout } from "./fix-checkout.ts";
 import type { FixJob } from "./fixer.ts";
@@ -17,6 +17,7 @@ import { commitBudget, type CommitBudget } from "./guardrails.ts";
 import { Meter } from "./meter.ts";
 import { repairComment } from "./pull-text.ts";
 import { retryRemote } from "./remote-retry.ts";
+import { commitWork, logAccepted } from "./tirion-work.ts";
 import { resultOf, shortSha, type FixSource, type PipelineDeps, type PullEvidence, type StageContext } from "./types.ts";
 
 const MAX_ANSWER_LENGTH = 300;
@@ -90,21 +91,19 @@ async function repairIn(
     sessions,
     resumeSessionId: fix.sessions?.at(-1),
   });
-  if (run.status === "parked") {
-    const reason = `Tirion stopped (${run.reason}): ${run.detail}`;
-    const machine = classifyTirion(run);
-    if (machine !== undefined) throw new StepFailure(reason, machine);
-    return { ok: false, reason };
-  }
-  const head = await checkout.commit(`fix: repair the checks of ${shortSha(sha)}\n\nWritten by Tirion for Night Audit.`);
-  if (head === fix.head) {
+  const message = `fix: repair the checks of ${shortSha(sha)}\n\nWritten by Tirion for Night Audit.`;
+  const work = await commitWork(checkout, run, fix.head, message);
+  if (work.state === "stopped") return { ok: false, reason: work.reason };
+  if (work.state === "unchanged") {
     const answer = run.finalText.trim().slice(0, MAX_ANSWER_LENGTH);
     return { ok: false, reason: answer === "" ? "Tirion changed nothing" : `Tirion changed nothing: ${answer}` };
   }
   // A repair is not reviewed, so the run that did it is not kept.
   const job: FixJob = { context, checkout, branch: fix.branch, base, meter, sessions, accepted: { prompt: "", finalText: "" } };
-  const check = await checkReadyFix(job, fix, head);
-  return check.ok ? { ok: true, head } : check;
+  const check = await checkReadyFix(job, fix, work.head);
+  if (!check.ok) return check;
+  logAccepted(deps.log, `gatekeeper: the repair of the ${fix.source} fix`, work.unverified);
+  return { ok: true, head: work.head };
 }
 
 /** Reads something for the advice. A failure only leaves it out. */

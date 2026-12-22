@@ -107,3 +107,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T104 | A README a judge reads in one screen | 2026-12-21 09:33:11 | sess_9a9a9ace8bae183f | 1 |
 | T105 | The card says what made it, and counts only new issues | 2026-12-21 10:03:00 | sess_1477185a29ac7db3 | 1 |
 | T106 | The analyst gets coverage from code, not from a choice | 2026-12-21 11:37:39 | sess_67d6470fd3cb6f56 | 1 |
+| T107 | Unfinished Tirion work is judged by our own checks | 2026-12-22 07:26:35 | sess_1f0284b5e6c71a63 | 1 |

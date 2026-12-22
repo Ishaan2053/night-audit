@@ -159,6 +159,11 @@ describe("runTirion", () => {
     // What Tirion reports when --max-model-requests is reached.
     ["incomplete", { status: "incomplete", reason: "step_limit" }, "budget_cap"],
     ["incomplete", { status: "incomplete", reason: "max_tokens" }, "failed"],
+    // Only a check that Tirion chose itself still failed.
+    ["incomplete", { status: "incomplete", reason: "recovery_exhausted" }, "unverified"],
+    ["permission_fail", { status: "incomplete", reason: "recovery_exhausted" }, "permission_fail"],
+    ["budget_cap", { status: "incomplete", reason: "recovery_exhausted" }, "budget_cap"],
+    ["failure", { status: "failed", reason: "recovery_exhausted" }, "failed"],
     ["failure", "failed", "failed"],
   ])("parks exit 1 with %s and outcome %j as %s", async (classification, outcome, reason) => {
     tirion.reply([{ exit: 1, result: { session_id: "sess_1", outcome, exit_classification: classification } }, DONE]);

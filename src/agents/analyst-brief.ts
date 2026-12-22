@@ -86,6 +86,7 @@ const SCHEMA = objectSchema({
 const INSTRUCTIONS = `You advise a coding agent that repairs one commit. Write a short brief for it.
 - summary: what matters most, in at most ${String(MAX_TEXT_LENGTH)} characters.
 - priorities: every given issue once, by its key, the most important first. \`why\` has at most ${String(MAX_NOTE_LENGTH)} characters, \`approach\` at most ${String(MAX_TEXT_LENGTH)}.
+- \`summary\` and \`approach\` never ask for tests, because another job writes them. Missing tests belong only in \`testGaps\`.
 - testGaps: changed lines that no test covers. Only from the given \`coverage\`, otherwise an empty list. When a file's coverage \`failed\` or the file is in \`coverageNotRead\`, the summary may say so for that file.
 - duplication: changed files with duplicated code. Only what a duplication tool showed you, otherwise an empty list.
 - \`why\` and \`note\` in these two lists have at most ${String(MAX_NOTE_LENGTH)} characters.

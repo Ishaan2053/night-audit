@@ -176,6 +176,7 @@ describe("writeBrief", () => {
     });
     expect(inputData()).not.toHaveProperty("coverageNotRead");
     expect(agents.jobs[0]?.instructions).toContain("Never say that a tool or data was unavailable unless the data above says so.");
+    expect(agents.jobs[0]?.instructions).toContain("`summary` and `approach` never ask for tests");
   });
 
   it("gives a failed read as failed and drops the test gaps of its file", async () => {

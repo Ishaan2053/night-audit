@@ -19,7 +19,7 @@ import type { AnalysisTarget, GateCondition, IssueState, QualityGate } from "../
 import { hotspotsOnTouchedLines, type SonarHotspot } from "../../src/sonar/hotspots.ts";
 import type { SonarIssue } from "../../src/sonar/issues.ts";
 import type { SonarMcp } from "../../src/sonar/mcp.ts";
-import type { TirionRequest, TirionRun } from "../../src/tirion/run.ts";
+import type { TirionParkReason, TirionRequest, TirionRun } from "../../src/tirion/run.ts";
 import { FakeGh } from "../git/fake-gh.ts";
 import { FakeClock } from "../replay/fork.ts";
 
@@ -42,7 +42,7 @@ export const FUZZ_FILE = "test/src/price.ts.fuzz.test.ts";
 
 export const DONE: TirionRun = { status: "done", sessionId: "sess_1", finalText: "", attempts: 1, vortexReady: false };
 
-export function parked(reason: "failed" | "permission_fail" | "connection-lost", detail: string): TirionRun {
+export function parked(reason: TirionParkReason, detail: string): TirionRun {
   return { ...DONE, status: "parked", reason, detail };
 }
 

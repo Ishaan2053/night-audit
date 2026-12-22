@@ -297,7 +297,11 @@ refused because it added tests. Two test pull requests merged (pathe#10, #11). T
 ## Open points
 
 - A test that times out on a slow machine can be reported as a suspected bug, also when the test is not new (pathe#14).
+  Since T110, only a test in a file that the new tests added or changed can be, and only when it fails twice. Unit tests
+  cover this; no live run has shown it yet.
 - The report can say "0 fixed and confirmed closed" for issues that are closed: it asked SonarQube 44 s before the
   analysis of the merge was done, and did not ask again in that run.
+  Since T111, it waits up to 10 minutes for that analysis and asks again right before the report. Unit tests cover this;
+  no live run has shown it yet.
 - No run on a real repository has found a real suspected bug.
 - The humanize fork was not audited. See [FORKS.md](FORKS.md) for what blocks merges there.

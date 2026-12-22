@@ -514,6 +514,26 @@ describe("the Fixer", () => {
     expect(reasons().join()).toContain(reason);
   });
 
+  it("opens no suspected bug for an old, untouched test that starts to fail next to good new tests", async () => {
+    const sha = merge("weak\n");
+    // As on pathe#14: the old test passed in the baseline and then ran into the time limit twice.
+    world.adapter = (dir) => {
+      const adapter = new FakeAdapter(dir);
+      const runTests = adapter.runTests.bind(adapter);
+      adapter.runTests = async () => {
+        const { tests } = await runTests();
+        if (!tests.some(({ file }) => file === TEST_FILE)) return { passed: true, tests };
+        return { passed: false, tests: [...tests, { file: "test/glob.spec.ts", name: "slow", status: "failed", failure: "Test timed out in 5000ms" }] };
+      };
+      return adapter;
+    };
+    await run();
+    expect(world.ledger.status(`${sha}:fixer`)).toMatchObject({ result: { fixes: [{ state: "ready", killed: [{ line: 1 }] }, {}] } });
+    expect(world.lines).toContainEqual(expect.stringContaining("did not touch: test/glob.spec.ts: slow"));
+    expect(world.state).toMatchObject({ creates: 1, merges: 1 });
+    expect(reasons()).toEqual([]);
+  });
+
   it("keeps the tests of an earlier attempt when the test run of a later one breaks", async () => {
     const sha = merge("hard\nweak\n");
     let detections = 0;

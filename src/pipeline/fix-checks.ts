@@ -1,4 +1,5 @@
-import type { Mutant, TestCase } from "../adapters/types.ts";
+import { testKey } from "../adapters/baseline.ts";
+import type { Baseline, Mutant, TestCase, TestRef } from "../adapters/types.ts";
 import { isTestOnlyDiff } from "../git/diff.ts";
 import { sourceFiles } from "./checkout.ts";
 import type { FixJob } from "./fixer.ts";
@@ -16,15 +17,57 @@ export type FixCheck = { ok: true } | { ok: false; reason: string };
 
 export type ReadyFix = Extract<Fix, { state: "ready" }>;
 
-/** Mutates the same lines again, with the new tests. */
-async function remainingSurvivors({ context, checkout, meter }: FixJob): Promise<Mutant[]> {
+/** Failures that the baseline does not explain, and the tests that are gone or skipped. */
+interface SuiteCheck {
+  /** Failed in both runs. */
+  repeated: TestCase[];
+  /** Failed in one of the two runs. */
+  once: TestCase[];
+  lost: string[];
+}
+
+/** Runs the suite, and once more when a test fails that was neither unstable nor failing in the baseline. */
+async function checkSuite({ checkout, meter }: FixJob, baseline: Baseline): Promise<SuiteCheck> {
+  const known = new Set([...baseline.flaky, ...baseline.failing].map(testKey));
+  const run = async (): Promise<{ failed: TestCase[]; lost: string[] }> => {
+    const { failed, lost } = await meter.time(() => checkout.test(baseline));
+    return { failed: failed.filter((test) => !known.has(testKey(test))), lost };
+  };
+  const first = await run();
+  if (first.failed.length === 0) return { repeated: [], once: [], lost: first.lost };
+  const second = await run();
+  const inFirst = new Set(first.failed.map(testKey));
+  const inSecond = new Set(second.failed.map(testKey));
+  return {
+    repeated: first.failed.filter((test) => inSecond.has(testKey(test))),
+    once: [
+      ...first.failed.filter((test) => !inSecond.has(testKey(test))),
+      ...second.failed.filter((test) => !inFirst.has(testKey(test))),
+    ],
+    // Also of the second run: a test that failed and is then gone did not pass.
+    lost: [...new Set([...first.lost, ...second.lost])],
+  };
+}
+
+function namesOf(tests: readonly TestRef[]): string[] {
+  return tests.map(({ file, name }) => `${file}: ${name}`);
+}
+
+/**
+ * Mutates the same lines again, with the new tests. A mutant that survived before and that now only
+ * an `unstable` test killed is still a survivor: the new tests did not kill it.
+ */
+async function remainingSurvivors({ context, checkout, meter }: FixJob, unstable: readonly TestRef[]): Promise<Mutant[]> {
   const { files } = resultOf(context, "intake");
-  const { baseline } = resultOf(context, "mutator");
+  const { survivors: before } = resultOf(context, "mutator");
   // The same limit as the first time gives the same mutants. They are not counted twice.
   const budget = { mutants: context.deps.config.budgets.mutantsPerCommit, timeoutMs: Math.max(1, meter.remainingMs) };
   const result = await meter.time(() => checkout.adapter.mutate(sourceFiles(files, checkout.adapter), budget));
   if (result.status === "unsupported") throw new Error(`the new tests could not be checked: ${result.reason}`);
-  return accountKills(result.mutants, baseline.flaky).survived;
+  const { survived, flakyKills } = accountKills(result.mutants, unstable);
+  const known = new Set(before.map(mutantKey));
+  const notKilled = flakyKills.filter((mutant) => known.has(mutantKey(mutant)));
+  return [...survived, ...notKilled.map((mutant): Mutant => ({ ...mutant, status: "survived", killedBy: [] }))];
 }
 
 /**
@@ -37,9 +80,12 @@ function killsFewer({ context }: FixJob, survivors: readonly Mutant[]): boolean 
   return survivors.filter((mutant) => !known.has(mutantKey(mutant))).length > counts.flakyKills + counts.errors;
 }
 
-/** Checks a commit of new tests: only tests, only added to, none lost, and what they kill. */
+/**
+ * Checks a commit of new tests: only tests, only added to, none lost, and what they kill. Only a test in
+ * a changed file that fails twice is a suspected bug. A failure in another file counts as unstable.
+ */
 export async function checkNewTests(job: FixJob, head: string): Promise<TestsCheck> {
-  const { context, checkout, meter } = job;
+  const { context, checkout } = job;
   const { adapter } = checkout;
   const { baseline } = resultOf(context, "mutator");
   const paths = await checkout.paths(head);
@@ -49,30 +95,37 @@ export async function checkNewTests(job: FixJob, head: string): Promise<TestsChe
   }
   const changed = await checkout.changedTests(head);
   if (changed.length > 0) return { state: "stopped", reason: describeTestProblems(changed) };
-  const { failed, lost } = await meter.time(() => checkout.test(baseline));
+  const { repeated, once, lost } = await checkSuite(job, baseline);
   if (lost.length > 0) return { state: "stopped", reason: `Tirion removed or skipped tests: ${lost.join(", ")}` };
-  const failures = failed.filter((test) => classifyNewTestFailure(test, baseline, paths, adapter) === "suspected-bug");
+  const isUntouched = (test: TestRef): boolean => classifyNewTestFailure(test, baseline, paths, adapter) === "untouched";
+  const failures = repeated.filter((test) => !isUntouched(test));
   if (failures.length > 0) return { state: "suspected-bug", head, failures };
-  const survivors = await remainingSurvivors(job);
+  const unstable = once.filter((test) => !isUntouched(test));
+  if (unstable.length > 0) {
+    return { state: "stopped", reason: `tests in changed files are unstable, they failed in one of two runs: ${namesOf(unstable).join(", ")}` };
+  }
+  const untouched = [...repeated, ...once];
+  if (untouched.length > 0) {
+    context.deps.log(`fixer: ignored failing tests in files that the new tests did not touch: ${namesOf(untouched).join(", ")}`);
+  }
+  const survivors = await remainingSurvivors(job, [...baseline.flaky, ...untouched]);
   if (killsFewer(job, survivors)) return { state: "stopped", reason: "the new tests kill fewer mutants than before" };
   return { state: "tested", head, survivors };
 }
 
-/** Checks a fix of SonarQube issues: the allowed lines only, tests only added to, none lost or failing. */
-export async function checkIssueFix({ context, checkout, meter }: FixJob, head: string): Promise<FixCheck> {
+/** Checks a fix of SonarQube issues: the allowed lines only, tests only added to, none lost or failing twice. */
+export async function checkIssueFix(job: FixJob, head: string): Promise<FixCheck> {
+  const { context, checkout } = job;
   const { files } = resultOf(context, "intake");
   const { baseline } = resultOf(context, "mutator");
   const outside = await checkout.outsideOf(files, head);
   if (outside.length > 0) return { ok: false, reason: `Tirion changed more than the allowed lines: ${outside.join(", ")}` };
   const changed = await checkout.changedTests(head);
   if (changed.length > 0) return { ok: false, reason: describeTestProblems(changed) };
-  const paths = await checkout.paths(head);
-  const { failed, lost } = await meter.time(() => checkout.test(baseline));
-  const broken = failed
-    .filter((test) => !["flaky", "known-failure"].includes(classifyNewTestFailure(test, baseline, paths, checkout.adapter)))
-    .map(({ file, name }) => `${file}: ${name}`);
-  if (broken.length + lost.length > 0) {
-    return { ok: false, reason: `tests fail or are gone after the fix: ${[...broken, ...lost].join(", ")}` };
+  // The source changed, so a failure in any file counts.
+  const { repeated, lost } = await checkSuite(job, baseline);
+  if (repeated.length + lost.length > 0) {
+    return { ok: false, reason: `tests fail or are gone after the fix: ${[...namesOf(repeated), ...lost].join(", ")}` };
   }
   return { ok: true };
 }
@@ -93,8 +146,7 @@ export async function checkReadyFix(
   const check = await checkNewTests(job, head);
   if (check.state === "stopped") return { ok: false, reason: check.reason };
   if (check.state === "suspected-bug") {
-    const names = check.failures.map(({ file, name }) => `${file}: ${name}`);
-    return { ok: false, reason: `new tests fail on the current code: ${names.join(", ")}` };
+    return { ok: false, reason: `new tests fail on the current code: ${namesOf(check.failures).join(", ")}` };
   }
   const alive = new Set(check.survivors.map(mutantKey));
   const lost = fix.killed.filter((mutant) => alive.has(mutantKey(mutant)));

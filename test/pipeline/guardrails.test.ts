@@ -97,6 +97,8 @@ describe("classifyNewTestFailure", () => {
     ["a new test on unmodified source", failed, clean, TESTS, "suspected-bug"],
     ["a test file that does not load", { ...failed, name: "" }, clean, TESTS, "suspected-bug"],
     ["a test with the name of a known one in another file", failed, { flaky: [other], failing: [other] }, TESTS, "suspected-bug"],
+    ["an old test in a file that the diff did not touch", other, clean, TESTS, "untouched"],
+    ["an old test in an untouched file next to a source change", other, clean, MIXED, "source-changed"],
     ["a new test next to a source change", failed, clean, MIXED, "source-changed"],
     ["an unstable test", failed, { flaky: [failed], failing: [] }, TESTS, "flaky"],
     ["an unstable test next to a source change", failed, { flaky: [failed], failing: [] }, MIXED, "flaky"],

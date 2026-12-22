@@ -54,19 +54,20 @@ export function decideMerge(
 
 /**
  * - `suspected-bug`: keep the test as it is, in a parked pull request. Never edit it to pass.
+ * - `untouched`: only tests changed, and not in the file of this test, so it says nothing about them.
  * - `source-changed`: the diff has more than tests, so the change itself can be the cause.
  * - `flaky` and `known-failure`: the test was unstable, or failed, before the diff.
  */
-export type NewTestFailure = "suspected-bug" | "source-changed" | "flaky" | "known-failure";
+export type NewTestFailure = "suspected-bug" | "untouched" | "source-changed" | "flaky" | "known-failure";
 
 function includesTest(tests: readonly TestRef[], test: TestRef): boolean {
   return tests.some((other) => testKey(other) === testKey(test));
 }
 
 /**
- * Why a test fails after Tirion wrote tests. `baseline` is from before the diff. An old test that
- * starts to fail when only tests changed was extended, so it is treated like a new one. So is a
- * test file that does not load.
+ * Why a test fails after Tirion wrote tests. `baseline` is from before the diff. An old test in a file
+ * that the diff changed is treated like a new one. So is such a file that does not load. The caller
+ * makes sure that the failure repeats: one failure alone is no suspected bug.
  */
 export function classifyNewTestFailure(
   failed: TestRef,
@@ -76,7 +77,8 @@ export function classifyNewTestFailure(
 ): NewTestFailure {
   if (includesTest(baseline.flaky, failed)) return "flaky";
   if (includesTest(baseline.failing, failed)) return "known-failure";
-  return diffPaths.every((path) => adapter.isTestPath(path)) ? "suspected-bug" : "source-changed";
+  if (!diffPaths.every((path) => adapter.isTestPath(path))) return "source-changed";
+  return diffPaths.includes(failed.file) ? "suspected-bug" : "untouched";
 }
 
 /** What one commit may use, or has used. Plain data, so that it survives a restart. */

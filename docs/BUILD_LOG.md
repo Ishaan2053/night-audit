@@ -110,3 +110,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T107 | Unfinished Tirion work is judged by our own checks | 2026-12-22 07:26:35 | sess_1f0284b5e6c71a63 | 1 |
 | T108 | The cleanup after a crash finds Tirion itself | 2026-12-22 07:47:21 | sess_9e9e03c09a457c73 | 1 |
 | T109 | The cleanup after a crash stops only its own processes | 2026-12-22 11:25:55 | sess_ac185980e70fa2e8 | 1 |
+| T110 | An old test that fails is not a suspected bug | 2026-12-22 11:51:24 | sess_a177279f35e31f61 | 1 |

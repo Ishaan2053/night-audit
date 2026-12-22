@@ -1,5 +1,13 @@
 # Decisions
 
+## T110: An old test that fails is not a suspected bug
+
+- On pathe#14 two old tests in an untouched file ran into the time limit, so a failure now has to repeat in a second
+  run and be in a file of the diff to be a suspected bug, and a repeated one is still reported when another new test
+  is unstable. A mutant that survived before and that only an unstable or untouched failing test kills now stays a
+  survivor, also for tests unstable in the baseline, because the second mutation run used to credit the new tests
+  with that kill.
+
 ## T109: The cleanup after a crash stops only its own processes
 
 - The temp folders that a run works in carry the pid of the process that made them (`src/temp-name.ts`), and a process

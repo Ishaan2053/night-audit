@@ -275,6 +275,43 @@ describe("the report of a run", () => {
     expect(world.slackPosts).toEqual([]);
   });
 
+  it("goes to report.branch with its run log and a working link when main is protected", async () => {
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    const before = fork.subjects();
+    const hook = '#!/bin/sh\nwhile read -r _ _ ref; do\n  if [ "$ref" = refs/heads/main ]; then echo "GH006: Protected branch update failed" >&2; exit 1; fi\ndone\n';
+    writeFileSync(join(fork.origin, "hooks", "pre-receive"), hook, { mode: 0o755 });
+    const refused = await world.run();
+    expect([refused.code, refused.err]).toEqual([1, [expect.stringContaining("set report.branch in nightaudit.yml")]]);
+
+    fork.clone.write("nightaudit.yml", `${CONFIG}report:\n  branch: audit-reports\n`);
+    await world.clock.sleep(24 * HOUR);
+    expect(await world.run({ hours: "1" })).toEqual({ code: 0, err: [] });
+    const subjects = fork.clone.run("--git-dir", fork.origin, "log", "--reverse", "--format=%s", "audit-reports").split("\n");
+    expect(subjects.slice(0, before.length)).toEqual(before);
+    const added = subjects.slice(before.length);
+    expect(added).toContain(`docs: Night Audit report ${NIGHT}`);
+    expect(added.at(-1)).toMatch(/^docs: Night Audit run log /);
+    expect(new Set(added).size).toBe(added.length);
+    expect(fork.subjects()).toEqual(before);
+    const link = `https://github.com/acme/shop/blob/audit-reports/${MD}`;
+    expect(world.lines).toContainEqual(expect.stringContaining(`report committed: ${link}`));
+    expect(fork.clone.run("--git-dir", fork.origin, "show", `audit-reports:${MD}`)).toContain("# Night Audit");
+  });
+
+  it("is committed to a new report.branch in the same night, once", async () => {
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    world.slack = () => new Response("no_service", { status: 404 });
+    expect((await world.run()).code).toBe(1);
+    fork.clone.write("nightaudit.yml", `${CONFIG}report:\n  branch: audit-reports\n`);
+    world.slack = () => new Response("ok");
+    await run();
+    await run();
+    expect(world.slackPosts.at(-1)?.text).toContain(`/blob/audit-reports/${MD}|Full report>`);
+    const reports = ["log", "--format=%s", "main..audit-reports", "--grep=^docs: Night Audit report"];
+    expect(fork.clone.run("--git-dir", fork.origin, ...reports)).toBe(`docs: Night Audit report ${NIGHT}`);
+    expect(reportCommits()).toBe(1);
+  });
+
   it("still goes to Slack when it cannot be committed", async () => {
     fork.pushToOrigin(SOURCE_FILE, "fine\n");
     // Like a protected branch.

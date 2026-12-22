@@ -24,7 +24,7 @@ describe("parseConfig", () => {
     scope: { include: ["src/**"], mustNeverBreak: [] },
     requiredChecks: [],
     budgets: { minutesPerCommit: 25, mutantsPerCommit: 80, maxAttemptsPerMutant: 2, mutationWorkers: 2, planWaitHours: 6 },
-    report: { markdownDir: "reports", slackWebhookEnv: "NIGHTAUDIT_SLACK_WEBHOOK", html: true, image: true },
+    report: { branch: "main", markdownDir: "reports", slackWebhookEnv: "NIGHTAUDIT_SLACK_WEBHOOK", html: true, image: true },
     agents: { model: "none", claudeModel: "sonnet", timeoutSec: 120, maxCallsPerCommit: 12, review: true, remember: true },
     fuzz: { enabled: false, maxFunctions: 3, runsPerProperty: 1000, minutesPerCommit: 5 },
   };
@@ -51,11 +51,16 @@ describe("parseConfig", () => {
       requiredChecks: ["test", "lint (ubuntu-latest)"],
       sonar: { organization: "acme", projectKey: "acme:shop" },
       budgets: { minutesPerCommit: 1, mutantsPerCommit: 2, maxAttemptsPerMutant: 3, mutationWorkers: 4, planWaitHours: 0 },
-      report: { markdownDir: "docs/audit", slackWebhookEnv: "MY_HOOK", html: false, image: false },
+      report: { branch: "night-audit/reports", markdownDir: "docs/audit", slackWebhookEnv: "MY_HOOK", html: false, image: false },
       agents: { model: "claude-plan", claudeModel: "claude-opus-4-5[1m]", timeoutSec: 60, maxCallsPerCommit: 3, review: false, remember: false },
       fuzz: { enabled: true, maxFunctions: 1, runsPerProperty: 50, minutesPerCommit: 2 },
     };
     expect(parseConfig(full)).toEqual(full);
+  });
+
+  it("puts reports on mainBranch by default", () => {
+    expect(parseConfig({ ...minimal, mainBranch: "trunk" }).report.branch).toBe("trunk");
+    expect(parseConfig({ ...minimal, report: { branch: "nightaudit-reports" } }).report.branch).toBe("nightaudit-reports");
   });
 
   it.each([
@@ -89,6 +94,10 @@ describe("parseConfig", () => {
     ["budgets.mutationWorkers", { budgets: { mutationWorkers: 0 } }, "1 or more"],
     ["budgets.planWaitHours", { budgets: { planWaitHours: -1 } }, "whole number of 0 or more"],
     ["budgets.planWaitHours", { budgets: { planWaitHours: 0.5 } }, "whole number of 0 or more"],
+    ["report.branch", { report: { branch: "--force" } }, "branch name"],
+    ["report.branch", { report: { branch: 1 } }, "branch name"],
+    ["report.branch", { report: { branch: "nightaudit/reports" } }, "belong to the fixes and may be replaced"],
+    ["report.branch", { report: { branch: "nightaudit" } }, "not under nightaudit/"],
     ["report.markdownDir", { report: { markdownDir: "../reports" } }, "inside the repository"],
     ["report.markdownDir", { report: { markdownDir: "/tmp" } }, "inside the repository"],
     ["report.slackWebhookEnv", { report: { slackWebhookEnv: "https://example.test/hook" } }, "environment variable"],

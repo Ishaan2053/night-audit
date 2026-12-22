@@ -53,6 +53,7 @@ describe("initRepo", () => {
       merge: "tests-only",
       scope: { include: ["src/**"] },
       sonar: { organization: "acme", projectKey: "Acme_shop" },
+      report: { branch: "trunk" },
       fuzz: { enabled: false, maxFunctions: 3, runsPerProperty: 1000, minutesPerCommit: 5 },
     });
     const config = read("nightaudit.yml");

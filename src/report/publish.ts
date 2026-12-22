@@ -42,7 +42,7 @@ export interface PublishDeps {
   repoUrl?: string | undefined;
 }
 
-/** What a commit to `main` needs. */
+/** What a commit to `report.branch` needs. */
 export type CommitDeps = Omit<PublishDeps, "secrets" | "send" | "toPng" | "gh" | "notice" | "provenance">;
 
 /** Where a text of the night was committed. */
@@ -82,7 +82,7 @@ export function repoPage({ config, repoUrl }: Pick<PublishDeps, "config" | "repo
 }
 
 function linkTo(deps: CommitDeps, path: string): string {
-  return `${repoPage(deps)}/blob/${encodeURI(`${deps.config.mainBranch}/${path}`)}`;
+  return `${repoPage(deps)}/blob/${encodeURI(`${deps.config.report.branch}/${path}`)}`;
 }
 
 const COMMIT_NAMES = { report: "report", runlog: "run log" } as const;
@@ -98,22 +98,26 @@ export interface NightCommit {
 }
 
 /**
- * Commits a text of the night to `main`, unless the same text was committed before.
+ * Commits a text of the night to `report.branch`, unless the same text was committed there before.
  *
  * Effect `<night>:reporter:<effect>-<hash of the text>`: only the text, since the other files, such
- * as a PNG, can differ in bytes between machines. Returns the link to the file and the commit.
+ * as a PNG, can differ in bytes between machines. A branch other than `mainBranch` is hashed too, so
+ * that after a change of the setting the link has its file. Returns the link to the file and the commit.
  */
 export async function commitOnce(deps: CommitDeps, { night, effect, path, text, others = [] }: NightCommit): Promise<Committed> {
   const { config, git, ledger, log } = deps;
   const link = linkTo(deps, path);
-  const hash = createHash("sha256").update(text).digest("hex").slice(0, 12);
+  const { mainBranch } = config;
+  const { branch } = config.report;
+  const hashed = branch === mainBranch ? text : `${branch}\n${text}`;
+  const hash = createHash("sha256").update(hashed).digest("hex").slice(0, 12);
   const key = `${reporterKey(night)}:${effect}-${hash}` as const;
   const status = ledger.effectStatus(key);
   // Only `commitOnce` records these keys.
   if (status.state === "done") return { link, commit: (status.result as CommittedReport).commit };
   const name = COMMIT_NAMES[effect];
   const files = [{ path, content: text }, ...others];
-  const committer = reportCommitter(git, config.mainBranch, files, `docs: Night Audit ${name} ${night}`);
+  const committer = reportCommitter(git, { branch, mainBranch }, files, `docs: Night Audit ${name} ${night}`);
   const { commit } = await retryRemote(deps, () =>
     ledger.once<CommittedReport>(key, committer.commit, async () => {
       const result = await committer.find();

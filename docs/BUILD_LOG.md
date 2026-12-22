@@ -113,3 +113,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T110 | An old test that fails is not a suspected bug | 2026-12-22 11:51:24 | sess_a177279f35e31f61 | 1 |
 | T111 | SonarQube is asked again about a fixed issue | 2026-12-22 12:13:54 | sess_6cfe0268f4f6e552 | 1 |
 | T112 | The guide says what has been shown | 2026-12-22 12:33:45 | sess_b41dea12dc9031b7 | 1 |
+| T113 | Reports can go to a branch of their own | 2026-12-22 18:36:51 | sess_ea4213dd8b482225 | 1 |

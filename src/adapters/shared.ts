@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ownedTempName } from "../temp-name.ts";
 import { compareRuns } from "./baseline.ts";
 import type { Baseline, TestRun } from "./types.ts";
 
@@ -13,7 +14,7 @@ export function withoutSecrets(more: readonly string[] = []): NodeJS.ProcessEnv 
 }
 
 export async function withTempDir<T>(work: (dir: string) => Promise<T>): Promise<T> {
-  const dir = await mkdtemp(join(realpathSync(tmpdir()), "nightaudit-"));
+  const dir = await mkdtemp(join(realpathSync(tmpdir()), ownedTempName()));
   try {
     return await work(dir);
   } finally {

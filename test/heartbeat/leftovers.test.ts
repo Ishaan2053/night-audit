@@ -37,6 +37,10 @@ class FakeProcesses implements ProcessTable {
     return this.procs;
   }
 
+  isAlive(pid: number): boolean {
+    return this.procs.some((proc) => proc.pid === pid);
+  }
+
   kill(pgid: number, signal: NodeJS.Signals): void {
     if (this.error !== undefined) throw this.error;
     this.kills.push([pgid, signal]);
@@ -121,10 +125,52 @@ describe("cleanLeftovers: processes", () => {
     expect(clock.now().getTime() - start).toBe(10_000);
   });
 
-  it("stops StrykerJS in a nightaudit temp folder, and nothing outside the folders", async () => {
-    const table = new FakeProcesses([proc(100, join(tmp, "nightaudit-abc", "repo")), proc(200, tmp), proc(300, join(tmp, "other")), proc(400, "/")]);
+  it("stops processes in the temp folders of a dead pid, and nothing outside the folders", async () => {
+    const table = new FakeProcesses([
+      proc(100, join(tmp, "nightaudit-77-abcdef", "repo")),
+      proc(110, join(tmp, "nightaudit-worktree-77-abcdef", "tree")),
+      proc(200, tmp),
+      proc(300, join(tmp, "other")),
+      proc(400, "/"),
+    ]);
     await cleanLeftovers(deps(table));
-    expect(table.kills).toEqual([[100, "SIGTERM"]]);
+    expect(table.kills).toEqual([
+      [100, "SIGTERM"],
+      [110, "SIGTERM"],
+    ]);
+  });
+
+  it("leaves processes of a live pid, of a folder without a pid and of another repository alone", async () => {
+    const table = new FakeProcesses([
+      proc(77, "/"),
+      proc(100, join(tmp, "nightaudit-77-abcdef", "repo")),
+      proc(110, join(tmp, "nightaudit-worktree-77-abcdef", "tree")),
+      proc(200, join(tmp, "nightaudit-abcdef")),
+      proc(210, join(tmp, "nightaudit-victim-abcdef")),
+      proc(300, join(tmp, "other", ".nightaudit/worktrees/abc-fixer")),
+      proc(310, join(tmp, "nightaudit-drill-abcdef", "clone", ".nightaudit/worktrees/abc-fixer")),
+    ]);
+    expect((await cleanLeftovers(deps(table))).processes).toBe(0);
+    expect(table.kills).toEqual([]);
+    expect(lines).toEqual([]);
+  });
+
+  it.skipIf(process.platform !== "linux")("leaves a real process in a temp folder without a pid running", async () => {
+    const cwd = join(tmp, "nightaudit-victim-abcdef");
+    mkdirSync(cwd);
+    // Detached: in the process group of this test it would be left alone for another reason.
+    const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { cwd, detached: true, stdio: "ignore", timeout: 30_000 });
+    try {
+      await once(child, "spawn");
+      expect(procTable.list().find(({ pid }) => pid === child.pid)?.cwd).toBe(cwd);
+      const report = await cleanLeftovers(deps(procTable, { self: { pid: process.pid, ppid: process.ppid } }));
+      expect(report.processes).toBe(0);
+      expect(lines).toEqual([]);
+      expect(procTable.list().some(({ pid, cwd: dir }) => pid === child.pid && dir === cwd)).toBe(true);
+      expect([child.exitCode, child.signalCode]).toEqual([null, null]);
+    } finally {
+      child.kill("SIGKILL");
+    }
   });
 
   it("never touches this process, its parent, or their process groups", async () => {
@@ -232,6 +278,21 @@ describe("cleanLeftovers: temp folders", () => {
     expect([existsSync(old), existsSync(young), existsSync(other)]).toEqual([false, true, true]);
   });
 
+  it("keeps an old folder of a live pid, and removes one of a dead pid", async () => {
+    const live = [tempDir("nightaudit-77-abcdef", 48 * HOUR), tempDir("nightaudit-worktree-77-abcdef", 48 * HOUR)];
+    const dead = tempDir("nightaudit-78-abcdef", 2 * HOUR);
+    const young = tempDir("nightaudit-78-ghijkl", HOUR / 2);
+    expect((await cleanLeftovers(deps(new FakeProcesses([proc(77, "/")])))).tempDirs).toBe(1);
+    expect([...live, dead, young].map((path) => existsSync(path))).toEqual([true, true, false, true]);
+  });
+
+  it("keeps an old folder of a live pid where there is no /proc", async () => {
+    const live = tempDir(`nightaudit-${String(process.pid)}-abcdef`, 48 * HOUR);
+    const table: ProcessTable = { ...procTable, list: () => [], kill: () => undefined };
+    expect((await cleanLeftovers(deps(table, { platform: "darwin" }))).tempDirs).toBe(0);
+    expect(existsSync(live)).toBe(true);
+  });
+
   it("keeps the folders of another user", async () => {
     const old = tempDir("nightaudit-old", 2 * HOUR);
     const uid = (process.getuid?.() ?? 0) + 1;
@@ -273,6 +334,13 @@ describe("procTable", () => {
     const self = procTable.list().find(({ pid }) => pid === process.pid);
     expect(self?.cwd).toBe(realpathSync(process.cwd()));
     expect(self?.pgid).toBeGreaterThan(0);
+  });
+
+  it("tells a live pid from one that is gone", async () => {
+    const child = spawn(process.execPath, ["-e", ""], { stdio: "ignore", timeout: 30_000 });
+    await once(child, "exit");
+    expect(child.pid).toBeDefined();
+    expect([procTable.isAlive(process.pid), procTable.isAlive(child.pid ?? 0)]).toEqual([true, false]);
   });
 
   it.skipIf(process.platform !== "linux")("returns the arguments of a child process", async () => {

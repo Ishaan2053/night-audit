@@ -6,10 +6,9 @@ import type { Clock } from "../clock.ts";
 import type { Git } from "../git/command.ts";
 import { WORKTREE_DIR } from "../git/worktree.ts";
 import { PROMPT_DIR } from "../pipeline/ask-tirion.ts";
+import { TEMP_PREFIX, tempOwner } from "../temp-name.ts";
 
-/** The prefix of the temp folders of `src/adapters/shared.ts` and `src/git/worktree.ts`. */
-const TEMP_PREFIX = "nightaudit-";
-/** A younger temp folder can belong to a run of another repository that is alive. */
+/** A younger temp folder without a pid in its name can belong to something that is alive. */
 const TEMP_MAX_AGE_MS = 60 * 60_000;
 /** How long a process group has after SIGTERM before it gets SIGKILL. */
 const TERM_WAIT_MS = 10_000;
@@ -28,6 +27,8 @@ export interface Proc {
 /** The processes of the machine. Injected, so that no test kills a real process. */
 export interface ProcessTable {
   list(): Proc[];
+  /** Whether a process has this pid. Works without `/proc`, unlike `list`. */
+  isAlive(pid: number): boolean;
   /** Sends `signal` to the process group. Throws like `process.kill`. */
   kill(pgid: number, signal: NodeJS.Signals): void;
 }
@@ -106,6 +107,16 @@ export const procTable: ProcessTable = {
     readdirSync("/proc")
       .filter((name) => /^\d+$/.test(name))
       .flatMap((name) => readProc(Number(name))),
+  isAlive: (pid) => {
+    try {
+      // Signal 0 only checks.
+      process.kill(pid, 0);
+      return true;
+    } catch (error) {
+      // EPERM is a process of another user.
+      return (error as NodeJS.ErrnoException).code !== "ESRCH";
+    }
+  },
   kill: (pgid, signal) => {
     process.kill(-pgid, signal);
   },
@@ -133,21 +144,26 @@ function hasPromptIn(args: readonly string[], prompts: string): boolean {
 }
 
 /**
- * Works inside `.nightaudit/worktrees/` or a `nightaudit-*` temp folder, or is a Tirion with a prompt
- * file of this repository.
+ * Works inside `.nightaudit/worktrees/` or the temp folder of a process that is not in `all`, or is a
+ * Tirion with a prompt file of this repository. A temp folder without a pid in its name never counts.
  */
-function leftoverTest(deps: LeftoverDeps): (proc: Proc) => boolean {
+function leftoverTest(deps: LeftoverDeps, all: readonly Proc[]): (proc: Proc) => boolean {
+  const pids = new Set(all.map(({ pid }) => pid));
   const worktrees = realDir(join(deps.repo, WORKTREE_DIR));
   const prompts = realDir(join(deps.repo, PROMPT_DIR));
   const tmp = deps.tmpDir === undefined ? undefined : realDir(deps.tmpDir);
-  const isTemp = (cwd: string): boolean => tmp !== undefined && isInside(cwd, tmp) && cwd.slice(tmp.length + 1).startsWith(TEMP_PREFIX);
-  return ({ cwd, args }) => (cwd !== undefined && (isInside(cwd, worktrees) || isTemp(cwd))) || hasPromptIn(args, prompts);
+  const isOrphaned = (cwd: string): boolean => {
+    if (tmp === undefined || !isInside(cwd, tmp)) return false;
+    const owner = tempOwner(cwd.slice(tmp.length + 1).split(sep)[0] ?? "");
+    return owner !== undefined && !pids.has(owner);
+  };
+  return ({ cwd, args }) => (cwd !== undefined && (isInside(cwd, worktrees) || isOrphaned(cwd))) || hasPromptIn(args, prompts);
 }
 
 /** The process groups to stop, without those of this process and its parent. */
 function leftoverGroups(deps: LeftoverDeps, all: readonly Proc[]): Map<number, number> {
   const { pid, ppid } = deps.self;
-  const isLeftover = leftoverTest(deps);
+  const isLeftover = leftoverTest(deps, all);
   const ours = new Set(all.filter((proc) => proc.pid === pid || proc.pid === ppid).map(({ pgid }) => pgid));
   const groups = new Map<number, number>();
   for (const proc of all) {
@@ -205,13 +221,18 @@ async function isStaleTempDir(deps: LeftoverDeps, path: string): Promise<boolean
   return info.isDirectory() && info.uid === deps.uid && age > TEMP_MAX_AGE_MS;
 }
 
-/** Removes the `nightaudit-*` temp folders of this user that are older than an hour. */
+function hasLiveOwner(deps: LeftoverDeps, name: string): boolean {
+  const owner = tempOwner(name);
+  return owner !== undefined && deps.processes.isAlive(owner);
+}
+
+/** Removes the `nightaudit-*` temp folders of this user that are older than an hour and whose process is gone. */
 async function removeTempDirs(deps: LeftoverDeps): Promise<number> {
   const { tmpDir } = deps;
   if (tmpDir === undefined) return 0;
   let removed = 0;
   for (const name of await readdir(tmpDir)) {
-    if (!name.startsWith(TEMP_PREFIX)) continue;
+    if (!name.startsWith(TEMP_PREFIX) || hasLiveOwner(deps, name)) continue;
     const path = join(tmpDir, name);
     try {
       if (!(await isStaleTempDir(deps, path))) continue;
@@ -289,7 +310,7 @@ export async function cleanLeftovers(deps: LeftoverDeps): Promise<LeftoverReport
 }
 
 /** Finds no process. */
-export const noProcesses: ProcessTable = { list: () => [], kill: () => undefined };
+export const noProcesses: ProcessTable = { list: () => [], isAlive: () => false, kill: () => undefined };
 
 /**
  * Set by the test suite, whose tests run side by side in `nightaudit-*` temp folders: a run in a test

@@ -52,13 +52,15 @@ describe("initRepo", () => {
       language: "typescript",
       merge: "tests-only",
       scope: { include: ["src/**"], exclude: [] },
-      sonar: { organization: "acme", projectKey: "Acme_shop" },
+      sonar: { organization: "acme", projectKey: "Acme_shop", minSeverity: "INFO", ignoreRules: [] },
       report: { branch: "trunk" },
       fuzz: { enabled: false, maxFunctions: 3, runsPerProperty: 1000, minutesPerCommit: 5 },
     });
     const config = read("nightaudit.yml");
     expect(config).toContain("review: true # a second agent reviews Tirion's change before the pull request; advises, never blocks\n");
     expect(config).toContain("\n  exclude: [] # globs of files to leave out");
+    expect(config).toContain("\n  minSeverity: INFO # ");
+    expect(config).toContain("\n  ignoreRules: [] # ");
     expect(config).not.toMatch(/not used yet/i);
     const sonar = read("sonar-project.properties");
     expect(sonar).toContain("sonar.sources=src\n");
@@ -117,7 +119,7 @@ describe("initRepo", () => {
       "# sonar.projectKey=old\nsonar.organization = team\nsonar.projectKey=team_key\n",
     );
     initRepo(dir, { SONAR_ORGANIZATION: "other" }, git);
-    expect(loadConfig(join(dir, "nightaudit.yml"), {}).config.sonar).toEqual({
+    expect(loadConfig(join(dir, "nightaudit.yml"), {}).config.sonar).toMatchObject({
       organization: "team",
       projectKey: "team_key",
     });

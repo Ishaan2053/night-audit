@@ -16,6 +16,7 @@ function issuesOf(value: unknown) {
 describe("parseConfig", () => {
   const withDefaults = {
     ...minimal,
+    sonar: { ...minimal.sonar, minSeverity: "INFO", ignoreRules: [] },
     mainBranch: "main",
     language: "auto",
     merge: "tests-only",
@@ -49,7 +50,7 @@ describe("parseConfig", () => {
       keepAwake: false,
       scope: { include: ["lib/**", "app/**"], exclude: ["lib/vendor/**"], mustNeverBreak: ["auth"] },
       requiredChecks: ["test", "lint (ubuntu-latest)"],
-      sonar: { organization: "acme", projectKey: "acme:shop" },
+      sonar: { organization: "acme", projectKey: "acme:shop", minSeverity: "MAJOR", ignoreRules: ["typescript:S1135", "external_eslint_repo:@typescript-eslint/no-shadow"] },
       budgets: { minutesPerCommit: 1, mutantsPerCommit: 2, maxAttemptsPerMutant: 3, mutationWorkers: 4, planWaitHours: 0 },
       report: { branch: "night-audit/reports", markdownDir: "docs/audit", slackWebhookEnv: "MY_HOOK", html: false, image: false },
       agents: { model: "claude-plan", claudeModel: "claude-opus-4-5[1m]", timeoutSec: 60, maxCallsPerCommit: 3, review: false, remember: false },
@@ -89,6 +90,10 @@ describe("parseConfig", () => {
     ["sonar.organization", { sonar: { organization: "my org", projectKey: "k" } }, "SonarQube key"],
     ["sonar.projectKey", { sonar: { organization: "acme" } }, "is required"],
     ["sonar.projectKey", { sonar: { organization: "acme", projectKey: 12 } }, "SonarQube key"],
+    ["sonar.minSeverity", { sonar: { ...minimal.sonar, minSeverity: "major" } }, "INFO, MINOR, MAJOR, CRITICAL, BLOCKER"],
+    ["sonar.ignoreRules", { sonar: { ...minimal.sonar, ignoreRules: "typescript:S1135" } }, "list of rule keys"],
+    ["sonar.ignoreRules", { sonar: { ...minimal.sonar, ignoreRules: ["S1135"] } }, "with their repository"],
+    ["sonar.ignoreRules", { sonar: { ...minimal.sonar, ignoreRules: [1] } }, "list of rule keys"],
     ["budgets.minutesPerCommit", { budgets: { minutesPerCommit: 0 } }, "whole number"],
     ["budgets.mutantsPerCommit", { budgets: { mutantsPerCommit: 1.5 } }, "whole number"],
     ["budgets.maxAttemptsPerMutant", { budgets: { maxAttemptsPerMutant: "2" } }, "whole number"],

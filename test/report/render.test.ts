@@ -11,6 +11,8 @@ import {
   BUG_COMMAND,
   busyNight,
   busyNightWithAgents,
+  done,
+  entry,
   evidenceNight,
   MUST,
   mutant,
@@ -215,6 +217,22 @@ describe("the outputs", () => {
     expect(md).toContain("No mutant of `1111111` could be tested, so nothing is known about its tests.");
     expect(html).toContain("No mutant of <code>1111111</code> could be tested, so nothing is known about its tests.");
     expect(render(nightWithCounts({ errors: 3, killed: 1 })).md).not.toContain("No mutant of");
+  });
+
+  it("say how many SonarQube issues were left out, and nothing for an old ledger without the count", () => {
+    const night = (...counts: (number | undefined)[]): LedgerEntry[] =>
+      counts.flatMap((leftOut, index) => {
+        const sha = String(index + 1).repeat(40);
+        const result = { issues: [], ...(leftOut !== undefined && { leftOut }) };
+        return [entry({ type: "queued", sha }), done(`${sha}:analyst`, result), done(`${sha}:gatekeeper`, { pulls: [] })];
+      });
+    const { md, html } = render(night(2, undefined, 1));
+    const text = "3 SonarQube issues left out by sonar.minSeverity or sonar.ignoreRules";
+    expect(md.slice(md.indexOf("Limits of this report"))).toContain(text);
+    expect(html).toContain(text);
+    expect(render(night(1)).md).toContain("1 SonarQube issue left out by");
+    expect(buildReport(night(undefined), NIGHT).issuesLeftOut).toBe(0);
+    expect(render(night(undefined)).md).not.toContain("left out");
   });
 
   it("contain no token-like string", () => {

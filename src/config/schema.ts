@@ -2,10 +2,13 @@ export const LANGUAGES = ["auto", "typescript", "python"] as const;
 export const MERGE_POLICIES = ["tests-only", "none", "all"] as const;
 
 export const AGENT_MODELS = ["none", "claude-plan"] as const;
+/** The severities of SonarQube issues, the lowest first. */
+export const SEVERITIES = ["INFO", "MINOR", "MAJOR", "CRITICAL", "BLOCKER"] as const;
 
 export type Language = (typeof LANGUAGES)[number];
 export type AgentModel = (typeof AGENT_MODELS)[number];
 export type MergePolicy = (typeof MERGE_POLICIES)[number];
+export type Severity = (typeof SEVERITIES)[number];
 
 /** The contents of `nightaudit.yml`, with defaults filled in. */
 export interface NightAuditConfig {
@@ -22,7 +25,14 @@ export interface NightAuditConfig {
   scope: { include: string[]; exclude: string[]; mustNeverBreak: string[] };
   /** Names of the check jobs that must pass for a merge. Empty: every check. */
   requiredChecks: string[];
-  sonar: { organization: string; projectKey: string };
+  sonar: {
+    organization: string;
+    projectKey: string;
+    /** Issues below this severity are not fixed. The quality gate still counts them. */
+    minSeverity: Severity;
+    /** Keys of rules whose issues are not fixed, such as `typescript:S1135`. */
+    ignoreRules: string[];
+  };
   budgets: {
     minutesPerCommit: number;
     mutantsPerCommit: number;
@@ -112,6 +122,12 @@ function textList(expected: string, minLength: number): Rule<string[]> {
       Array.isArray(value) && value.length >= minLength && value.every(isText) ? value : undefined,
   };
 }
+
+/** A key without a repository, such as `S1135`, would never match an issue. */
+const RULE_KEYS: Rule<string[]> = {
+  expected: "must be a list of rule keys with their repository, such as typescript:S1135",
+  parse: (value) => (Array.isArray(value) && value.every((key) => isText(key) && /^[^\s:]+:\S+$/.test(key)) ? value : undefined),
+};
 
 function isInsideRepo(path: string): boolean {
   return path.trim() !== "" && !/^(?:[\\/~]|[A-Za-z]:)/.test(path) && !path.split(/[\\/]/).includes("..");
@@ -217,7 +233,7 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
   const issues: ConfigIssue[] = [];
   const root = new Section(value, "", ROOT_KEYS, issues);
   const scope = root.section("scope", ["include", "exclude", "mustNeverBreak"]);
-  const sonar = root.section("sonar", ["organization", "projectKey"]);
+  const sonar = root.section("sonar", ["organization", "projectKey", "minSeverity", "ignoreRules"]);
   const budgets = root.section("budgets", BUDGET_KEYS);
   const report = root.section("report", ["branch", "markdownDir", "slackWebhookEnv", "html", "image"]);
   const agents = root.section("agents", AGENT_KEYS);
@@ -240,6 +256,8 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
     sonar: {
       organization: sonar.required("organization", SONAR_KEY),
       projectKey: sonar.required("projectKey", SONAR_KEY),
+      minSeverity: sonar.optional("minSeverity", oneOf(SEVERITIES), "INFO"),
+      ignoreRules: sonar.optional("ignoreRules", RULE_KEYS, []),
     },
     budgets: {
       minutesPerCommit: budgets.optional("minutesPerCommit", POSITIVE_INTEGER, 25),

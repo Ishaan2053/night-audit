@@ -101,6 +101,8 @@ export interface NightReport {
   /** Changed lines that were not mutated, because the budget was used up. */
   skippedLines: number;
   issues: ReportedIssues;
+  /** Issues that `sonar.minSeverity` or `sonar.ignoreRules` left out. They are not in `issues`. */
+  issuesLeftOut: number;
   /** Issues that SonarQube still had open this night, the night after their fix was merged. */
   openIssues: ReportedOpenIssue[];
   /** New security hotspots on changed lines, for a person to review. They are not sent to Tirion. */
@@ -504,6 +506,7 @@ export function buildReport(
       (results.mutator?.skipped ?? []).reduce((lines, { start, end }) => lines + end - start + 1, 0),
     ),
     issues: reportedIssues(audits, known, night),
+    issuesLeftOut: sum(({ results }) => results.analyst?.leftOut ?? 0),
     openIssues: openIssuesOf(known, night),
     hotspots: audits.flatMap(hotspotsOf),
     pulls: audits.flatMap(({ pulls }) => pulls),

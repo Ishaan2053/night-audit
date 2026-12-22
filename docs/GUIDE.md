@@ -298,6 +298,8 @@ block with the command's output, so it cannot go stale.
 | `requiredChecks` | `[]` | names of the checks that must pass before a merge; empty means every check. A name is that of the **job**, not of the workflow, compared exactly: for the workflow that `init` writes it is `test-and-scan`. See below |
 | `sonar.organization` | required | SonarQube Cloud organization key |
 | `sonar.projectKey` | required | SonarQube Cloud project key |
+| `sonar.minSeverity` | `INFO` | the lowest severity of the issues to fix: `INFO` (every issue), `MINOR`, `MAJOR`, `CRITICAL` or `BLOCKER`. An issue with a severity that is not in this list is kept. See [below](#merge-policies-and-guardrails-in-detail) |
+| `sonar.ignoreRules` | `[]` | keys of rules whose issues are not fixed, compared exactly, such as `"typescript:S1135"` |
 | `budgets.minutesPerCommit` | `25` | working time per commit; waiting for CI or for a plan limit does not count |
 | `budgets.mutantsPerCommit` | `80` | mutants per commit; what is cut off is recorded |
 | `budgets.maxAttemptsPerMutant` | `2` | Tirion attempts before a mutant is reported as not killed; at most 1 for a mutant that the triage agent finds likely equivalent |
@@ -335,6 +337,11 @@ Every policy needs green CI **and** a passed SonarQube quality gate. These rules
   repeat it. A required check that GitHub does not show is pending, never passed: after the normal 30
   minutes the commit is parked and the reason names the missing checks. The quality gate is needed with
   every setting, and only a failed required check can start a repair.
+- **Left-out issues still count for the gate.** `sonar.minSeverity` and `sonar.ignoreRules` only choose which
+  issues on the changed lines Night Audit works on. An issue that they leave out is not given to the agent or to
+  Tirion and is not counted as found; the report says how many there were under **Limits of this report**. The
+  quality gate, the security hotspots and the issues that a failed gate names in a repair are not filtered: the
+  gate still decides what merges. To change what the gate counts, change it in SonarQube.
 - **A check must really run.** A merge needs at least one check that ran and passed. A skipped or
   neutral check (for example a job whose `if:` was false) is no pass: when every check that counts was
   skipped, the Gatekeeper waits the normal 30 minutes, then parks the commit with the reason

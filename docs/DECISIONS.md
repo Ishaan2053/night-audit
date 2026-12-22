@@ -1,5 +1,15 @@
 # Decisions
 
+## T107: Unfinished Tirion work is judged by our own checks
+
+- Tirion ends with `incomplete: recovery_exhausted` when a check that it chose itself still fails, even one that failed
+  before its change (`tsc` on pathe), so such a run is parked as `unverified` and `src/pipeline/tirion-work.ts` commits
+  its change for the unchanged checks of Night Audit to judge. Property tests and the answer to a review still stop
+  there, because the ticket names only the two fixes and the repair.
+- The rules for SonarQube fixes forbid test files instead of saying how to write test lines, since the guard refuses
+  a new test file anyway and the Mutator's job writes the tests; a repair of such a fix also no longer mentions "the
+  tests you added".
+
 ## T106: The analyst gets coverage from code, not from a choice
 
 - Code reads the coverage of the changed files (at most 5, the most changed lines first) through the same

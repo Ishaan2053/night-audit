@@ -52,13 +52,12 @@ describe("repairPrompt", () => {
   });
 
   it.each([
-    ["tests", MUTANTS, "Create or change test files only"],
-    ["SonarQube fixes", ISSUES, "Never silence an issue with NOSONAR"],
-  ])("has the rules of the original job of %s and those of a repair", (_name, original, rule) => {
+    ["tests", MUTANTS, ["Create or change test files only", "Never weaken a test", "Do not rename or remove the tests you added."], "Change source files only"],
+    ["SonarQube fixes", ISSUES, ["Never silence an issue with NOSONAR", "Never add or change a test file"], "the tests you added"],
+  ])("has the rules of the original job of %s and those of a repair", (_name, original, rules, other) => {
     const prompt = repairPrompt({ original, failure: FAILURE });
-    expect(prompt).toContain(rule);
-    expect(prompt).toContain("Never weaken a test");
-    expect(prompt).toContain("Do not rename or remove the tests you added.");
+    for (const rule of rules) expect(prompt).toContain(rule);
+    expect(prompt).not.toContain(other);
     expect(prompt).toContain("If this change did not cause the failure, change nothing and say so.");
     expect(prompt).toContain("If you already started this job");
   });

@@ -30,7 +30,8 @@ export interface TirionOptions {
   graceMs?: number;
 }
 
-export type TirionParkReason = "permission_fail" | "budget_cap" | "invalid-output" | Exclude<TirionExit, "ok">;
+/** `unverified`: Tirion ended its turn, and only a check that it chose itself still failed. */
+export type TirionParkReason = "permission_fail" | "budget_cap" | "unverified" | "invalid-output" | Exclude<TirionExit, "ok">;
 
 export type TirionRun = {
   /** To continue the conversation. Undefined when Tirion failed before it had a session. */
@@ -85,6 +86,7 @@ function parkReason({ exit, result }: Attempt): TirionParkReason {
   if (result.classification === "permission_fail") return "permission_fail";
   // Reaching --max-model-requests is classified as `incomplete`.
   if (result.classification === "budget_cap" || result.reason === "step_limit") return "budget_cap";
+  if (result.outcome === "incomplete" && result.reason === "recovery_exhausted") return "unverified";
   return "failed";
 }
 

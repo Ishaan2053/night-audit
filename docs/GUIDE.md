@@ -44,7 +44,7 @@ and only those four: the analyst brief, the mutant triage, the reviewer and the 
 
 | Agent | May decide | May not decide | File |
 |---|---|---|---|
-| Analyst brief (`analyst`) | The order of the issues, why each matters and an approach; test gaps and duplication, kept only when it really called that SonarQube tool | Which issues are fixed, which lines may change | `src/agents/analyst-brief.ts` |
+| Analyst brief (`analyst`) | The order of the issues, why each matters and an approach; test gaps, kept only when code could read that file's coverage from SonarQube, and duplication, kept only when the agent really called that SonarQube tool | Which issues are fixed, which lines may change | `src/agents/analyst-brief.ts` |
 | Mutant triage (`triage`) | The order of the surviving mutants, what of `scope.mustNeverBreak` each may break, which are likely equivalent (fewer attempts for those) | To hide or drop a survivor, which lines may change | `src/agents/triage.ts` |
 | Reviewer (`reviewer`) | Approve, object or be unsure about a finished fix; with an objection, send the work back to Tirion once | To block or allow a merge, to relax a rule | `src/review/reviewer.ts` |
 | Repair brief (`repair-brief`) | After red CI or a failed quality gate: the likely cause, up to five steps and which of the given SonarQube issues come first; it may look up the failed rules with `show_rule` | Whether a repair happens, the failures that Tirion reads, which lines may change, what merges | `src/agents/repair-brief.ts` |
@@ -71,9 +71,10 @@ forks set `claude-plan` ([FORKS.md](FORKS.md)). When the model fails, times out,
 fixed rules decide instead: no brief, the survivors in the Mutator's order without labels, a fix that is marked
 `not reviewed`, and a repair prompt with the failures alone. The commit goes on; the reason is kept in the ledger and shown in the report's **Agents** table.
 With `agents.model: none` no agent is asked at all, and the fixed rules decide alone.
-The brief records every SonarQube MCP call of the Analyst's agent, keeps a test gap or duplication only when the agent
-really called the tool for that file, and shows the calls in Tirion's prompt, the pull request, the report's evidence
-chain and the trace.
+Before the Analyst's agent is asked, code reads the coverage of up to five changed files through SonarQube's MCP
+server. The agent itself may look up rules, duplication and security issues. The brief records all of these calls,
+keeps a test gap or duplication only when the tool for it answered for that file, and shows the calls in Tirion's
+prompt, the pull request, the report's evidence chain and the trace.
 
 | Stage | Job | Works with |
 |---|---|---|
@@ -305,7 +306,7 @@ block with the command's output, so it cannot go stale.
 | `report.slackWebhookEnv` | `NIGHTAUDIT_SLACK_WEBHOOK` | **name** of the variable with the webhook, not the webhook |
 | `report.html` | `true` | also write and commit the HTML page |
 | `report.image` | `true` | Draw `<markdownDir>/YYYY-MM-DD.png`, a 1200x630 picture of the night, show it in the report, commit it with the report and, for a public repository, show it in Slack |
-| `agents.model` | `none` | `none` or `claude-plan`: ask Claude through the `claude` command, which must be installed and signed in to a Claude plan. Then the Analyst's brief, the triage and the reviewer can ask it |
+| `agents.model` | `none` | `none` or `claude-plan`: ask Claude through the `claude` command, which must be installed and signed in to a Claude plan. Then the Analyst's brief, the triage, the reviewer and the repair brief can ask it |
 | `agents.claudeModel` | `sonnet` | the Claude model: an alias or a full name |
 | `agents.timeoutSec` | `120` | seconds for one call of `claude` |
 | `agents.maxCallsPerCommit` | `12` | model calls per commit, all agents and tries together. When they are used up, the fixed rules decide. The count is in memory, so it starts again after a restart |
@@ -459,12 +460,12 @@ shows the versions at rebuild time and adds `(rebuilt)`.
   a webhook has nobody to answer a click. Notifications show a short text that starts with the same sentence;
   if Slack refuses the blocks (HTTP 400), that text is posted alone instead.
 - A line **Omega** in the report and the run log, when an agent ran, such as `3 agent runs, 7 model calls, 41k
-  tokens, 2 used fixed rules`: the agent runs of the Analyst and the Fixer of the commits finished that night, how often
+  tokens, 2 used fixed rules`: the agent runs of the Analyst, the Fixer and the repairs of the commits finished that night, how often
   they started `claude`, the tokens that it reported, and how many runs ended with the fixed rules (no answer, or the
   limit of `agents.maxCallsPerCommit` reached). It shows no price: the amount that `claude` reports is only a list
   price, and the calls are on your plan.
 - When an agent ran, the report and the run log also have a table **Agents**: one row each for `analyst`,
-  `triage` and `reviewer`, with the commits it was asked for, how often a model or the fixed rules answered, the
+  `triage`, `reviewer` and `repair-brief`, with the commits it was asked for, how often a model or the fixed rules answered, the
   calls, the tokens, and the last reason for the fixed rules. An agent that was not needed is not counted. The
   report's **Analyst brief** lists each commit with a brief: `model` and its summary, or `fixed rules (<reason>)`.
   With a triage of a model, **Surviving mutants** lists first those that may break a `scope.mustNeverBreak` item,
@@ -600,9 +601,11 @@ the upstream commit. Only the timing and the commit SHA are ours, and each messa
 says so.
 
 The demo uses three forks ([FORKS.md](FORKS.md)): `unjs/ufo`, `python-humanize/humanize` and
-`unjs/pathe`. The pathe fork replays 45 upstream commits from `7534c0c`; two of them add regular
-expressions that SonarQube flags (rule `typescript:S8786`), so the SonarQube issues it fixes are real
-upstream history too.
+`unjs/pathe`. The pathe window is 45 upstream commits, replayed with `--from c885fe6`: that is the last commit
+that is already there, so the first one replayed is `7534c0c`. Two of the 45 add regular expressions that
+SonarQube flags (rule `typescript:S8786`), so the SonarQube issues are real upstream history too. The
+[SonarQube scene of Dec 22](ACCEPTANCE.md#sonarqube-scene-on-pathe-a-fixed-issue-and-a-kill--9) used only the
+last 5 of them, with `--from a8b4840`; [FORKS.md](FORKS.md#pathe-the-third-fork) says why.
 
 ```sh
 git remote add upstream https://github.com/unjs/ufo.git
@@ -652,9 +655,9 @@ nightaudit replay --once                    # one more commit, then stop
   waiting. Security hotspots are read for `main` only: `api/hotspots/search` on SonarQube Cloud has no branch or
   pull request parameter.
 - Lines that a later commit replaced are not audited.
-- Some mutants cannot be killed, because they do not change what the code does. They cost
+- Some mutants cannot be killed, because they do not change what the code does. They cost up to
   `maxAttemptsPerMutant` attempts and are reported as not killed.
-- StrykerJS runs only the tests that import a changed file, directly or through other files; if there are none,
+- With Vitest and Jest, StrykerJS runs only the tests that import a changed file, directly or through other files; if there are none,
   it runs all of them. Tests that reach the code only through a child process or a lazy import can be missed,
   so a mutant that they would kill can be reported as not killed.
 - With Mocha, StrykerJS runs all tests for every mutant: Mocha cannot pick the tests that import a file. The
@@ -677,7 +680,7 @@ nightaudit replay --once                    # one more commit, then stop
   guardrail; a machine-parked commit of an earlier night is not retried by itself either.
 - Other parked commits are not audited again by themselves. `nightaudit retry` puts one back in the queue, but
   not while a run is alive, and not when it has a suspected bug: a person must judge that. It starts at the stage that
-  was parked; finished stages and fixes are kept, and no pull request is opened or merged twice. If nothing
+  was parked, or at the Fixer when the Fixer had parked one of the commit's fixes; finished stages and fixes are kept, and no pull request is opened or merged twice. If nothing
   has changed, it is parked again. When the retry starts at the Fixer and the Fixer makes a fix again, its new
   head replaces the old one on the same `nightaudit/*` branch (`--force-with-lease` on the head the branch had),
   the pull request gets a comment `Night Audit retried this fix: new head abc1234.`, and the Gatekeeper judges
@@ -687,17 +690,28 @@ nightaudit replay --once                    # one more commit, then stop
 - `agents.maxCallsPerCommit` is counted in memory: after a kill or restart the count starts again, so one
   commit can use more calls over several processes.
 - `agents.remember` knows a mutant by its file, mutator, replacement and the original line with 5 lines around
-  it, so a change near the line makes it new and it is tried again. Only nights that nothing stopped remember
-  anything. A damaged `.nightaudit/memory.json` is not overwritten: the memory is off for that run and every
+  it, so a change near the line makes it new and it is tried again. When something stops the
+  Fixer's work on a commit's mutants early, such as a used-up budget, nothing is remembered for that commit. A damaged `.nightaudit/memory.json` is not overwritten: the memory is off for that run and every
   survivor is tried.
 - A Tirion session can be resumed only in the folder where it started. After a lost worktree the Fixer starts
   a fresh session (seen in the first rehearsal, [ACCEPTANCE.md](ACCEPTANCE.md)).
 - `requiredChecks` names are compared exactly, case included, with the job's name, not the workflow's.
 - The GitHub Action runs only the demo. The nightly audit needs a machine of your own: a Claude plan cannot
   sign in on a hosted runner, and a job ends after 6 hours.
-- Not shown on a real repository yet: a run that fixed a SonarQube issue, or that found a suspected bug
-  (open points in [ACCEPTANCE.md](ACCEPTANCE.md#open-points)). The longest recorded run lasted 8 hours, the
-  [official run](ACCEPTANCE.md#official-run-t20).
+- One run on a real repository has fixed SonarQube issues: on Dec 22, on the pathe fork,
+  [pathe#13](https://github.com/Ishaan2053/pathe/pull/13) fixed two, was merged, and SonarQube closed both
+  ([recorded](ACCEPTANCE.md#sonarqube-scene-on-pathe-a-fixed-issue-and-a-kill--9)). That was a two-hour run, not the
+  [official one](ACCEPTANCE.md#official-run-t20), which lasted 8 hours and met no SonarQube issue.
+- No run on a real repository has found a real suspected bug. The one reported, in
+  [pathe#14](https://github.com/Ishaan2053/pathe/pull/14), was a false alarm: two of upstream's own tests ran into
+  their time limit. A failing test in a file that the new tests did not touch is no longer reported as one; a new
+  test that times out twice on a slow machine still is.
+- The Python adapter has been run on the sample project with real tools (pytest, mutmut), with GitHub and SonarQube
+  as fakes ([recorded](ACCEPTANCE.md#b-py-sample)). No audit has been run on a real Python repository yet: the
+  humanize fork is set up but was not audited. Only mutmut was tried on humanize's code, while the adapter was built
+  ([DECISIONS.md](DECISIONS.md#t10-python-adapter)).
+- The pull-the-plug drill has not been run with `--repo`. Runs on the ufo and pathe forks were killed with `kill -9`
+  and continued ([ACCEPTANCE.md](ACCEPTANCE.md)).
 - No font, no card: the picture needs a system font such as DejaVu Sans (`fonts-dejavu-core` on Debian and
   Ubuntu). Without one, `nightaudit report` prints `no font found, so no card was made`, writes the other files
   and exits with 0. The same holds when the picture cannot be drawn for another reason, and for a run, which

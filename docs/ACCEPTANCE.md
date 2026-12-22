@@ -265,10 +265,39 @@ Run on 2026-12-21, 15:40 to 16:40 IST, from the second clone at `681fb74`, on th
   T103 and T105; Slack posted.
 - **Card of the official run:** the files in `reports/` were rebuilt once more after T105.
 
+## SonarQube scene on pathe: a fixed issue and a `kill -9`
+
+Two runs of 2 hours on 2026-12-22 (IST), `merge: all`, with the last 5 upstream commits replayed 4 minutes apart.
+[FORKS.md](FORKS.md) says why only 5. A script started, killed and restarted the runs. Neither is a qualifying run.
+
+**First run, 02:33 to 04:33, at `16d0d08`: no SonarQube fix.** SonarQube raised 6 issues of `typescript:S8786` (regular
+expressions with super-linear runtime) and the analyst got all 6, with the coverage read by code (T106). Tirion wrote
+both fixes, but one was dropped because a type check that failed before the change still failed, and the other was
+refused because it added tests. Two test pull requests merged (pathe#10, #11). T107 and T108 came out of this run.
+
+**Second run, 13:23 to 15:23, at `267a0f7`, after a reset of the fork:**
+
+- **Fixed:** `97bbc05` (upstream `1492827`) had 2 issues in `src/_path.ts`. Tirion replaced the slow expression in both
+  places in [pathe#13](https://github.com/Ishaan2053/pathe/pull/13). Tests, CI, the quality gate and the second agent's
+  review passed, and it merged at 13:49. SonarQube closed both issues as fixed at 13:49:48.
+- **`kill -9`** at 13:41, while Tirion worked on that fix. The script started the run again 20 s later. It stopped 6 leftover
+  processes, the old Tirion among them (T108), and continued the same commit. Each pull request was opened once.
+- **T107 live:** Tirion's own check failed again, Night Audit's checks passed, and the log says so.
+- **Also merged:** new tests in [pathe#12](https://github.com/Ishaan2053/pathe/pull/12) and
+  [#15](https://github.com/Ishaan2053/pathe/pull/15).
+- **Not fixed:** the 4 issues in `src/_glob.ts` of `7960bd8` (upstream `55a21be`). The commit was parked: two of upstream's own
+  tests, "exploits" and "fuzz_tests", failed on this machine.
+- **False alarm:** [pathe#14](https://github.com/Ishaan2053/pathe/pull/14) and the report call those two tests a suspected bug
+  and new. They are neither. They need 6 to 15 s here and vitest stops them after 5 s, also on the idle machine
+  afterwards; in GitHub's CI they pass.
+- **Report and run log:** [report](https://github.com/Ishaan2053/pathe/blob/main/reports/2026-12-22.md),
+  [run log](https://github.com/Ishaan2053/pathe/blob/main/reports/runlog-2026-12-22.md): 1 restart, no gap over 3 minutes. At least
+  2.9 GB of memory was free.
+
 ## Open points
 
-- The Analyst's agent sometimes says a SonarQube tool was unavailable without having called it: in the
-  check after T99, `bc3fcc7`'s brief says so with no tool call, and `7ff5b70`'s says coverage could not be read
-  after calling only the duplication tool. The tools were offered on every turn.
-- No run on a real repository has had a SonarQube issue to fix, or a suspected bug.
+- A test that times out on a slow machine can be reported as a suspected bug, also when the test is not new (pathe#14).
+- The report can say "0 fixed and confirmed closed" for issues that are closed: it asked SonarQube 44 s before the
+  analysis of the merge was done, and did not ask again in that run.
+- No run on a real repository has found a real suspected bug.
 - The humanize fork was not audited. See [FORKS.md](FORKS.md) for what blocks merges there.

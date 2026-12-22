@@ -36,7 +36,7 @@ Humanize was at the tip of upstream when it was set up, so it has nothing to rep
 ### pathe, the third fork
 
 ufo and humanize use the profile "Sonar way core", and nothing left in their replayable history raises an
-issue it checks, so no live run has had a SonarQube issue to fix. In `unjs/pathe`, the upstream commits
+issue it checks, so a run there has no SonarQube issue to fix. In `unjs/pathe`, the upstream commits
 `1492827` (2 hits) and `55a21be` (4 hits) add regular expressions with super-linear runtime (rule
 `typescript:S8786`, in "Sonar way core"), so the issues the fixer meets come from real upstream history.
 
@@ -49,6 +49,12 @@ cd ~/code/forks/pathe
 node ~/code/night-audit/src/cli/index.ts replay --upstream upstream/main \
   --from c885fe6adf89b7e54b445a219d54f7602ca92e84 --count 45
 ```
+
+**The SonarQube scene of Dec 22 used only the last 5 commits.** Upstream's `c55706e` removes `src/path.ts`, which tests that
+Night Audit had added to the fork import, so replaying the whole window breaks CI. `main` was therefore set to `a8b4840`
+(an upstream commit) plus the setup, `merge: all` and 60 minutes per commit (`9937366`), and the replay was
+`--from a8b484075fed602ac68080e93f253cf0bf30e239 --count 5 --interval 4m`. The earlier states of `main` are kept as `archive-*`
+branches. Results: [ACCEPTANCE.md](ACCEPTANCE.md), "SonarQube scene on pathe".
 
 **pathe uses `merge: all`**, unlike the other forks (`tests-only`), so that a fix for a SonarQube issue, which changes source code, can merge once CI and the quality gate pass. This shows the whole loop in the demo; the default stays `tests-only`.
 

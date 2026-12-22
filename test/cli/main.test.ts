@@ -34,6 +34,18 @@ describe("main", () => {
     expect(await runMain([name], cwd)).toEqual({ code: 1, out: "", err: expect.stringContaining(`nightaudit ${name}: Invalid nightaudit.yml`) as string });
   });
 
+  it("starts without loading Omega, which takes seconds", () => {
+    const entry = fileURLToPath(new URL("../../src/cli/index.ts", import.meta.url));
+    const hook = `import { registerHooks } from "node:module";
+      registerHooks({ resolve(name, context, next) {
+        if (name.startsWith("@future-agi/")) throw new Error("loaded " + name + " from " + context.parentURL);
+        return next(name, context);
+      } });`;
+    const args = ["--import", `data:text/javascript,${encodeURIComponent(hook)}`, entry, "--version"];
+    const stdout = execFileSync(process.execPath, args, { encoding: "utf8", timeout: 10_000 });
+    expect(stdout.trim()).toBe(packageJson.version);
+  }, 15_000);
+
   it("runs as a script under plain Node", () => {
     const entry = fileURLToPath(new URL("../../src/cli/index.ts", import.meta.url));
     const stdout = execFileSync(process.execPath, [entry, "--version"], { encoding: "utf8", timeout: 10_000 });

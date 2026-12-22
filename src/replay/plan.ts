@@ -1,4 +1,4 @@
-import { scopedFiles } from "../config/scope.ts";
+import { scopedFiles, type Scope } from "../config/scope.ts";
 import { cherryPick, findCherryPick } from "../git/cherry-pick.ts";
 import type { Git } from "../git/command.ts";
 import { changedFiles, readCommit } from "../git/history.ts";
@@ -15,8 +15,7 @@ export interface PlanOptions {
   mainBranch: string;
   /** What is left out comes from the last replay. */
   source: Partial<ReplaySource>;
-  /** The globs of `scope.include`. */
-  include: readonly string[];
+  scope: Scope;
 }
 
 export interface PlannedCommit {
@@ -72,9 +71,9 @@ async function tryPick(worktree: Git, sha: string): Promise<string> {
   return picked.reason;
 }
 
-async function planCommit(worktree: Git, include: readonly string[], sha: string): Promise<PlannedCommit> {
+async function planCommit(worktree: Git, scope: Scope, sha: string): Promise<PlannedCommit> {
   const { subject } = await readCommit(worktree, sha);
-  const files = scopedFiles(include, await changedFiles(worktree, sha));
+  const files = scopedFiles(scope, await changedFiles(worktree, sha));
   const lines = files.flatMap(({ ranges }) => ranges).reduce((sum, { start, end }) => sum + end - start + 1, 0);
   return { sha, subject, files: files.length, lines, pick: await tryPick(worktree, sha) };
 }
@@ -84,7 +83,7 @@ async function planCommit(worktree: Git, include: readonly string[], sha: string
  * nothing to the ledger and leaves no branch or worktree. Also works while a replay is alive.
  */
 export async function planReplay(options: PlanOptions): Promise<ReplayPlan> {
-  const { git, include } = options;
+  const { git, scope } = options;
   const main = remoteBranch("origin", options.mainBranch);
   const { base, ledger } = await readPosition(options, main);
   const plan: ReplayPlan = { commits: [], applied: 0, skipped: 0 };
@@ -99,7 +98,7 @@ export async function planReplay(options: PlanOptions): Promise<ReplayPlan> {
   }
   if (remaining.length === 0) return plan;
   await withDetachedWorktree(git, base, async (worktree) => {
-    for (const sha of remaining) plan.commits.push(await planCommit(worktree, include, sha));
+    for (const sha of remaining) plan.commits.push(await planCommit(worktree, scope, sha));
   });
   return plan;
 }

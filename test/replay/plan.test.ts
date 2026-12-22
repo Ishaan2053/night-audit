@@ -23,7 +23,7 @@ function plan(options: Partial<PlanOptions> = {}): Promise<ReplayPlan> {
     ledgerPath: ledgerPath(),
     mainBranch: "main",
     source: { upstream: "upstream/main", from: fork.base },
-    include: ["src/**"],
+    scope: { include: ["src/**"], exclude: [] },
     ...options,
   });
 }
@@ -88,6 +88,17 @@ describe("planReplay", () => {
     fork.upstream.run("rm", "--quiet", "src/a.ts");
     fork.upstream.commit("delete");
     expect((await plan()).commits).toMatchObject([{ files: 1 }, { subject: "delete", files: 0, lines: 0, pick: "clean" }]);
+  });
+
+  it("does not count excluded files", async () => {
+    fork.addUpstream("src/generated/api.ts");
+    fork.upstream.write("src/generated/api.ts", "1\n2\n");
+    commitUpstream("src/a.ts", "1\n", "both");
+    const scope = { include: ["src/**"], exclude: ["src/generated/**"] };
+    expect((await plan({ scope })).commits).toMatchObject([
+      { subject: "add src/generated/api.ts", files: 0, lines: 0, pick: "clean" },
+      { subject: "both", files: 1, lines: 1, pick: "clean" },
+    ]);
   });
 
   it("leaves out what was replayed, remembers the source and works while a replay is alive", async () => {

@@ -158,7 +158,7 @@ describe("replay", () => {
   });
 
   describe("with skipUnscoped", () => {
-    const skipUnscoped = { include: ["src/**"] };
+    const skipUnscoped = { include: ["src/**"], exclude: ["src/generated/**"] };
     let docs: string;
     beforeEach(() => {
       docs = fork.addUpstream("README.md");
@@ -188,6 +188,13 @@ describe("replay", () => {
       const deletion = fork.upstream.commit("delete src/a.ts");
       expect(await run({ source: {}, skipUnscoped })).toEqual({ applied: 0, skipped: 0, unscoped: 1 });
       expect(readLedger(ledgerPath()).status(`${deletion}:replay`)).toMatchObject({ state: "parked" });
+    });
+
+    it("leaves out a commit that changes only excluded files", async () => {
+      await run({ skipUnscoped });
+      const generated = fork.addUpstream("src/generated/api.ts");
+      expect(await run({ source: {}, skipUnscoped })).toEqual({ applied: 0, skipped: 0, unscoped: 1 });
+      expect(readLedger(ledgerPath()).parked().map(({ sha }) => sha)).toContain(generated);
     });
 
     it("replays both without the option", async () => {

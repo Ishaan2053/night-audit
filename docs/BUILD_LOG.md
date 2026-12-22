@@ -114,3 +114,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T111 | SonarQube is asked again about a fixed issue | 2026-12-22 12:13:54 | sess_6cfe0268f4f6e552 | 1 |
 | T112 | The guide says what has been shown | 2026-12-22 12:33:45 | sess_b41dea12dc9031b7 | 1 |
 | T113 | Reports can go to a branch of their own | 2026-12-22 18:36:51 | sess_ea4213dd8b482225 | 1 |
+| T114 | Files can be left out of the audit | 2026-12-22 20:46:49 | sess_d7a773c42c5bbbc4 | 4 |

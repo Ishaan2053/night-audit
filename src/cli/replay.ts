@@ -92,7 +92,7 @@ async function replayIn(
   };
   const ledger = openLedger(join(cwd, REPLAY_LEDGER_FILE), { now });
   try {
-    const skip = skipUnscoped ? { skipUnscoped: { include: scope.include } } : {};
+    const skip = skipUnscoped ? { skipUnscoped: scope } : {};
     const summary = await replay({ ...rest, ...skip, git: openGit(cwd), ledger, clock, log, mainBranch });
     if (summary.applied < parsed.count) log("upstream has no more commits to replay");
     log(summaryLine(summary, skipUnscoped));
@@ -105,7 +105,7 @@ async function planIn(cwd: string, env: Env, parsed: ReturnType<typeof parsePlan
   const { mainBranch, scope } = loadConfig(join(cwd, CONFIG_FILE), env).config;
   const ledgerPath = join(cwd, REPLAY_LEDGER_FILE);
   const { source, interval } = parsed;
-  const plan = await planReplay({ git: openGit(cwd), ledgerPath, mainBranch, source, include: scope.include });
+  const plan = await planReplay({ git: openGit(cwd), ledgerPath, mainBranch, source, scope });
   if (plan.warning !== undefined) output.err(`nightaudit replay: warning: ${plan.warning}`);
   for (const line of planLines(plan, interval)) output.out(line);
 }

@@ -1,5 +1,12 @@
 # Decisions
 
+## T114: Files can be left out of the audit
+
+- `scope.exclude` always wins over `scope.include`, and `isInScope` and `scopedFiles` take both lists as one `Scope`,
+  so that no caller can look at `include` alone.
+- `main.ts` loads `doctor` only when it is asked for, because its check of Tirion loads Omega: every command, also
+  `--version`, took 6 to 10 s to start, and tests that start the CLI ran into their time limits.
+
 ## T113: Reports can go to a branch of their own
 
 - With a protected `main`, reports go to a branch (`report.branch`) and not to a pull request per night, because

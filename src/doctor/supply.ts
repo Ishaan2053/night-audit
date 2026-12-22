@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { NightAuditConfig } from "../config/schema.ts";
+import type { Scope } from "../config/scope.ts";
 import { openGit, type Git } from "../git/command.ts";
 import { duration } from "../heartbeat/format.ts";
 import { planReplay, type ReplayPlan } from "../replay/plan.ts";
@@ -9,7 +10,7 @@ import type { Check, CheckResult } from "./checks.ts";
 
 export interface SupplyOptions {
   cwd: string;
-  config: Pick<NightAuditConfig, "mainBranch"> & { scope: Pick<NightAuditConfig["scope"], "include"> };
+  config: Pick<NightAuditConfig, "mainBranch"> & { scope: Scope };
   /** From `--hours`: the clean commits should last at least this long. */
   hours?: number | undefined;
   /** The fork; `openGit(cwd)` when not given. */
@@ -54,7 +55,7 @@ export function supplyCheck({ cwd, config, hours, git }: SupplyOptions): Check |
         ledgerPath,
         mainBranch: config.mainBranch,
         source: {},
-        include: config.scope.include,
+        scope: config.scope,
       });
       return judgeSupply(plan, hours);
     },

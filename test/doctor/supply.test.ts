@@ -11,7 +11,7 @@ import { saveSource } from "../../src/replay/source.ts";
 import { TempFork } from "../replay/fork.ts";
 import { FakeTirion } from "../tirion/fake-tirion.ts";
 
-const CONFIG = { mainBranch: "main", scope: { include: ["src/**"] } };
+const CONFIG = { mainBranch: "main", scope: { include: ["src/**"], exclude: ["src/generated/**"] } };
 
 let fork: TempFork;
 beforeEach(() => {
@@ -87,9 +87,9 @@ describe("replay supply", () => {
     expect(await supply()).toMatchObject({ status: "warn", detail: "no commits left to replay", fix: expect.stringContaining("--interval") as unknown });
   });
 
-  it("warns when no commit has code in scope", async () => {
+  it.each(["README.md", "src/generated/api.ts"])("warns when no commit has code in scope, only %s", async (path) => {
     startReplay();
-    fork.addUpstream("README.md");
+    fork.addUpstream(path);
     expect(await supply()).toMatchObject({ status: "warn", detail: expect.stringContaining("0 clean with code in scope") as unknown });
   });
 

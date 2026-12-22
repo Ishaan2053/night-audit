@@ -40,6 +40,7 @@ budgets:
   mutationWorkers: 2
   planWaitHours: 6 # hours to wait for a model provider that refuses, such as at a plan limit; 0: three short waits, 21 minutes in all
 report:
+  branch: ${scalar(identity.mainBranch)} # gets the reports and run logs; if ${identity.mainBranch} is protected, name another one, such as night-audit-reports, which is created
   markdownDir: reports
   slackWebhookEnv: NIGHTAUDIT_SLACK_WEBHOOK # the variable's name, not the webhook
   html: true

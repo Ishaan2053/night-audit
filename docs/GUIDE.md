@@ -302,6 +302,7 @@ block with the command's output, so it cannot go stale.
 | `budgets.maxAttemptsPerMutant` | `2` | Tirion attempts before a mutant is reported as not killed; at most 1 for a mutant that the triage agent finds likely equivalent |
 | `budgets.mutationWorkers` | `2` | parallel mutation workers |
 | `budgets.planWaitHours` | `6` | hours to wait for a model provider that refuses, such as at a plan limit; `0` means three short waits, 21 minutes in all |
+| `report.branch` | `mainBranch` | the branch that gets the reports and the run logs. When it is not on GitHub yet, the first report creates it from the head of `mainBranch`; it is never forced. Use a branch of its own, such as `night-audit-reports`, when `mainBranch` is protected. Names under `nightaudit/` are refused: those branches belong to the fixes and may be replaced |
 | `report.markdownDir` | `reports` | where reports go |
 | `report.slackWebhookEnv` | `NIGHTAUDIT_SLACK_WEBHOOK` | **name** of the variable with the webhook, not the webhook |
 | `report.html` | `true` | also write and commit the HTML page |
@@ -392,7 +393,8 @@ Every policy needs green CI **and** a passed SonarQube quality gate. These rules
 - Tirion does not get the GitHub, SonarQube or Slack secrets. Known secrets are removed from reports.
 - Nobody is asked anything during a run. What is refused or uncertain is parked with a reason.
 
-With every policy, also `none`, Night Audit pushes its report and its run log straight to `main`.
+With every policy, also `none`, Night Audit pushes its report and its run log straight to `main`, or to
+`report.branch` when that is set.
 
 ## What you get in the morning in detail
 
@@ -400,7 +402,7 @@ Every report and run log ends with one line in small print that says what made i
 (abc1234) · Tirion 0.5.0.983 · Omega 1.4.0 · agents: claude-plan (sonnet)`; a report rebuilt with `nightaudit report`
 shows the versions at rebuild time and adds `(rebuilt)`.
 
-- `reports/YYYY-MM-DD.md`, committed to `main` on GitHub. These commits are not audited. It opens with one
+- `reports/YYYY-MM-DD.md`, committed to `main` (or `report.branch`) on GitHub. These commits are not audited. It opens with one
   sentence that says what you must do, then the numbers, such as `1 suspected bug and 2 more items need you. 18
   commits audited, 7 fixes merged.` or `Nothing needs you. 18 commits audited and no gap found.` Fixed code writes
   that sentence, never a model. Below it, **Needs you** lists each problem once: suspected bugs, pull requests
@@ -476,7 +478,7 @@ shows the versions at rebuild time and adds `(rebuilt)`.
   Tirion could not kill it on an earlier night (`agents.remember`) reads `Tirion could not kill it on an earlier
   night, first on YYYY-MM-DD, and did not try again`.
 - `reports/runlog-YYYY-MM-DD.md`, in your checkout and, when the run has ended, in a commit of its own on
-  `main`: start and end, every step with its times, restarts, and every **gap** of more than three minutes
+  `main` (or `report.branch`): start and end, every step with its times, restarts, and every **gap** of more than three minutes
   without a heartbeat, whether the process was dead or the computer slept. The log of a killed run is
   committed by the next run. A run without `--hours` that finds nothing to audit does not commit its log. It
   opens with a bold line on how long the run lasted, from its first to its last heartbeat, with its restarts and
@@ -686,7 +688,9 @@ nightaudit replay --once                    # one more commit, then stop
   the pull request gets a comment `Night Audit retried this fix: new head abc1234.`, and the Gatekeeper judges
   the new head. A repair of the old head counts as the commit's one repair.
 - Commits that were parked by a version without causes are not found by `--machine`; give their SHA.
-- On a protected `main` the report cannot be committed; Slack and the exit code then say so.
+- On a protected `main` the report and the run log cannot be committed; Slack and the exit code then say so. Set
+  `report.branch` to a branch without protection, such as `night-audit-reports`: Night Audit creates it, and the
+  links go there.
 - `agents.maxCallsPerCommit` is counted in memory: after a kill or restart the count starts again, so one
   commit can use more calls over several processes.
 - `agents.remember` knows a mutant by its file, mutator, replacement and the original line with 5 lines around

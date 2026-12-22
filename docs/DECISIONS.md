@@ -1,5 +1,11 @@
 # Decisions
 
+## T113: Reports can go to a branch of their own
+
+- With a protected `main`, reports go to a branch (`report.branch`) and not to a pull request per night, because
+  nobody has to merge anything and `main` gets no noise. The branch is hashed into the effect key when it is not
+  `mainBranch`, so a report that is on `main` already is committed again after a change of the setting and its link works.
+
 ## T111: SonarQube is asked again about a fixed issue
 
 - Only `closed` settles an issue, so each later call of a night asks again and records an answer that differs from the

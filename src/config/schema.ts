@@ -31,6 +31,8 @@ export interface NightAuditConfig {
     planWaitHours: number;
   };
   report: {
+    /** The branch that gets the reports and run logs. `mainBranch` by default. */
+    branch: string;
     markdownDir: string;
     /** Name of the environment variable that holds the webhook, never the webhook itself. */
     slackWebhookEnv: string;
@@ -82,6 +84,7 @@ export class ConfigError extends Error {
 
 /** `parse` returns undefined when the value does not match `expected`. */
 interface Rule<T> {
+  /** The reason in the issue. */
   expected: string;
   parse: (value: unknown) => T | undefined;
 }
@@ -116,7 +119,13 @@ function isInsideRepo(path: string): boolean {
 const REPO = text("must be a GitHub repository written as owner/name", (value) =>
   /^[A-Za-z0-9][\w-]*\/[\w.-]+$/.test(value),
 );
-const BRANCH = text("must be a branch name", (value) => /^[^\s-]\S*$/.test(value));
+const isBranch = (value: string): boolean => /^[^\s-]\S*$/.test(value);
+const BRANCH = text("must be a branch name", isBranch);
+// `nightaudit` alone is refused too: git cannot have it beside `nightaudit/<name>`.
+const REPORT_BRANCH = text(
+  "must be a branch name that is not under nightaudit/: those branches belong to the fixes and may be replaced",
+  (value) => isBranch(value) && !/^nightaudit(?:\/|$)/.test(value),
+);
 const SONAR_KEY = text("must be a SonarQube key (letters, digits, '-', '_', '.', ':')", isSonarKey);
 const REPO_PATH = text("must be a relative path inside the repository", isInsideRepo);
 // The reason never repeats the value: the likely mistake is pasting the webhook itself.
@@ -209,13 +218,14 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
   const scope = root.section("scope", ["include", "mustNeverBreak"]);
   const sonar = root.section("sonar", ["organization", "projectKey"]);
   const budgets = root.section("budgets", BUDGET_KEYS);
-  const report = root.section("report", ["markdownDir", "slackWebhookEnv", "html", "image"]);
+  const report = root.section("report", ["branch", "markdownDir", "slackWebhookEnv", "html", "image"]);
   const agents = root.section("agents", AGENT_KEYS);
   const fuzz = root.section("fuzz", FUZZ_KEYS);
 
+  const mainBranch = root.optional("mainBranch", BRANCH, "main");
   const config: NightAuditConfig = {
     repo: root.required("repo", REPO),
-    mainBranch: root.optional("mainBranch", BRANCH, "main"),
+    mainBranch,
     language: root.optional("language", oneOf(LANGUAGES), "auto"),
     merge: root.optional("merge", oneOf(MERGE_POLICIES), "tests-only"),
     repair: root.optional("repair", BOOLEAN, true),
@@ -237,6 +247,7 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
       planWaitHours: budgets.optional("planWaitHours", NON_NEGATIVE_INTEGER, 6),
     },
     report: {
+      branch: report.optional("branch", REPORT_BRANCH, mainBranch),
       markdownDir: report.optional("markdownDir", REPO_PATH, "reports"),
       slackWebhookEnv: report.optional("slackWebhookEnv", ENV_NAME, "NIGHTAUDIT_SLACK_WEBHOOK"),
       html: report.optional("html", BOOLEAN, true),

@@ -174,8 +174,8 @@ Every policy needs green CI **and** a passed SonarQube quality gate. These rules
 - Tirion does not get the GitHub, SonarQube or Slack secrets. Nobody is asked anything during a run: what is
   refused or uncertain is parked with a reason.
 
-With every policy, also `none`, Night Audit pushes its report and its run log straight to `main`. Every rule,
-the waits for plan limits and the retries: [Merge policies and guardrails in detail](docs/GUIDE.md#merge-policies-and-guardrails-in-detail).
+With every policy, also `none`, Night Audit pushes its report and its run log straight to `main`; if yours is
+protected, set `report.branch` to a branch of their own, which Night Audit creates. Every rule, the waits for plan limits and the retries: [Merge policies and guardrails in detail](docs/GUIDE.md#merge-policies-and-guardrails-in-detail).
 
 ## What you get in the morning
 

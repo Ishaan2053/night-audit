@@ -3,7 +3,6 @@ import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AgentAnswer, AgentJob, AgentRunner } from "../../src/agents/run-agent.ts";
-import { CI_TIMEOUT_MS } from "../../src/pipeline/analyst.ts";
 import type { GatekeeperResult } from "../../src/pipeline/types.ts";
 import { buildReport } from "../../src/report/build.ts";
 import { nightOf } from "../../src/report/night.ts";
@@ -272,7 +271,7 @@ describe("a killed repair", { timeout: 120_000 }, () => {
     expect(world.gh.pulls.map(({ state }) => state)).toEqual(["MERGED"]);
     expect(onMain(TEST_FILE)).toBe("kills\nrepaired");
     // No wait for the checks of the old head.
-    expect(world.clock.sleeps.reduce((total, ms) => total + ms, 0)).toBeLessThan(CI_TIMEOUT_MS);
+    expect(world.clock.sleeps.reduce((total, ms) => total + ms, 0)).toBeLessThan(30 * 60_000);
     const repairs = world.state.tirionCalls.filter((kind) => kind === "repair").length;
     expect(repairs).toBe(event === "tirion repair" ? 2 : 1);
     expect(fork.clone.run("worktree", "list").split("\n")).toHaveLength(1);

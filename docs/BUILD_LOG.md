@@ -119,3 +119,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T116 | Pull requests reach the right people | 2026-12-22 21:39:57 | sess_b54bf334654a3093 | 1 |
 | T118 | Slack only when something needs you | 2026-12-22 22:01:34 | sess_93b752c3e23e7fa4 | 1 |
 | T119 | A morning report worth reading over coffee | 2026-12-22 22:44:00 | sess_7d308f70a087ca77 | 1 |
+| T117 | The night's model and the wait for CI are settings | 2026-12-22 23:24:08 | sess_525750e01f22c2a2 | 1 |

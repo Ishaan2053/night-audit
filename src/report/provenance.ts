@@ -11,6 +11,8 @@ export interface Provenance {
   /** Short SHA of this package, only when it runs from a git checkout. */
   commit?: string;
   tirion?: string;
+  /** The model that `nightaudit.yml` sets for Tirion. */
+  tirionModel?: string;
   omega?: string;
   /** Such as `claude-plan (sonnet)` or `none`. */
   model: string;
@@ -28,6 +30,7 @@ export interface ProbeRunOptions {
 /** Everything that reads the machine, so that tests can fake it. */
 export interface ProvenanceProbes {
   agents: Pick<NightAuditConfig["agents"], "model" | "claudeModel">;
+  tirion: NightAuditConfig["tirion"];
   /** The folder of this package, with its `package.json`. */
   packageDir: string;
   /** The text of a file; throws when it cannot be read. */
@@ -91,6 +94,7 @@ export function readProvenance(probes: ProvenanceProbes): Provenance {
     nightAudit: manifestVersion(probes, join(probes.packageDir, "package.json")),
     commit: commitOf(probes),
     tirion: tirionVersion(probes),
+    tirionModel: probes.tirion.model,
     omega: omegaVersion(probes),
   };
   const known = Object.entries(parts).filter(([, value]) => value !== undefined);
@@ -98,10 +102,11 @@ export function readProvenance(probes: ProvenanceProbes): Provenance {
 }
 
 /** The machine itself. `package.json` is two folders up, from `src/` and from `dist/`. */
-export function systemProvenanceProbes(agents: ProvenanceProbes["agents"]): ProvenanceProbes {
+export function systemProvenanceProbes({ agents, tirion }: Pick<ProvenanceProbes, "agents" | "tirion">): ProvenanceProbes {
   const require = createRequire(import.meta.url);
   return {
     agents,
+    tirion,
     packageDir: dirname(dirname(dirname(fileURLToPath(import.meta.url)))),
     readText: (path) => readFileSync(path, "utf8"),
     exists: existsSync,
@@ -116,12 +121,18 @@ function short(version: string): string {
   return version.split("+")[0] ?? version;
 }
 
+/** Such as `Tirion 0.5.0.983 (claude-opus-5-5)`. The model is known also when the version is not. */
+function tirionPart({ tirion, tirionModel }: Provenance): string[] {
+  if (tirion === undefined && tirionModel === undefined) return [];
+  return [`Tirion${tirion === undefined ? "" : ` ${short(tirion)}`}${tirionModel === undefined ? "" : ` (${tirionModel})`}`];
+}
+
 /** One line, such as `Night Audit 0.1.0 (abc1234) · Tirion 0.5.0.983 · Omega 1.4.0 · agents: claude-plan (sonnet)`. */
 export function formatProvenance(p: Provenance, { rebuilt = false }: { rebuilt?: boolean } = {}): string {
   const nightAudit = p.nightAudit === undefined ? [] : [`Night Audit ${p.nightAudit}${p.commit === undefined ? "" : ` (${p.commit})`}`];
   const parts = [
     ...nightAudit,
-    ...(p.tirion === undefined ? [] : [`Tirion ${short(p.tirion)}`]),
+    ...tirionPart(p),
     ...(p.omega === undefined ? [] : [`Omega ${p.omega}`]),
     `agents: ${p.model}`,
   ];

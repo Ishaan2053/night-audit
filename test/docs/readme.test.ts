@@ -66,7 +66,8 @@ describe("README.md", () => {
     expect(readme).not.toContain("The Fixer asks a");
   });
 
-  const config = parseConfig({ repo: "acme/shop", sonar: { organization: "acme", projectKey: "acme_shop" } });
+  // `tirion.model` has no default, so it is set here to be found.
+  const config = parseConfig({ repo: "acme/shop", sonar: { organization: "acme", projectKey: "acme_shop" }, tirion: { model: "sonnet" } });
   it.each(flatten(config))("documents the config key %s", (key) => {
     expect(userDocs).toContain(`\`${key}\``);
   });

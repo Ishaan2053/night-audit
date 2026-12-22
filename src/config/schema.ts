@@ -48,6 +48,12 @@ export interface NightAuditConfig {
     mutationWorkers: number;
     /** How long to wait for a model provider that refuses. With 0, only the first three waits, 21 minutes. */
     planWaitHours: number;
+    /** How long to wait for CI on a pull request, and for each analysis of SonarQube. */
+    ciWaitMinutes: number;
+  };
+  tirion: {
+    /** The model that Tirion works with. Without it, the setting saved in Tirion counts. */
+    model?: string;
   };
   report: {
     /** The branch that gets the reports and run logs. `mainBranch` by default. */
@@ -173,6 +179,8 @@ const ENV_NAME = text(
 );
 // It becomes a command-line argument, so it must not look like an option.
 const MODEL_NAME = text("must be the name of a Claude model, such as sonnet", (value) => /^[A-Za-z0-9][\w.:[\]-]*$/.test(value));
+// An argument too. Some providers put their name before the model's, with a slash.
+const TIRION_MODEL_NAME = text("must be the name of a model for Tirion, such as claude-opus-5-5", (value) => /^[A-Za-z0-9][\w.:/[\]-]*$/.test(value));
 function wholeNumber(min: number): Rule<number> {
   return {
     expected: `must be a whole number of ${String(min)} or more`,
@@ -244,8 +252,8 @@ class Section {
   }
 }
 
-const ROOT_KEYS = ["repo", "mainBranch", "language", "merge", "repair", "keepAwake", "scope", "requiredChecks", "pullRequests", "sonar", "budgets", "report", "agents", "fuzz"];
-const BUDGET_KEYS = ["minutesPerCommit", "mutantsPerCommit", "maxAttemptsPerMutant", "mutationWorkers", "planWaitHours"];
+const ROOT_KEYS = ["repo", "mainBranch", "language", "merge", "repair", "keepAwake", "scope", "requiredChecks", "pullRequests", "sonar", "budgets", "tirion", "report", "agents", "fuzz"];
+const BUDGET_KEYS = ["minutesPerCommit", "mutantsPerCommit", "maxAttemptsPerMutant", "mutationWorkers", "planWaitHours", "ciWaitMinutes"];
 const AGENT_KEYS = ["model", "claudeModel", "timeoutSec", "maxCallsPerCommit", "review", "remember"];
 const FUZZ_KEYS = ["enabled", "maxFunctions", "runsPerProperty", "minutesPerCommit"];
 
@@ -261,6 +269,7 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
   const agents = root.section("agents", AGENT_KEYS);
   const fuzz = root.section("fuzz", FUZZ_KEYS);
 
+  const tirionModel = root.section("tirion", ["model"]).optional<string | undefined>("model", TIRION_MODEL_NAME, undefined);
   const mainBranch = root.optional("mainBranch", BRANCH, "main");
   const config: NightAuditConfig = {
     repo: root.required("repo", REPO),
@@ -291,7 +300,9 @@ export function parseConfig(value: unknown, source = "nightaudit.yml"): NightAud
       maxAttemptsPerMutant: budgets.optional("maxAttemptsPerMutant", POSITIVE_INTEGER, 2),
       mutationWorkers: budgets.optional("mutationWorkers", POSITIVE_INTEGER, 2),
       planWaitHours: budgets.optional("planWaitHours", NON_NEGATIVE_INTEGER, 6),
+      ciWaitMinutes: budgets.optional("ciWaitMinutes", POSITIVE_INTEGER, 30),
     },
+    tirion: tirionModel === undefined ? {} : { model: tirionModel },
     report: {
       branch: report.optional("branch", REPORT_BRANCH, mainBranch),
       markdownDir: report.optional("markdownDir", REPO_PATH, "reports"),

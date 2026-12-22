@@ -36,6 +36,7 @@ function fakeProbes(more: { files?: Record<string, string>; programs?: Record<st
   const programs: Record<string, string> = { git: "abc1234\n", tirion: "tirion 0.5.0.983+a793bae22837\nmore\n", ...more.programs };
   return {
     agents: { model: "claude-plan", claudeModel: "sonnet" },
+    tirion: {},
     packageDir: PACKAGE,
     readText: (path) => {
       const text = files[path];
@@ -59,6 +60,14 @@ describe("readProvenance", () => {
     expect(p).toEqual({ nightAudit: "0.1.0", commit: "abc1234", tirion: "0.5.0.983+a793bae22837", omega: "1.4.0", model: "claude-plan (sonnet)" });
     expect(formatProvenance(p)).toBe(LINE);
     expect(formatProvenance(p, { rebuilt: true })).toBe(`${LINE} (rebuilt)`);
+  });
+
+  it("names the model of Tirion when it is set, also without a version", () => {
+    const p = readProvenance({ ...fakeProbes(), tirion: { model: "acme/night-1" } });
+    expect(p.tirionModel).toBe("acme/night-1");
+    expect(formatProvenance(p)).toBe(LINE.replace("0.5.0.983", "0.5.0.983 (acme/night-1)"));
+    const unknown = readProvenance({ ...fakeProbes({ programs: { tirion: "" } }), tirion: { model: "acme/night-1" } });
+    expect(formatProvenance(unknown)).toContain(" · Tirion (acme/night-1) · ");
   });
 
   it("leaves out the commit without a git checkout, and does not ask git", () => {
@@ -106,7 +115,7 @@ describe("readProvenance", () => {
   });
 
   it("reads this package and its Omega from the machine", () => {
-    const probes = systemProvenanceProbes({ model: "none", claudeModel: "sonnet" });
+    const probes = systemProvenanceProbes({ agents: { model: "none", claudeModel: "sonnet" }, tirion: {} });
     const p = readProvenance({ ...probes, run: () => "" });
     expect(p.nightAudit).toMatch(/^\d+\.\d+\.\d+/);
     expect(p.omega).toMatch(/^\d+\.\d+\.\d+/);

@@ -1,5 +1,5 @@
 import { asArray, asRecord, asText, type JsonRecord } from "../adapters/json.ts";
-import { systemClock, type Clock } from "../clock.ts";
+import { inMinutes, systemClock, type Clock } from "../clock.ts";
 import { SonarApi, type Params } from "./api.ts";
 import { isTemporary, SonarError } from "./errors.ts";
 import { hotspotsOnTouchedLines, parseHotspot, type SonarHotspot } from "./hotspots.ts";
@@ -195,7 +195,7 @@ export class SonarClient {
       const left = deadline - this.#clock.now().getTime();
       if (left <= 0) {
         const last = problem?.message ?? `the latest analysis is of ${analyses[0]?.commit ?? "nothing"}`;
-        const message = `SonarQube did not analyse ${commitSha} on ${describe(target)} in time: ${last}`;
+        const message = `SonarQube did not analyse ${commitSha} on ${describe(target)} within ${inMinutes(timeoutMs)}: ${last}`;
         throw new SonarError("timeout", message, { cause: problem });
       }
       await this.#clock.sleep(Math.min(left, Math.max(delay, problem?.retryAfterMs ?? 0)));

@@ -20,6 +20,8 @@ export interface TirionRequest {
   resumeSessionId?: string | undefined;
   /** Limit of each attempt. */
   maxModelRequests?: number | undefined;
+  /** Without it, the model saved in Tirion's own settings counts. */
+  model?: string | undefined;
 }
 
 export interface TirionOptions {
@@ -59,6 +61,8 @@ function buildArgs(request: TirionRequest, sessionId: string | undefined): strin
     "--timeout", String(request.timeoutSec),
   ];
   if (request.maxModelRequests !== undefined) args.push("--max-model-requests", String(request.maxModelRequests));
+  // Also for a resumed session.
+  if (request.model !== undefined) args.push("--build-base-model", request.model);
   // The worktree of the session may be gone or another one. Tirion may then answer with a new session.
   if (sessionId !== undefined) args.push("--resume", sessionId, "--folder-gone", "here", "--force-cross-workspace");
   return args;

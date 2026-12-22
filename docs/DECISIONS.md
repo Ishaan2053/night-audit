@@ -1,5 +1,10 @@
 # Decisions
 
+## T117: The night's model and the wait for CI are settings
+
+- `tirion.model` has no default, so that Tirion's own saved setting keeps counting until a team chooses a model, and
+  `budgets.ciWaitMinutes` is one number for CI and for SonarQube's analysis, because the analysis usually runs inside CI.
+
 ## T119: A morning report worth reading over coffee
 
 - **Merged** and **What went wrong** come before the table of facts, right after **Needs you**, so that the first screen

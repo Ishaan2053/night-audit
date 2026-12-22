@@ -21,12 +21,12 @@ afterEach(() => {
 });
 
 /** Runs one job against Tirion that answers with `replies` in turn. */
-async function ask(replies: TirionRun[], resumeSessionId?: string) {
+async function ask(replies: TirionRun[], resumeSessionId?: string, tirion?: { model: string }) {
   const requests: TirionRequest[] = [];
   const lines: string[] = [];
   const clock = new FakeClock();
   const deps = {
-    config: parseConfig({ repo: "acme/shop", sonar: { organization: "acme", projectKey: "acme_shop" } }),
+    config: parseConfig({ repo: "acme/shop", sonar: { organization: "acme", projectKey: "acme_shop" }, tirion }),
     git: { dir },
     clock,
     log: (line: string) => lines.push(line),
@@ -45,6 +45,12 @@ describe("askTirion", () => {
   it("starts fresh without a session", async () => {
     const { requests } = await ask([DONE]);
     expect(requests.map(({ resumeSessionId }) => resumeSessionId)).toEqual([undefined]);
+  });
+
+  it("asks for the configured model at every start, and for none by default", async () => {
+    const { requests } = await ask([UNKNOWN, DONE], "sess_0", { model: "acme/night-1" });
+    expect(requests.map(({ model }) => model)).toEqual(["acme/night-1", "acme/night-1"]);
+    expect((await ask([DONE])).requests.map(({ model }) => model)).toEqual([undefined]);
   });
 
   it("continues the given session", async () => {

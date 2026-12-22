@@ -8,6 +8,9 @@ interface FakePullRequest {
   mergeCommit: { oid: string } | null;
   statusCheckRollup: Record<string, string>[] | null;
   comments: { body: string; url: string }[];
+  labels: string[];
+  /** Logins, and teams as `team:<name>`. */
+  reviewers: string[];
 }
 
 /** An in-memory GitHub that answers the `gh pr` commands Night Audit uses. */
@@ -20,6 +23,10 @@ export class FakeGh {
   queueMerges = false;
   /** The logs of jobs of GitHub Actions, by job id, for `gh api repos/acme/shop/actions/jobs/<id>/logs`. */
   readonly jobLogs = new Map<string, string>();
+  /** The labels of the repository. */
+  readonly repoLabels = new Set<string>(["night-audit", "needs review: yes"]);
+  /** Who can be asked for a review, as in `reviewers` of a pull request. */
+  readonly collaborators = new Set<string>(["mona", "team:core"]);
 
   readonly run = (args: readonly string[]): Promise<string> => {
     this.calls.push(args);
@@ -45,6 +52,8 @@ export class FakeGh {
       mergeCommit: null,
       statusCheckRollup: [],
       comments: [],
+      labels: [],
+      reviewers: [],
       ...pull,
     };
     this.pulls.push(added);
@@ -85,7 +94,34 @@ export class FakeGh {
     }
   }
 
+  /** The calls that change labels or reviewers: the path after the repository, and the field. */
+  get posts(): string[] {
+    return this.calls.filter((args) => args[2] === "POST").map((args) => `${(args[3] ?? "").replace("repos/acme/shop/", "")} ${args[5] ?? ""}`);
+  }
+
+  #post(path: string, field: string): string {
+    const [, number, target] = /^repos\/acme\/shop\/(?:issues|pulls)\/(\d+)\/(labels|requested_reviewers)$/.exec(path) ?? [];
+    const pull = this.#pull(number);
+    const [, key, value = ""] = /^(\w+)\[\]=(.+)$/.exec(field) ?? [];
+    if (target === "labels" && key === "labels") {
+      // Like GitHub, which creates a label that does not exist.
+      this.repoLabels.add(value);
+      pull.labels = [...new Set([...pull.labels, value])];
+      return "[]";
+    }
+    const reviewer = key === "team_reviewers" ? `team:${value}` : value;
+    if (!this.collaborators.has(reviewer)) throw new Error("gh: Reviews may only be requested from collaborators. (HTTP 422)");
+    pull.reviewers = [...new Set([...pull.reviewers, reviewer])];
+    return "{}";
+  }
+
   #api(args: readonly string[]): string {
+    if (args[1] === "--method" && args[2] === "POST" && args[4] === "--raw-field") return this.#post(args[3] ?? "", args[5] ?? "");
+    const label = /^repos\/acme\/shop\/labels\/([^/]+)$/.exec(args[1] ?? "")?.[1];
+    if (label !== undefined) {
+      if (!this.repoLabels.has(decodeURIComponent(label))) throw new Error("gh: Not Found (HTTP 404)");
+      return "{}";
+    }
     const job = /^repos\/acme\/shop\/actions\/jobs\/(\d+)\/logs$/.exec(args[1] ?? "")?.[1];
     if (args.length !== 2 || job === undefined) throw new Error("unexpected gh api call");
     const log = this.jobLogs.get(job);

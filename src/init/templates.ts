@@ -31,6 +31,9 @@ scope:
   exclude: [] # globs of files to leave out, also when include matches them, such as "src/generated/**"
   mustNeverBreak: [] # hints for the fixer, such as "auth" or "money math"
 requiredChecks: [] # names of the check jobs that must pass, such as test-and-scan; empty: every check
+pullRequests:
+  labels: [] # added to every pull request; they must exist in the repository, such as "night-audit"
+  reviewers: [] # logins or organization/team, asked only when a pull request waits for a person; not the author, GitHub refuses that
 sonar:
   organization: ${scalar(identity.organization)}
   projectKey: ${scalar(identity.projectKey)}

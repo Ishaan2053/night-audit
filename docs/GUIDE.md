@@ -296,6 +296,8 @@ block with the command's output, so it cannot go stale.
 | `scope.exclude` | `[]` | globs of files to leave out, also when `scope.include` matches them, such as `"src/generated/**"` for generated code, vendored code or migrations |
 | `scope.mustNeverBreak` | `[]` | hints for the Fixer, such as `"auth"` or `"money math"` |
 | `requiredChecks` | `[]` | names of the checks that must pass before a merge; empty means every check. A name is that of the **job**, not of the workflow, compared exactly: for the workflow that `init` writes it is `test-and-scan`. See below |
+| `pullRequests.labels` | `[]` | labels added to every pull request of Night Audit, such as `night-audit`. **They must exist** in the repository: Night Audit creates none. A wrong name is one line in the log and changes nothing else |
+| `pullRequests.reviewers` | `[]` | who is asked for a review when a pull request is left for a person, a suspected bug included; a merged one asks nobody. A login, or `organization/team` for a team of the organization that owns the repository, without `@`. **GitHub does not let the author review**, so the account that Night Audit signs in with cannot be a reviewer; the others need access to the repository |
 | `sonar.organization` | required | SonarQube Cloud organization key |
 | `sonar.projectKey` | required | SonarQube Cloud project key |
 | `sonar.minSeverity` | `INFO` | the lowest severity of the issues to fix: `INFO` (every issue), `MINOR`, `MAJOR`, `CRITICAL` or `BLOCKER`. An issue with a severity that is not in this list is kept. See [below](#merge-policies-and-guardrails-in-detail) |

@@ -1,5 +1,5 @@
 import type { Ledger, Reconciled } from "../ledger/ledger.ts";
-import type { StepKey } from "../ledger/entries.ts";
+import type { EffectKey, StepKey } from "../ledger/entries.ts";
 import { runCommand } from "./command.ts";
 import { findGh } from "./executable.ts";
 
@@ -182,6 +182,65 @@ export class PullRequests {
         return posted ? { happened: true, result: { url: posted.url } } : { happened: false };
       },
     );
+  }
+
+  /**
+   * Effect `<step>:labels`. Adding a label twice does no harm, so an interrupted try runs again. Every
+   * label is tried; an `AggregateError` names those that failed.
+   *
+   * Labels and reviewers go through the REST API: `gh pr edit` (gh 2.45.0) always asks for the classic
+   * projects of the pull request, which GitHub no longer answers, so it fails.
+   */
+  async addLabels(step: StepKey, number: number, labels: readonly string[]): Promise<void> {
+    await this.#addEach(`${step}:labels`, labels, async (label) => {
+      // Fails when the label does not exist. Without this, the API would create it.
+      await this.#gh(["api", `repos/${this.#repo}/labels/${encodeURIComponent(label)}`]);
+      await this.#post(`issues/${String(number)}/labels`, `labels[]=${label}`);
+    });
+  }
+
+  /** Effect `<step>:reviewers`, like `addLabels`. A reviewer is a login or `organization/team`. */
+  async requestReviewers(step: StepKey, number: number, reviewers: readonly string[]): Promise<void> {
+    await this.#addEach(`${step}:reviewers`, reviewers, async (reviewer) => {
+      await this.#post(`pulls/${String(number)}/requested_reviewers`, this.#reviewerField(reviewer));
+    });
+  }
+
+  /** The API takes only the name of a team, and looks for it in the organization of the repository. */
+  #reviewerField(reviewer: string): string {
+    const [organization = "", team] = reviewer.split("/");
+    if (team === undefined) return `reviewers[]=${reviewer}`;
+    const [owner = ""] = this.#repo.split("/");
+    if (organization.toLowerCase() !== owner.toLowerCase()) throw new Error(`not a team of ${owner}, which owns the repository`);
+    return `team_reviewers[]=${team}`;
+  }
+
+  /** One effect for all names. One call per name, so that a wrong name does not stop the others. */
+  async #addEach(key: EffectKey, names: readonly string[], add: (name: string) => Promise<void>): Promise<void> {
+    if (names.length === 0) return;
+    await this.#ledger.once<readonly string[]>(
+      key,
+      async () => {
+        const errors: unknown[] = [];
+        const problems: string[] = [];
+        for (const name of names) {
+          try {
+            await add(name);
+          } catch (error) {
+            errors.push(error);
+            problems.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
+        if (errors.length > 0) throw new AggregateError(errors, problems.join("; "));
+        return names;
+      },
+      () => ({ happened: false }),
+    );
+  }
+
+  /** `field` is `key=value`; `gh` sends the value as it is. */
+  #post(path: string, field: string): Promise<string> {
+    return this.#gh(["api", "--method", "POST", `repos/${this.#repo}/${path}`, "--raw-field", field]);
   }
 
   /**

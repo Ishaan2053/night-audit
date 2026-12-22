@@ -5,6 +5,7 @@ import { runRun } from "../../src/cli/run.ts";
 import { readBeats, type Beat } from "../../src/heartbeat/beats.ts";
 import { clockTime } from "../../src/heartbeat/format.ts";
 import { runLogPath } from "../../src/heartbeat/heartbeat.ts";
+import { buildReport } from "../../src/report/build.ts";
 import { nightOf } from "../../src/report/night.ts";
 import { LEDGER_FILE, openLedger } from "../../src/ledger/ledger.ts";
 import { refuseApproval, WORKFLOW_FILE } from "../../src/pipeline/workflow.ts";
@@ -76,6 +77,18 @@ describe("nightaudit run", () => {
     ]);
     const [first] = world.ledger.entries().filter((entry) => entry.type === "step" && entry.key.endsWith(":reporter") && entry.state === "done");
     expect(first).toMatchObject({ result: { commits: 1, merged: 1, parked: 0 } });
+  });
+
+  it("asks SonarQube again before the report, after its analysis of the merged fix", async () => {
+    fork.clone.write("nightaudit.yml", `${CONFIG}merge: all\n`);
+    merge("fine smell\n");
+    world.issueState = () => (world.confirmAsked.length === 1 ? "open" : "closed");
+    await run();
+    expect(reasons()).toEqual([]);
+    expect(world.confirmAsked).toEqual([["i1"], ["i1"]]);
+    expect(world.analysed.at(-1)).toEqual({ target: { branch: "main" }, commit: world.gh.pulls[0]?.mergeCommit?.oid });
+    const report = buildReport(world.ledger.entries(), nightOf(world.clock.now()));
+    expect(report.issues).toMatchObject({ found: 1, confirmed: 1, waiting: 0 });
   });
 
   it("does not audit its own merge, and says so when nothing was merged", async () => {

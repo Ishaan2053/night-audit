@@ -1,5 +1,13 @@
 # Decisions
 
+## T111: SonarQube is asked again about a fixed issue
+
+- Only `closed` settles an issue, so each later call of a night asks again and records an answer that differs from the
+  last one under a key of its own (`...:confirmed`, then `...:confirmed-2`), and readers take the newest; this replaces
+  "no answer this night" in T90. Only the call right before the report waits, once and at most 10 minutes, for the
+  analysis of the newest merged SonarQube fix, because the Reporter step on pathe asked 44 s too early and a wait there
+  would hold up every batch of a long night.
+
 ## T110: An old test that fails is not a suspected bug
 
 - On pathe#14 two old tests in an untouched file ran into the time limit, so a failure now has to repeat in a second

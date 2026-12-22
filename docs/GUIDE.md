@@ -409,8 +409,9 @@ shows the versions at rebuild time and adds `(rebuilt)`.
   **Time used** (`working 1 h 40 min, waiting 55 min`: the budget's minutes, and the rest of the time between start
   and end of the commits' steps), and the other sections. An issue counts as fixed only when SonarQube itself
   says so: at the start of the Reporter, Night Audit asks SonarQube (`api/issues/search` with the issue keys)
-  about every issue with a fix merged this night or the night before, once per night, and records the answer
-  in the ledger. The line reads `SonarQube issues: 3 found, 2 fixed and confirmed closed by SonarQube, 1
+  about every issue with a fix merged this night or the night before, and records the answer in the ledger.
+  `closed` is final; after any other answer it asks again, the last time right before the report, for which it
+  waits up to 10 minutes for SonarQube's analysis of the night's last merged fix. The line reads `SonarQube issues: 3 found, 2 fixed and confirmed closed by SonarQube, 1
   waiting`. An issue that SonarQube still has open the night after its fix was merged goes to **Needs you** with
   its link. New security hotspots on changed lines of `main` (`api/hotspots/search`, status `TO_REVIEW`) are
   listed under **Needs you** with their probability, rule, file and line and a link: a person reviews them,
@@ -644,8 +645,9 @@ nightaudit replay --once                    # one more commit, then stop
 | Environments | Linux, macOS, Windows through WSL2 | native Windows |
 
 - The free plan of SonarQube Cloud analyses only `main` and pull requests that target it.
-- SonarQube's word on a merged fix is asked for on the night of the merge and the night after. An answer of
-  `open` on the night of the merge counts as waiting, since SonarQube may not have analysed the merge yet; an
+- SonarQube's word on a merged fix is asked for on the night of the merge and the night after, on each until
+  the answer is `closed`. An answer of `open` on the night of the merge counts as waiting, since SonarQube may
+  need longer than the 10 minutes that the report waits for its analysis of the merge; an
   issue that SonarQube no longer returns, or that a person marked as accepted or a false positive, stays
   waiting. Security hotspots are read for `main` only: `api/hotspots/search` on SonarQube Cloud has no branch or
   pull request parameter.

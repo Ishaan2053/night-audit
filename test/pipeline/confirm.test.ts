@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseConfig } from "../../src/config/schema.ts";
 import type { LedgerEntry } from "../../src/ledger/entries.ts";
 import { openLedger, type Ledger } from "../../src/ledger/ledger.ts";
-import { confirmationKey, confirmFixes, type ConfirmDeps } from "../../src/pipeline/confirm.ts";
+import { CONFIRM_WAIT_MS, confirmationKey, confirmFixes, confirmFixesForReport, recordedConfirmations, type ConfirmDeps } from "../../src/pipeline/confirm.ts";
 import { buildReport } from "../../src/report/build.ts";
 import { facts, isQuiet, needsSection } from "../../src/report/content.ts";
 import { headline } from "../../src/report/headline.ts";
@@ -60,6 +60,9 @@ let clock: FakeClock;
 let states: Record<string, IssueState>;
 let asked: string[][];
 let failure: Error | undefined;
+let waits: unknown[][];
+/** What SonarQube does while the report waits for an analysis. */
+let onWait: () => Promise<void>;
 let lines: string[];
 
 function open(entries: readonly LedgerEntry[]): void {
@@ -76,7 +79,11 @@ function deps(): ConfirmDeps {
       return Promise.resolve(new Map(keys.map((key) => [key, states[key] ?? "unknown"])));
     },
     newHotspots: () => Promise.resolve([]),
-    waitForAnalysis: () => Promise.reject(new Error("not used")),
+    waitForAnalysis: async (target, commit, timeoutMs) => {
+      waits.push([target, commit, timeoutMs]);
+      await onWait();
+      return { commit, date: clock.now().toISOString() };
+    },
     newIssues: () => Promise.reject(new Error("not used")),
     qualityGate: () => Promise.reject(new Error("not used")),
   };
@@ -89,8 +96,15 @@ beforeEach(() => {
   states = { K1: "closed", K2: "open" };
   asked = [];
   failure = undefined;
+  waits = [];
+  onWait = () => Promise.resolve();
   lines = [];
 });
+
+/** The recorded answers about an issue, oldest first. */
+function answersAbout(issueKey: string): IssueState[] {
+  return recordedConfirmations(ledger.entries()).flatMap(({ key, state }) => (key === issueKey ? [state] : []));
+}
 
 afterEach(() => {
   ledger.close();
@@ -98,11 +112,13 @@ afterEach(() => {
 });
 
 describe("confirmFixes", () => {
-  it("records closed, still open and unknown, and asks once per night", async () => {
+  it("records closed, still open and unknown, asks again unless closed, and records the same answer once", async () => {
     open(mergedNight(clock.now().toISOString()));
     await confirmFixes(deps());
+    const known = ledger.entries().length;
     await confirmFixes(deps());
-    expect(asked).toEqual([["K1", "K2", "K3"]]);
+    expect(asked).toEqual([["K1", "K2", "K3"], ["K2", "K3"]]);
+    expect(ledger.entries()).toHaveLength(known);
     const night = nightOf(clock.now());
     const answers = ["K1", "K2", "K3"].map((key) => ledger.effectStatus(confirmationKey(night, key)));
     expect(answers).toMatchObject([
@@ -110,6 +126,38 @@ describe("confirmFixes", () => {
       { state: "done", result: { state: "open" } },
       { state: "done", result: { state: "unknown" } },
     ]);
+  });
+
+  it("records each different answer of a night under its own key", async () => {
+    open(mergedNight(clock.now().toISOString()));
+    for (const state of ["open", "unknown", "open", "closed", "open"] as const) {
+      states = { K1: "closed", K2: state, K3: "closed" };
+      await confirmFixes(deps());
+    }
+    expect(answersAbout("K2")).toEqual(["open", "unknown", "open", "closed"]);
+    const night = nightOf(clock.now());
+    expect(ledger.effectStatus(`${night}:K2:confirmed-2`)).toMatchObject({ state: "done", result: { state: "unknown" } });
+    expect(ledger.effectStatus(`${night}:K2:confirmed-4`)).toMatchObject({ state: "done", result: { state: "closed" } });
+    // `closed` is final, so the fifth call asked nothing.
+    expect(asked).toHaveLength(4);
+  });
+
+  it("goes on after the answer of an older ledger, and after a try that was interrupted", async () => {
+    const at = clock.now().toISOString();
+    const night = nightOf(at);
+    const old = { state: "open", sha: SHA, merged: night, url: issueUrl("acme_shop", "K2"), rule: "typescript:S1", path: "src/price.ts", line: 4 };
+    open([
+      ...mergedNight(at),
+      done(`${night}:K1:confirmed`, { ...old, state: "closed" }, at),
+      done(`${night}:K2:confirmed`, old, at),
+      entry({ type: "effect", key: `${night}:K2:confirmed-2`, state: "started" }, at),
+    ]);
+    expect(buildReport(ledger.entries(), night).issues).toMatchObject({ confirmed: 1, waiting: 2 });
+    states = { K2: "closed" };
+    await confirmFixes(deps());
+    expect(asked).toEqual([["K2", "K3"]]);
+    expect(answersAbout("K2")).toEqual(["open", "closed"]);
+    expect(buildReport(ledger.entries(), night).issues).toMatchObject({ confirmed: 2, waiting: 1 });
   });
 
   it("asks again the night after, but not about an issue confirmed closed", async () => {
@@ -140,6 +188,63 @@ describe("confirmFixes", () => {
     failure = undefined;
     await confirmFixes(deps());
     expect(asked).toHaveLength(2);
+  });
+});
+
+describe("confirmFixesForReport", () => {
+  const MERGE = "d".repeat(40);
+
+  it("waits for the analysis of the merge, so that open then closed in one night is reported as closed", async () => {
+    open(mergedNight(clock.now().toISOString()));
+    states = { K1: "open", K2: "open", K3: "open" };
+    await confirmFixes(deps());
+    expect(waits).toEqual([]);
+    onWait = async () => {
+      await clock.sleep(44_000);
+      states = { K1: "closed", K2: "closed", K3: "closed" };
+    };
+    await confirmFixesForReport(deps());
+    expect(waits).toEqual([[{ branch: "main" }, MERGE, CONFIRM_WAIT_MS]]);
+    const report = buildReport(ledger.entries(), nightOf(clock.now()));
+    expect(facts(report).issues.value).toBe("3 found, 3 fixed and confirmed closed by SonarQube, 0 waiting");
+    // Everything is confirmed: no wait and no question.
+    await confirmFixesForReport(deps());
+    expect([waits.length, asked.length]).toEqual([1, 2]);
+  });
+
+  it("waits for the newest merge of a SonarQube fix", async () => {
+    const at = clock.now().toISOString();
+    const [other, newest] = ["2".repeat(40), "e".repeat(40)];
+    open([
+      ...mergedNight(at),
+      done(`${other}:fixer`, { fixes: [{ source: "analyst", ...READY, issues: [issue("K1", 3)] }] }, at),
+      done(`${other}:analyst:merge`, { number: 6, mergeCommit: newest }, at),
+      done(`${other}:mutator:merge`, { number: 7, mergeCommit: "f".repeat(40) }, at),
+    ]);
+    await confirmFixesForReport(deps());
+    expect(waits.map(([, commit]) => commit)).toEqual([newest]);
+  });
+
+  it("asks anyway after a timeout, with one line in the log", async () => {
+    open(mergedNight(clock.now().toISOString()));
+    onWait = async () => {
+      await clock.sleep(CONFIRM_WAIT_MS);
+      throw new Error("not analysed in time");
+    };
+    await confirmFixesForReport(deps());
+    expect(asked).toHaveLength(1);
+    expect(lines).toEqual([
+      "report: asking about the fixed issues without the analysis of the last merge: not analysed in time",
+      "reporter: SonarQube says of 3 fixed issues: 1 closed, 1 open",
+    ]);
+  });
+
+  it("does not wait for a merge of the night before, but asks about it", async () => {
+    open(mergedNight(clock.now().toISOString()));
+    clock.skip(DAY_MS);
+    await confirmFixesForReport(deps());
+    expect(waits).toEqual([]);
+    expect(asked).toHaveLength(1);
   });
 });
 

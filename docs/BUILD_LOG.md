@@ -111,3 +111,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T108 | The cleanup after a crash finds Tirion itself | 2026-12-22 07:47:21 | sess_9e9e03c09a457c73 | 1 |
 | T109 | The cleanup after a crash stops only its own processes | 2026-12-22 11:25:55 | sess_ac185980e70fa2e8 | 1 |
 | T110 | An old test that fails is not a suspected bug | 2026-12-22 11:51:24 | sess_a177279f35e31f61 | 1 |
+| T111 | SonarQube is asked again about a fixed issue | 2026-12-22 12:13:54 | sess_6cfe0268f4f6e552 | 1 |

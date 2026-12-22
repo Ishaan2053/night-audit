@@ -179,7 +179,7 @@ function bugItem(bug: SuspectedBug): Item {
   return { line: [{ code: `${file}: ${name}` }, " fails on ", { code: sha }, ...link], output, ...(command !== undefined && { command }) };
 }
 
-function accuracyItems({ mutants, skippedLines, untested }: NightReport): Item[] {
+function accuracyItems({ mutants, skippedLines, untested, issuesLeftOut }: NightReport): Item[] {
   const notes: string[] = [];
   if (skippedLines > 0) notes.push(`${count(skippedLines, "changed line")} not mutated: the budget was used up.`);
   if (mutants.unattributed > 0) {
@@ -188,6 +188,7 @@ function accuracyItems({ mutants, skippedLines, untested }: NightReport): Item[]
   if (mutants.inconclusive > 0) {
     notes.push(`${count(mutants.inconclusive, "mutant")} without a result: only unstable tests failed, or the tool had an error.`);
   }
+  if (issuesLeftOut > 0) notes.push(`${count(issuesLeftOut, "SonarQube issue")} left out by sonar.minSeverity or sonar.ignoreRules.`);
   return [
     ...notes.map((note) => ({ line: [note] })),
     ...untested.map((sha) => ({

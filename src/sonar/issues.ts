@@ -1,4 +1,5 @@
 import { asArray, asRecord, asText, type JsonRecord } from "../adapters/json.ts";
+import { SEVERITIES, type NightAuditConfig } from "../config/schema.ts";
 import type { ChangedFile, LineRange } from "../git/diff.ts";
 
 export interface IssueLocation {
@@ -62,4 +63,16 @@ export function touches({ path, lines }: IssueLocation, files: readonly TouchedF
  */
 export function issuesOnTouchedLines(issues: readonly SonarIssue[], files: readonly TouchedFile[]): SonarIssue[] {
   return issues.filter((issue) => [issue, ...issue.related].some((location) => touches(location, files)));
+}
+
+/**
+ * The issues that the team wants fixed, by `sonar.minSeverity` and `sonar.ignoreRules`. A severity that
+ * is not in the list is never too low: what is not understood is not dropped.
+ */
+export function wantedIssues(
+  issues: readonly SonarIssue[],
+  { minSeverity, ignoreRules }: Pick<NightAuditConfig["sonar"], "minSeverity" | "ignoreRules">,
+): SonarIssue[] {
+  const tooLow: readonly string[] = SEVERITIES.slice(0, SEVERITIES.indexOf(minSeverity));
+  return issues.filter(({ severity, rule }) => !tooLow.includes(severity) && !ignoreRules.includes(rule));
 }

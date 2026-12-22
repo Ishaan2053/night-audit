@@ -91,6 +91,27 @@ describe("nightaudit run", () => {
     expect(report.issues).toMatchObject({ found: 1, confirmed: 1, waiting: 0 });
   });
 
+  it.each(["minSeverity: CRITICAL", 'ignoreRules: ["typescript:S1"]'])("leaves out an issue by sonar.%s, and counts it", async (setting) => {
+    // `CONFIG` ends in its `sonar` section.
+    fork.clone.write("nightaudit.yml", `${CONFIG}  ${setting}\n`);
+    const sha = merge("fine smell\n");
+    await run();
+    expect(reasons()).toEqual([]);
+    expect(world.ledger.status(`${sha}:analyst`)).toMatchObject({ result: { issues: [], leftOut: 1 } });
+    expect(world.requests).toEqual([]);
+    const report = buildReport(world.ledger.entries(), nightOf(world.clock.now()));
+    expect(report).toMatchObject({ issues: { found: 0 }, issuesLeftOut: 1 });
+  });
+
+  it("records no count when no issue is left out", async () => {
+    fork.clone.write("nightaudit.yml", `${CONFIG}  minSeverity: MAJOR\n`);
+    const sha = merge("fine smell\n");
+    await run();
+    const status = world.ledger.status(`${sha}:analyst`);
+    expect(status).toMatchObject({ state: "done", result: { issues: [{ key: "i1" }] } });
+    expect(status).not.toHaveProperty("result.leftOut");
+  });
+
   describe("with scope.exclude", () => {
     const GENERATED = "src/generated/api.ts";
     beforeEach(() => {

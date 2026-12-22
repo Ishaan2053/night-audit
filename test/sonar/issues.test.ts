@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { issuesOnTouchedLines, parseIssue } from "../../src/sonar/issues.ts";
+import { SEVERITIES } from "../../src/config/schema.ts";
+import { issuesOnTouchedLines, parseIssue, wantedIssues } from "../../src/sonar/issues.ts";
 import { PROJECT, rawIssue } from "./fake-sonar.ts";
 
 const range = (startLine: number, endLine: number) => ({ textRange: { startLine, endLine } });
@@ -23,6 +24,31 @@ describe("parseIssue", () => {
   it("accepts issues without lines or without a file", () => {
     expect(issue({ textRange: undefined })).toMatchObject({ path: "src/price.ts", lines: undefined });
     expect(issue({ component: PROJECT, textRange: undefined })).toMatchObject({ path: "", lines: undefined });
+  });
+});
+
+describe("wantedIssues", () => {
+  const all = SEVERITIES.map((severity) => issue({ severity }));
+
+  it.each([
+    ["INFO", ["INFO", "MINOR", "MAJOR", "CRITICAL", "BLOCKER"]],
+    ["MINOR", ["MINOR", "MAJOR", "CRITICAL", "BLOCKER"]],
+    ["MAJOR", ["MAJOR", "CRITICAL", "BLOCKER"]],
+    ["CRITICAL", ["CRITICAL", "BLOCKER"]],
+    ["BLOCKER", ["BLOCKER"]],
+  ] as const)("keeps %s and what is worse", (minSeverity, kept) => {
+    expect(wantedIssues(all, { minSeverity, ignoreRules: [] }).map(({ severity }) => severity)).toEqual(kept);
+  });
+
+  it.each(["HIGH", "", "minor"])("keeps the unknown severity %j", (severity) => {
+    expect(wantedIssues([issue({ severity })], { minSeverity: "BLOCKER", ignoreRules: [] })).toHaveLength(1);
+  });
+
+  it("leaves out an ignored rule of any severity, compared exactly", () => {
+    const rules = ["typescript:S1135", "typescript:S11350", "javascript:S1135", "typescript:s1135"];
+    const issues = rules.map((rule) => issue({ rule, severity: "BLOCKER" }));
+    const kept = wantedIssues(issues, { minSeverity: "INFO", ignoreRules: ["typescript:S1135"] });
+    expect(kept.map(({ rule }) => rule)).toEqual(rules.slice(1));
   });
 });
 

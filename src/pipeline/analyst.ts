@@ -2,7 +2,7 @@ import type { FileRanges } from "../adapters/types.ts";
 import { writeBrief, type AnalystBrief } from "../agents/analyst-brief.ts";
 import { createRedactor } from "../report/redact.ts";
 import type { SonarHotspot } from "../sonar/hotspots.ts";
-import type { SonarIssue } from "../sonar/issues.ts";
+import { wantedIssues, type SonarIssue } from "../sonar/issues.ts";
 import { describeError } from "./failure.ts";
 import { resultOf, type AnalystResult, type PipelineDeps, type StageContext } from "./types.ts";
 
@@ -67,10 +67,12 @@ export async function analystStage(context: StageContext): Promise<AnalystResult
   const target = { branch: config.mainBranch };
   // The line numbers in `files` are those of `base`.
   await sonar.waitForAnalysis(target, base, CI_TIMEOUT_MS);
-  const issues = await sonar.newIssues(target, files);
+  const all = await sonar.newIssues(target, files);
+  const issues = wantedIssues(all, config.sonar);
+  const leftOut = all.length - issues.length;
   // Only on `main`: the hotspot search has no pull requests.
   const hotspots = await readHotspots(context.deps, files);
   const brief = await askForBrief(context, issues, files, hotspots);
-  const found = { issues, ...(hotspots.length > 0 && { hotspots }) };
+  const found = { issues, ...(leftOut > 0 && { leftOut }), ...(hotspots.length > 0 && { hotspots }) };
   return brief === undefined ? found : { ...found, brief, agents: [brief.use] };
 }

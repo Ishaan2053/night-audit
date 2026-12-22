@@ -1,5 +1,12 @@
 # Decisions
 
+## T115: Teams choose which SonarQube issues are fixed
+
+- `sonar.minSeverity` and `sonar.ignoreRules` filter only the issues that the Analyst passes on, never the quality
+  gate, the hotspots or the issues of a failed gate, so a setting can save work but cannot make a merge easier. An
+  unknown severity is kept, a rule key without its repository (`S1135`) is a config error because it could never
+  match, and the report counts what was left out.
+
 ## T114: Files can be left out of the audit
 
 - `scope.exclude` always wins over `scope.include`, and `isInScope` and `scopedFiles` take both lists as one `Scope`,

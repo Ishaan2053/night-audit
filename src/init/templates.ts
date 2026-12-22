@@ -34,6 +34,8 @@ requiredChecks: [] # names of the check jobs that must pass, such as test-and-sc
 sonar:
   organization: ${scalar(identity.organization)}
   projectKey: ${scalar(identity.projectKey)}
+  minSeverity: INFO # INFO (every issue) | MINOR | MAJOR | CRITICAL | BLOCKER; lower issues are not fixed, the quality gate still counts them
+  ignoreRules: [] # keys of rules whose issues are not fixed, such as "typescript:S1135"
 budgets:
   minutesPerCommit: 25
   mutantsPerCommit: 80

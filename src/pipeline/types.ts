@@ -74,6 +74,11 @@ export interface IntakeResult {
 
 export interface AnalystResult {
   issues: SonarIssue[];
+  /**
+   * How many issues `sonar.minSeverity` and `sonar.ignoreRules` kept out of `issues`. Missing when there
+   * were none, and in older ledgers.
+   */
+  leftOut?: number;
   /** New security hotspots on the lines of the commit, for a person to review. Missing in older ledgers. */
   hotspots?: SonarHotspot[];
   /** The agents that were asked. Missing when there were none, and in older ledgers. */

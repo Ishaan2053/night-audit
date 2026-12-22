@@ -44,6 +44,15 @@ describe("repairComment", () => {
 });
 
 describe("pullText", () => {
+  it("shows a failing test without the runner's internals, as the report does", () => {
+    const tree = "/home/ann/shop/.nightaudit/worktrees/0123456-mutator";
+    const output = `Error: STACK_TRACE_ERROR\n    at task (file://${tree}/node_modules/@vitest/runner/dist/index.js:1:2)\n    at ${tree}/test/a.test.ts:3:4`;
+    for (const source of ["mutator", "fuzzer"]) {
+      const fix = { source, state: "suspected-bug", branch: "b", head: "h", failures: [{ file: "test/a.test.ts", name: "adds", output }] } as unknown as PushedFix;
+      expect(pullText(fix, SHA, INTAKE).body).toContain("```text\nthe test runner gave no message\n    at test/a.test.ts:3:4\n```");
+    }
+  });
+
   it("shows which SonarQube tools the analyst called, under its advice", () => {
     const { body } = pullText(FIX, SHA, INTAKE, BRIEF);
     expect(body).toContain("## The analyst's advice\n\n- The analyst read SonarQube: show_rule (2), get_file_coverage_details (1).");

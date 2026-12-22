@@ -2,6 +2,7 @@ import type { Mutant } from "../adapters/types.ts";
 import type { AnalystBrief } from "../agents/analyst-brief.ts";
 import { hasAdvice, type RepairBrief } from "../agents/repair-brief.ts";
 import { describeSonarCalls } from "../agents/sonar-tools.ts";
+import { readableOutput } from "../report/test-output.ts";
 import { REPAIR_ADVICE_TITLE } from "../tirion/prompts.ts";
 import type { SonarIssue } from "../sonar/issues.ts";
 import { shortSha, type Fix, type IntakeResult } from "./types.ts";
@@ -36,7 +37,7 @@ function details(fix: PushedFix): { title: string; parts: string[] } {
   if (fix.state === "suspected-bug") {
     const failures = fix.failures.flatMap(({ file, name, output }) => [
       `### ${code(`${file}: ${name}`)}`,
-      `\`\`\`text\n${output.replaceAll("```", "'''")}\n\`\`\``,
+      `\`\`\`text\n${readableOutput(output).replaceAll("```", "'''")}\n\`\`\``,
     ]);
     if (fix.source === "fuzzer") return { title: "test: suspected bug in", parts: [FUZZ_INTRO, ...failures] };
     const intro = "New tests fail on the current code. This can be a bug. The tests were not edited to pass: please check who is right.";

@@ -11,8 +11,13 @@ function audited(report: NightReport): string {
   return count(report.commits.length, "commit") + " audited";
 }
 
+/** Such as `5 test pull requests and 1 fix merged`. A fix is one of SonarQube issues. */
 function merged(report: NightReport): string {
-  return count(pullsIn(report, "merged").length, "fix", "fixes") + " merged";
+  const pulls = pullsIn(report, "merged");
+  const fixes = pulls.filter(({ source }) => source === "analyst").length;
+  const tests = pulls.length - fixes;
+  const parts = [...(tests > 0 ? [count(tests, "test pull request")] : []), ...(fixes > 0 ? [count(fixes, "fix", "fixes")] : [])];
+  return parts.length === 0 ? "nothing merged" : `${parts.join(" and ")} merged`;
 }
 
 function bugsSentence(report: NightReport, needs: NeedsYou): string {

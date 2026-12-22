@@ -57,12 +57,33 @@ describe("readReportContext", () => {
     const lines = [beat("2026-12-18T20:00:00Z", "start"), beat("2026-12-18T21:30:00Z", "end")].map((each) => JSON.stringify(each));
     writeFileSync(join(dir, ".nightaudit", "run-2026-12-18.log"), `${lines.join("\n")}\n`);
     const git: Git = { dir, run: () => Promise.resolve("git@github.com:acme/shop.git\n") };
-    expect(await readReportContext(git, "2026-12-18")).toEqual({ repository: "acme/shop", runMs: 90 * 60_000 });
+    expect(await readReportContext(git, "2026-12-18")).toEqual({ repository: "acme/shop", runMs: 90 * 60_000, restarts: [] });
+  });
+
+  it("finds the restarts after a kill, also of a run from an earlier night", async () => {
+    const dir = tempDir();
+    mkdirSync(join(dir, ".nightaudit"), { recursive: true });
+    const log = (night: string, beats: Beat[]): void => {
+      writeFileSync(join(dir, ".nightaudit", `run-${night}.log`), beats.map((each) => `${JSON.stringify(each)}\n`).join(""));
+    };
+    log("2026-12-17", [beat("2026-12-18T11:58:00Z", "start"), beat("2026-12-18T11:59:00Z")]);
+    log("2026-12-18", [
+      beat("2026-12-18T12:02:00Z", "start"),
+      beat("2026-12-18T20:00:00Z"),
+      beat("2026-12-18T20:03:00Z", "start"),
+      beat("2026-12-18T21:00:00Z", "end"),
+      beat("2026-12-18T22:00:00Z", "start"),
+    ]);
+    const git: Git = { dir, run: () => Promise.resolve("git@github.com:acme/shop.git\n") };
+    expect((await readReportContext(git, "2026-12-18")).restarts).toEqual([
+      { lastSign: "2026-12-18T11:59:00Z", startedAt: "2026-12-18T12:02:00Z" },
+      { lastSign: "2026-12-18T20:00:00Z", startedAt: "2026-12-18T20:03:00Z" },
+    ]);
   });
 
   it("uses the folder's name without origin and leaves out an unknown run", async () => {
     const git: Git = { dir: tempDir(), run: () => Promise.reject(new Error("no such remote")) };
-    expect(await readReportContext(git, "2026-12-18")).toEqual({ repository: "shop", runMs: undefined });
+    expect(await readReportContext(git, "2026-12-18")).toEqual({ repository: "shop", runMs: undefined, restarts: [] });
   });
 
   it("puts what it read into the report, never a secret", () => {

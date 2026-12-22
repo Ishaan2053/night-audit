@@ -88,6 +88,26 @@ export function interruptedStart(repo: string): Beat | undefined {
   return undefined;
 }
 
+/** Whether a run started although the one before it has no end, as after a kill. */
+export function isRestart({ event }: Beat, before: Beat | undefined): before is Beat {
+  return event === "start" && before !== undefined && before.event !== "end";
+}
+
+/** A run that was killed and continued. Both times are ISO 8601, UTC. */
+export interface Restart {
+  /** The last beat before the kill. */
+  lastSign: string;
+  startedAt: string;
+}
+
+/** The restarts among the beats of a night, oldest first. `previous` is the last beat of an earlier night. */
+export function restartsOf(beats: readonly Beat[], previous?: Beat): Restart[] {
+  return beats.flatMap((beat, index) => {
+    const before = index === 0 ? previous : beats[index - 1];
+    return isRestart(beat, before) ? [{ lastSign: before.at, startedAt: beat.at }] : [];
+  });
+}
+
 /** Adds a line to the log of the night, after ending a line that was cut short. */
 export function appendBeat(repo: string, beat: Beat): void {
   const path = logPath(repo, nightOf(beat.at));

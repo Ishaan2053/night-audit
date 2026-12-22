@@ -19,6 +19,7 @@ a { color: #8fb8ff; }
 code, pre { font-family: ui-monospace, monospace; font-size: 14px; background: #161e3d; border-radius: 4px; }
 code { padding: 1px 5px; overflow-wrap: anywhere; }
 pre { padding: 12px; overflow-x: auto; }
+summary { cursor: pointer; }
 </style>
 </head>
 <body>
@@ -30,7 +31,7 @@ pre { padding: 12px; overflow-x: auto; }
 <rect x="64" y="184" width="276" height="44" rx="22" fill="#f5a524"/>
 <text x="86" y="214" font-size="22" font-weight="700" fill="#0b1020">4 things need you</text>
 <text x="64" y="340" font-size="112" font-weight="700" fill="#8fb8ff">82% → 86%</text>
-<text x="64" y="390" font-size="22" font-weight="400" fill="#a9b2d3">of mutants caught by the tests</text>
+<text x="64" y="390" font-size="22" font-weight="400" fill="#a9b2d3">of 22 mutants on the changed lines caught by the tests</text>
 <rect x="64" y="422" width="1072" height="8" rx="4" fill="#1f2747"/>
 <rect x="64" y="422" width="922" height="8" rx="4" fill="#8fb8ff"/>
 <rect x="941" y="416" width="4" height="20" rx="2" fill="#a9b2d3"/>
@@ -53,8 +54,12 @@ got &lt;-5&gt; </pre></li>
 <li>Parked: <code>3333333</code> intake: <code>git fetch failed
 fatal: </code></li>
 </ul>
+<h2>Merged</h2>
+<ul>
+<li><code>Round prices &lt;b&gt;up&lt;/b&gt; &amp; @everyone `now` </code>: 1 change at <code>src/price.ts:3</code> that no test noticed is now caught. <a href="https://github.com/acme/shop/pull/1">#1</a></li>
+</ul>
 <table>
-<tr><th>Commits audited</th><td>3 (1 human, 1 agent-written, 1 unknown), 1 not finished yet</td></tr>
+<tr><th>Commits audited</th><td>3 (1 human, 1 agent-written, 1 unknown), 2 with code in scope, 1 not finished yet</td></tr>
 <tr><th>Mutants</th><td>22 generated, 18 killed, 3 survived, 1 inconclusive</td></tr>
 <tr><th>New tests</th><td>1 pull request, 1 merged, killing 1 surviving mutant</td></tr>
 <tr><th>SonarQube issues</th><td>1 found, 0 fixed and confirmed closed by SonarQube, 1 waiting</td></tr>
@@ -65,10 +70,6 @@ fatal: </code></li>
 <tr><th>Time used</th><td>working 17 min, waiting 0 s</td></tr>
 <tr><th>Omega</th><td>5 agent runs, 7 model calls, 44k tokens, 0 used fixed rules</td></tr>
 </table>
-<h2>Merged</h2>
-<ul>
-<li><a href="https://github.com/acme/shop/pull/1">#1</a> tests for <code>1111111</code>: <code>CI and the quality gate passed, and only tests changed</code></li>
-</ul>
 <h2>Evidence</h2>
 <p>For each fix, what the ledger has, from the finding to the decision. What it does not have reads not recorded.</p>
 <ul>
@@ -90,19 +91,18 @@ fatal: </code></li>
 <li><code>test/net.test.ts: times out </code></li>
 </ul>
 <h2>Analyst brief</h2>
-<p>The advice that the Analyst&#39;s agent gave Tirion for each commit, and who wrote it.</p>
+<p>The advice that the Analyst&#39;s agent gave Tirion for each commit with a finding, and who wrote it.</p>
 <ul>
 <li><code>1111111</code>: model: <code>Fix the rounding first</code></li>
 <li><code>2222222</code>: model</li>
 </ul>
 <h2>Agents</h2>
-<p>Who answered for each agent of Omega: a model, or the fixed rules when there was no answer. An agent that was not needed for a commit is not counted. Guardrail blocks are runs that Omega&#39;s no-secrets guardrail refused; the fixed rules decided those too.</p>
+<p>Who answered for each agent of Omega: a model, or the fixed rules when there was no answer. An agent that was not needed for a commit is not counted, and one that did not run is not listed. Guardrail blocks are runs that Omega&#39;s no-secrets guardrail refused; the fixed rules decided those too.</p>
 <table>
 <tr><th>Agent</th><th>Commits</th><th>Model</th><th>Fixed rules</th><th>Guardrail blocks</th><th>Calls</th><th>Tokens</th><th>Last reason for fixed rules</th></tr>
 <tr><td>analyst</td><td>2</td><td>2</td><td>0</td><td>0</td><td>4</td><td>25k</td><td></td></tr>
 <tr><td>triage</td><td>2</td><td>2</td><td>0</td><td>0</td><td>2</td><td>16k</td><td></td></tr>
 <tr><td>reviewer</td><td>1</td><td>1</td><td>0</td><td>0</td><td>1</td><td>3k</td><td></td></tr>
-<tr><td>repair-brief</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td></td></tr>
 </table>
 <h2>Limits of this report</h2>
 <ul>
@@ -111,11 +111,14 @@ fatal: </code></li>
 <li>1 mutant without a result: only unstable tests failed, or the tool had an error.</li>
 </ul>
 <h2>Commits</h2>
+<details>
+<summary>3 commits</summary>
 <ul>
 <li><code>1111111</code> (agent) <code>Round prices &lt;b&gt;up&lt;/b&gt; &amp; @everyone `now` </code></li>
 <li><code>2222222</code> (human) <code>Add discounts</code></li>
 <li><code>3333333</code> (unknown)</li>
 </ul>
+</details>
 </main>
 </body>
 </html>

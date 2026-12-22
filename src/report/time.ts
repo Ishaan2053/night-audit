@@ -1,8 +1,9 @@
-import { duration } from "../heartbeat/format.ts";
+import { clockTime, duration, localTime } from "../heartbeat/format.ts";
 import { stepRuns } from "../heartbeat/steps.ts";
 import type { LedgerEntry } from "../ledger/entries.ts";
 import { shortSha } from "../pipeline/types.ts";
 import type { NightReport } from "./build.ts";
+import { nightOf } from "./night.ts";
 
 const MINUTE = 60_000;
 
@@ -13,6 +14,11 @@ export function stepTime(entries: readonly LedgerEntry[], shas: readonly string[
     if (endedAt === undefined || !labels.has(label.split(" ")[0] ?? "")) return total;
     return total + Math.max(0, Date.parse(endedAt) - Date.parse(startedAt));
   }, 0);
+}
+
+/** Local time: `HH:MM` for a moment of the night, with the date for any other. */
+export function nightTime(moment: string, night: string): string {
+  return nightOf(moment) === night ? clockTime(moment) : localTime(moment);
 }
 
 /** Such as `working 1 h 40 min, waiting 55 min`. Waiting is the time of the steps that was not working. */

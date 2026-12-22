@@ -12,7 +12,7 @@ import type {
 } from "./build.ts";
 import type { ChainLink, EvidenceChain } from "./chain.ts";
 import { commitsWithBug, needsYou, placeOf, type WaitingPull } from "./needs.ts";
-import { timeUsed } from "./time.ts";
+import { nightTime, timeUsed } from "./time.ts";
 import type { NightPoint } from "./trends.ts";
 
 /** What a renderer shows besides the report of the night. */
@@ -52,6 +52,8 @@ export interface Section {
   items: Item[];
   /** Shown below the intro, before the items. */
   table?: Table;
+  /** The items are folded under this text, such as `54 commits`. Fixed words and numbers only. */
+  folded?: string;
 }
 
 /** The most that the report shows of a text that a model wrote. */
@@ -90,11 +92,12 @@ function authorParts(commits: readonly ReportedCommit[], kinds: readonly Reporte
   });
 }
 
-function commitsFact({ commits, queued }: NightReport): string {
+function commitsFact({ commits, queued, withCode }: NightReport): string {
   const authors = authorParts(commits, ["human", "agent", "bot", "unknown"]);
   const by = authors.length === 0 ? "" : ` (${authors.join(", ")})`;
+  const scope = withCode === undefined ? "" : `, ${String(withCode)} with code in scope`;
   const waiting = queued > 0 ? `, ${String(queued)} not finished yet` : "";
-  return `${String(commits.length)}${by}${waiting}`;
+  return `${String(commits.length)}${by}${scope}${waiting}`;
 }
 
 function mutantsFact({ mutants }: NightReport): string {
@@ -158,11 +161,51 @@ export function facts(report: NightReport) {
 /** What a fix of this source delivers, in a line about its pull request. */
 export const FIX_KIND = { mutator: "tests", analyst: "SonarQube fix", fuzzer: "property tests" } as const;
 
-function pullItem({ number, url, sha, source, reason, repair, review }: ReportedPull): Item {
-  const kind = FIX_KIND[source];
+/** What happened to a pull request besides its decision. */
+function historyParts({ repair, review }: Pick<ReportedPull, "repair" | "review">): Inline[] {
   const repaired: Inline[] = repair === undefined ? [] : ["; repair: ", { code: repair }];
   const reviewed: Inline[] = review === undefined ? [] : ["; second agent: ", { code: review }];
-  return { line: [{ text: `#${String(number)}`, url }, ` ${kind} for `, { code: sha }, ": ", { code: reason }, ...repaired, ...reviewed] };
+  return [...repaired, ...reviewed];
+}
+
+function pullLink({ number, url }: Pick<ReportedPull, "number" | "url">): Inline {
+  return { text: `#${String(number)}`, url };
+}
+
+const MAX_PLACES = 3;
+
+/** Each place once, at most three, then `+N more`. */
+function placeParts<T>(places: readonly T[], keyOf: (place: T) => string, show: (place: T) => Inline[]): Inline[] {
+  const unique = [...new Map(places.map((place) => [keyOf(place), place])).values()];
+  const shown = unique.slice(0, MAX_PLACES).flatMap((place, index) => [...(index > 0 ? [", "] : []), ...show(place)]);
+  const more = unique.length - MAX_PLACES;
+  return more > 0 ? [...shown, ` +${String(more)} more`] : shown;
+}
+
+/** What the merge protects now, from the fix in the ledger. Without its details, only what was merged. */
+function effectParts({ source, killed = [], issues = [] }: ReportedPull): Inline[] {
+  if (source === "mutator" && killed.length > 0) {
+    const places = placeParts(killed, placeOfMutant, (mutant) => [{ code: placeOfMutant(mutant) }]);
+    return [`${count(killed.length, "change")} at `, ...places, ` that no test noticed ${killed.length === 1 ? "is" : "are"} now caught`];
+  }
+  if (source === "analyst" && issues.length > 0) {
+    // Not "fixed": only SonarQube can say that, and the line about its issues does.
+    const places = placeParts(issues, (issue) => `${issue.rule} ${placeOf(issue)}`, (issue) => [{ code: issue.rule }, " at ", { code: placeOf(issue) }]);
+    return [`a fix for ${count(issues.length, "SonarQube issue")}: `, ...places];
+  }
+  return [`${FIX_KIND[source]} merged`];
+}
+
+function placeOfMutant({ file, line }: { file: string; line: number }): string {
+  return placeOf({ path: file, line });
+}
+
+/** The reason of the merge and an approval are in "Evidence"; an objection and a repair are shown here too. */
+function mergedItem(pull: ReportedPull): Item {
+  const { sha, subject, repair, review } = pull;
+  const objection = review?.startsWith("objected") === true ? { review } : {};
+  const history = historyParts({ ...(repair !== undefined && { repair }), ...objection });
+  return { line: [{ code: subject ?? sha }, ": ", ...effectParts(pull), ". ", pullLink(pull), ...history] };
 }
 
 /** Fetches the pull request and runs the failing test. Undefined without a pull request. */
@@ -198,8 +241,8 @@ function accuracyItems({ mutants, skippedLines, untested, issuesLeftOut }: Night
 }
 
 function waitingItem({ pull, parked }: WaitingPull): Item {
-  const { line } = pullItem(pull);
-  return { line: ["Pull request waiting: ", ...line, ...(parked === undefined ? [] : ["; parked: ", { code: parked }])] };
+  const what: Inline[] = [pullLink(pull), ` ${FIX_KIND[pull.source]} for `, { code: pull.sha }, ": ", { code: pull.reason }];
+  return { line: ["Pull request waiting: ", ...what, ...historyParts(pull), ...(parked === undefined ? [] : ["; parked: ", { code: parked }])] };
 }
 
 function openIssueItem(issue: ReportedOpenIssue): Item {
@@ -276,6 +319,45 @@ function survivorItems(report: NightReport): Item[] {
   return report.survivors.map((survivor) => ({ line: survivorLine(survivor, withBug.has(survivor.commit)) }));
 }
 
+/** Mutants that Tirion is known to have tried, without those that "Needs you" lists or that a suspected bug leaves undecided. */
+function unkilledCount(report: NightReport): number {
+  const withBug = commitsWithBug(report);
+  const asked = new Set(needsYou(report).survivors);
+  return report.survivors.filter(
+    (survivor) => !asked.has(survivor) && !withBug.has(survivor.commit) && (survivor.triedBefore !== undefined || (survivor.attempts ?? 0) > 0),
+  ).length;
+}
+
+function fallbackText({ agentRows }: NightReport): string[] {
+  const failed = agentRows.filter(({ rules }) => rules > 0).map(({ name, rules }) => `${name} ${count(rules, "time")}`);
+  return failed.length === 0 ? [] : [`Agents without an answer, so that the fixed rules decided: ${failed.join(", ")}.`];
+}
+
+/** Only what the ledger and the heartbeats show. What needs a person is in "Needs you" and not repeated. */
+function wrongItems(report: NightReport): Item[] {
+  const { night, restarts = [], providerWaits, coverageFailed } = report;
+  const time = (moment: string): string => nightTime(moment, night);
+  const unkilled = unkilledCount(report);
+  const texts = [
+    ...restarts.map(({ lastSign, startedAt }) => `The run was killed (last sign of life at ${time(lastSign)}) and continued at ${time(startedAt)}.`),
+    ...(unkilled > 0 ? [`Tirion could not kill ${count(unkilled, "mutant")}: see Surviving mutants.`] : []),
+    ...(coverageFailed > 0 ? [`SonarQube's coverage could not be read for ${count(coverageFailed, "commit")}.`] : []),
+    ...fallbackText(report),
+  ];
+  const waits = providerWaits.map(({ sha, since, until }): Item => ({
+    line: ["The model provider refused, such as at a plan limit, from ", time(since), " to ", time(until), " during ", { code: sha }, "."],
+  }));
+  return [...texts.map((text) => ({ line: [text] })), ...waits];
+}
+
+/** Only the commits with something to advise on. The others are counted. */
+function briefItems({ briefs }: NightReport): Item[] {
+  const shown = briefs.filter(({ hasFinding }) => hasFinding);
+  const others = briefs.length - shown.length;
+  const rest = `${count(others, shown.length > 0 ? "other commit" : "commit")} had nothing to advise on: no SonarQube issue and no surviving mutant was found.`;
+  return [...shown.map(briefItem), ...(others > 0 ? [{ line: [rest] }] : [])];
+}
+
 function briefItem({ sha, source, reason, summary }: ReportedBrief): Item {
   if (source === "rules") return { line: [{ code: sha }, ": fixed rules (", reason === undefined ? "no reason given" : modelText(reason), ")"] };
   return { line: [{ code: sha }, ": model", ...(summary === undefined ? [] : [": ", modelText(summary)])] };
@@ -288,14 +370,19 @@ function agentRow({ name, commits, model, rules, blocked, calls, tokens: used, l
   return [name, ...numbers, tokens(used), lastReason === undefined ? "" : modelText(lastReason)];
 }
 
+export function agentsTable(rows: readonly AgentRow[]): Table {
+  return { head: AGENTS_HEAD, rows: rows.map(agentRow) };
+}
+
 /** Which agents of Omega ran, and who answered. Undefined when no agent ran. */
-export function agentsSection({ agentRows }: Pick<NightReport, "agentRows">): Section | undefined {
-  if (agentRows.length === 0) return undefined;
+function agentsSection({ agentRows }: NightReport): Section | undefined {
+  const ran = agentRows.filter(({ commits }) => commits > 0);
+  if (ran.length === 0) return undefined;
   return {
     title: "Agents",
-    intro: "Who answered for each agent of Omega: a model, or the fixed rules when there was no answer. An agent that was not needed for a commit is not counted. Guardrail blocks are runs that Omega's no-secrets guardrail refused; the fixed rules decided those too.",
+    intro: "Who answered for each agent of Omega: a model, or the fixed rules when there was no answer. An agent that was not needed for a commit is not counted, and one that did not run is not listed. Guardrail blocks are runs that Omega's no-secrets guardrail refused; the fixed rules decided those too.",
     items: [],
-    table: { head: AGENTS_HEAD, rows: agentRows.map(agentRow) },
+    table: agentsTable(ran),
   };
 }
 
@@ -316,10 +403,19 @@ function evidenceItems({ chains: { items, nothingFound } }: NightReport): Item[]
   return [...items.map(chainItem), ...quiet];
 }
 
-/** The details after the facts. What needs a person is in `needsSection`. Empty sections are left out. */
+/** What a reader sees first, before the facts: what needs a person, what is protected now and what went wrong. */
+export function firstSections(report: NightReport): Section[] {
+  const needs = needsSection(report);
+  const others: Section[] = [
+    { title: "Merged", items: pullsIn(report, "merged").map(mergedItem) },
+    { title: "What went wrong", items: wrongItems(report) },
+  ];
+  return [...(needs === undefined ? [] : [needs]), ...others.filter(({ items }) => items.length > 0)];
+}
+
+/** The details after the facts. Empty sections are left out. */
 export function sections(report: NightReport): Section[] {
   const all: Section[] = [
-    { title: "Merged", items: pullsIn(report, "merged").map(pullItem) },
     {
       title: "Evidence",
       intro: "For each fix, what the ledger has, from the finding to the decision. What it does not have reads not recorded.",
@@ -347,13 +443,14 @@ export function sections(report: NightReport): Section[] {
     },
     {
       title: "Analyst brief",
-      intro: "The advice that the Analyst's agent gave Tirion for each commit, and who wrote it.",
-      items: report.briefs.map(briefItem),
+      intro: "The advice that the Analyst's agent gave Tirion for each commit with a finding, and who wrote it.",
+      items: briefItems(report),
     },
     ...[agentsSection(report) ?? []].flat(),
     { title: "Limits of this report", items: accuracyItems(report) },
     {
       title: "Commits",
+      folded: count(report.commits.length, "commit"),
       items: report.commits.map(({ sha, subject, author }) => ({
         line: subject === "" ? [{ code: sha }, ` (${author})`] : [{ code: sha }, ` (${author}) `, { code: subject }],
       })),

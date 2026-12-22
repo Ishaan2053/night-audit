@@ -7,15 +7,18 @@ import { isAutoRetryOf } from "../pipeline/auto-retry.ts";
 import { recordedConfirmations, type RecordedConfirmation } from "../pipeline/confirm.ts";
 import { mutantKey, NOTHING_USED, spend, type CommitBudget, type MutantAttempts } from "../pipeline/guardrails.ts";
 import type { AgentUse } from "../agents/run-agent.ts";
+import { COVERAGE_TOOL, wasAnswered, type SonarToolCall } from "../agents/sonar-calls.ts";
 import type { TriagedMutant } from "../agents/triage.ts";
+import type { Restart } from "../heartbeat/beats.ts";
+import { REFUSED_SINCE } from "../pipeline/ask-tirion.ts";
 import type { RepairResult } from "../pipeline/repair.ts";
-import type { Review } from "../review/reviewer.ts";
 import { shortSha, type CommitStage, type Fix, type FixSource, type IntakeResult, type StageResults } from "../pipeline/types.ts";
 import type { AuthorKind } from "../git/authorship.ts";
 import { agentRows, type AgentRow } from "./agents.ts";
-import { buildChains, type Chains } from "./chain.ts";
+import { buildChains, describeReview, type Chains } from "./chain.ts";
 import { finishedCommits, nightOf } from "./night.ts";
 import { createRedactor, redactEntry } from "./redact.ts";
+import { readableOutput } from "./test-output.ts";
 import { stepTime } from "./time.ts";
 
 export interface ReportedCommit {
@@ -28,8 +31,21 @@ export interface ReportedCommit {
   survivors: number;
 }
 
+/** The place of an issue that a fix is for. */
+export interface FixedIssue {
+  rule: string;
+  path: string;
+  line?: number;
+}
+
 export interface ReportedPull extends PullRequestRef {
   sha: string;
+  /** The subject of the audited commit. Missing when it is not known. */
+  subject?: string;
+  /** The mutants that the new tests kill. Missing when the ledger names none. */
+  killed?: Pick<Mutant, "file" | "line">[];
+  /** The SonarQube issues that the fix is for. Missing when the ledger names none. */
+  issues?: FixedIssue[];
   source: FixSource;
   state: "merged" | "waiting" | "suspected-bug";
   /** Why it was merged or not. */
@@ -64,6 +80,16 @@ export interface ReportContext {
   repository?: string | undefined;
   /** How long the run of the night lasted, in milliseconds. */
   runMs?: number | undefined;
+  /** When the run was killed and continued, oldest first. */
+  restarts?: readonly Restart[] | undefined;
+}
+
+/** A wait for a model provider that refused, such as at a plan limit. Both times are ISO 8601, UTC. */
+export interface ProviderWait {
+  /** The audited commit, shortened. */
+  sha: string;
+  since: string;
+  until: string;
 }
 
 /** Everything that the Markdown, Slack and HTML outputs show about one night. */
@@ -73,7 +99,15 @@ export interface NightReport {
   repository?: string;
   /** From `ReportContext`. Missing when not known. */
   runMs?: number;
+  /** From `ReportContext`. Missing when there was none, or when that is not known. */
+  restarts?: readonly Restart[];
   commits: ReportedCommit[];
+  /** Commits with a changed line in a file in scope. Missing when the ledger does not tell. */
+  withCode?: number;
+  /** Commits of which SonarQube's coverage of a changed file could not be read. */
+  coverageFailed: number;
+  /** The waits of commits that are not parked any more: a parked one has its reason under "Needs you". */
+  providerWaits: ProviderWait[];
   /** Commits that are not finished yet. */
   queued: number;
   mutants: {
@@ -179,6 +213,8 @@ export type ReportedSurvivor = Mutant & {
 
 export interface ReportedBrief {
   sha: string;
+  /** Whether the commit has a SonarQube issue or a surviving mutant, so that there was something to advise on. */
+  hasFinding: boolean;
   source: "model" | "rules";
   /** Why the fixed rules decided. */
   reason?: string;
@@ -220,13 +256,25 @@ function resultsOf(view: LedgerView, sha: string): Partial<StageResults> {
   };
 }
 
+/** What a fix is for. An older ledger may lack a list. */
+function protectedBy(fix: Fix): Pick<ReportedPull, "killed" | "issues"> {
+  if (fix.state !== "ready") return {};
+  const { killed = [], issues = [] } = fix as Partial<typeof fix>;
+  const places = issues.map(({ rule, path, lines }) => ({ rule, path, ...(lines !== undefined && { line: lines.start }) }));
+  return {
+    ...(killed.length > 0 && { killed: killed.map(({ file, line }) => ({ file, line })) }),
+    ...(places.length > 0 && { issues: places }),
+  };
+}
+
 /** From the effects, not from the Gatekeeper's result: a parked step has none. */
-function pullOf(view: LedgerView, sha: string, fix: Fix, { gatekeeper }: Partial<StageResults>): ReportedPull[] {
+function pullOf(view: LedgerView, sha: string, fix: Fix, { intake, gatekeeper }: Partial<StageResults>): ReportedPull[] {
   const opened = view.effectStatus(`${sha}:${fix.source}:pr`);
   if (opened.state !== "done") return [];
   // Only `PullRequests.create` records this key.
   const { number, url } = opened.result as unknown as PullRequestRef;
-  const common = { number, url, sha: shortSha(sha), source: fix.source };
+  const subject = intake?.subject ?? "";
+  const common = { number, url, sha: shortSha(sha), ...(subject !== "" && { subject }), source: fix.source, ...protectedBy(fix) };
   if (fix.state === "suspected-bug") {
     const kind = fix.source === "fuzzer" ? "property tests" : "new tests";
     return [{ ...common, state: "suspected-bug", reason: `${kind} fail on the current code` }];
@@ -235,17 +283,9 @@ function pullOf(view: LedgerView, sha: string, fix: Fix, { gatekeeper }: Partial
   const outcome = gatekeeper?.pulls.find((pull) => pull.source === fix.source);
   const fallback = merged ? "merged before the commit was parked" : "the commit is parked";
   const repair = outcome?.repair ?? describeRepair(repairOf(view, sha, fix.source));
-  const review = describeReview(fix.state === "ready" ? fix.review : undefined, repair);
+  const review = describeReview(fix.state === "ready" ? fix.review : undefined, repair !== undefined);
   const state = merged ? "merged" : "waiting";
   return [{ ...common, state, reason: outcome?.reason ?? fallback, ...(repair !== undefined && { repair }), ...(review !== undefined && { review }) }];
-}
-
-/** The review is of the version that the Fixer made, so not of a repair. */
-function describeReview(review: Review | undefined, repair: string | undefined): string | undefined {
-  if (review === undefined) return undefined;
-  const said = review.state === "unavailable" ? `not reviewed: ${review.reason}` : `${review.state}: ${review.reason}`;
-  const text = review.rounds >= 2 ? `${said} (after one send-back)` : said;
-  return repair === undefined ? text : `${text} (of the version before the repair)`;
 }
 
 function repairOf(view: LedgerView, sha: string, source: FixSource): RepairResult | undefined {
@@ -343,12 +383,38 @@ function byTriage(survivors: readonly ReportedSurvivor[]): ReportedSurvivor[] {
   return survivors.toSorted((a, b) => rank(a) - rank(b));
 }
 
-function briefOf({ sha, results: { analyst } }: Audit): ReportedBrief[] {
+/** Undefined when no commit was read, or when an older ledger does not name the files of one. */
+function countWithCode(audits: readonly Audit[]): number | undefined {
+  const intakes = audits.flatMap(({ results: { intake } }) => (intake === undefined ? [] : [intake as Partial<IntakeResult>]));
+  if (intakes.length === 0 || intakes.some(({ files }) => files === undefined)) return undefined;
+  return intakes.filter(({ files = [] }) => files.some(({ ranges }) => ranges.length > 0)).length;
+}
+
+/** Whether the coverage of a changed file was asked for and never answered. A call without a path was the agent's mistake. */
+function isCoverageMissing({ results: { analyst } }: Audit): boolean {
+  // Missing in older ledgers, also when there is a brief.
+  const calls: SonarToolCall[] = analyst?.brief?.sonarCalls ?? [];
+  return calls.some(({ tool, path }) => tool === COVERAGE_TOOL && path !== undefined && !wasAnswered(calls, tool, path));
+}
+
+/** The waits that ended this night, from the reasons of steps that gave up. A wait that helped is not in the ledger. */
+function providerWaitsOf(known: readonly LedgerEntry[], night: string, parked: ReadonlySet<string>): ProviderWait[] {
+  return known.flatMap((entry) => {
+    if (entry.type !== "step" || !("reason" in entry) || nightOf(entry.at) !== night) return [];
+    const [sha = ""] = entry.key.split(":");
+    if (parked.has(sha) || !entry.reason.startsWith(REFUSED_SINCE)) return [];
+    const since = /^[\d-]+T[\d:.]+Z/.exec(entry.reason.slice(REFUSED_SINCE.length))?.[0];
+    return since === undefined ? [] : [{ sha: shortSha(sha), since, until: entry.at }];
+  });
+}
+
+function briefOf({ sha, results: { analyst, mutator } }: Audit): ReportedBrief[] {
   const brief = analyst?.brief;
-  if (brief === undefined) return [];
+  if (analyst === undefined || brief === undefined) return [];
   const { source, reason } = brief.use;
   const summary = source === "model" && brief.summary.trim() !== "" ? brief.summary : undefined;
-  return [{ sha: shortSha(sha), source, ...(source === "rules" && reason !== undefined && { reason }), ...(summary !== undefined && { summary }) }];
+  const hasFinding = analyst.issues.length > 0 || (mutator?.survivors.length ?? 0) > 0;
+  return [{ sha: shortSha(sha), hasFinding, source, ...(source === "rules" && reason !== undefined && { reason }), ...(summary !== undefined && { summary }) }];
 }
 
 function isUntested({ results: { mutator } }: Audit): boolean {
@@ -416,7 +482,13 @@ function suspectedBugs({ sha, results, pulls }: Audit): SuspectedBug[] {
   return (results.fixer?.fixes ?? []).flatMap((fix) => {
     if (fix.state !== "suspected-bug") return [];
     const pull = pulls.find(({ source }) => source === fix.source);
-    return fix.failures.map((failure) => ({ sha: shortSha(sha), source: fix.source, ...failure, ...(pull && { pull }) }));
+    return fix.failures.map((failure) => ({
+      sha: shortSha(sha),
+      source: fix.source,
+      ...failure,
+      output: readableOutput(failure.output),
+      ...(pull && { pull }),
+    }));
   });
 }
 
@@ -471,7 +543,7 @@ export function buildReport(
   entries: readonly LedgerEntry[],
   night: string,
   secrets: readonly (string | undefined)[] = [],
-  { repository, runMs }: ReportContext = {},
+  { repository, runMs, restarts = [] }: ReportContext = {},
 ): NightReport {
   const redact = createRedactor(secrets);
   // `YYYY-MM-DD` sorts by date.
@@ -483,12 +555,17 @@ export function buildReport(
   const countOf = (name: "killed" | "survived" | "flakyKills" | "errors" | "unattributed"): number =>
     sum(({ results }) => results.mutator?.counts[name] ?? 0);
 
+  const withCode = countWithCode(audits);
   const [killed, survived, inconclusive] = [countOf("killed"), countOf("survived"), countOf("flakyKills") + countOf("errors")];
   return {
     night,
     ...(repository !== undefined && repository !== "" && { repository: redact(repository) }),
     ...(runMs !== undefined && runMs > 0 && { runMs }),
+    ...(restarts.length > 0 && { restarts }),
     commits: audits.map(describeCommit),
+    ...(withCode !== undefined && { withCode }),
+    coverageFailed: audits.filter(isCoverageMissing).length,
+    providerWaits: providerWaitsOf(known, night, new Set(view.parked().map(({ sha }) => sha))),
     queued: view.queue().length,
     mutants: {
       generated: killed + survived + inconclusive,

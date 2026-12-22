@@ -12,9 +12,13 @@ A parked commit is one that Night Audit gave up on and did not finish.
 - Parked: `6666666` gatekeeper: `https://github.com/acme/shop/pull/13: suspected bug`
 - Parked: `ddddddd` mutator: `the baseline tests fail`
 
+## Merged
+
+- `Add units`: 1 change at `src/price.ts:333` that no test noticed is now caught. [#11](https://github.com/acme/shop/pull/11)
+
 | | |
 |---|---|
-| Commits audited | 8 (7 human, 1 agent-written) |
+| Commits audited | 8 (7 human, 1 agent-written), 0 with code in scope |
 | Mutants | 8 generated, 3 killed, 5 survived |
 | New tests | 2 pull requests, 1 merged, killing 1 surviving mutant |
 | SonarQube issues | 6 found, 0 fixed and confirmed closed by SonarQube, 5 waiting |
@@ -23,10 +27,6 @@ A parked commit is one that Night Audit gave up on and did not finish.
 | Commits parked | 4 |
 | Budget used | 12 minutes, 8 mutants, 8 Tirion runs |
 | Time used | working 12 min, waiting 0 s |
-
-## Merged
-
-- [#11](https://github.com/acme/shop/pull/11) tests for `5555555`: `CI and the quality gate passed, and only tests changed`
 
 ## Evidence
 
@@ -52,6 +52,9 @@ No test notices these changes. Each line says why the mutant is left. A verdict 
 
 ## Commits
 
+<details>
+<summary>8 commits</summary>
+
 - `5555555` (agent) `Add units`
 - `6666666` (human) `Add discounts`
 - `7777777` (human) `Tweak`
@@ -60,3 +63,5 @@ No test notices these changes. Each line says why the mutant is left. A verdict 
 - `aaaaaaa` (human) `Docs`
 - `ccccccc` (human) `More docs`
 - `ddddddd` (human) `Broken`
+
+</details>

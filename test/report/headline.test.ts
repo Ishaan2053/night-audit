@@ -36,14 +36,14 @@ describe("headline", () => {
   });
 
   it.each([
-    [{ bugs: bugs(1), pulls: pulls(7, "merged") }, "1 suspected bug needs you. 18 commits audited, 7 fixes merged."],
-    [{ bugs: bugs(2), commits: commits(1) }, "2 suspected bugs need you. 1 commit audited, 0 fixes merged."],
-    [{ bugs: bugs(1), pulls: pulls(1, "merged"), commits: commits(1) }, "1 suspected bug needs you. 1 commit audited, 1 fix merged."],
+    [{ bugs: bugs(1), pulls: pulls(7, "merged") }, "1 suspected bug needs you. 18 commits audited, 7 test pull requests merged."],
+    [{ bugs: bugs(2), commits: commits(1) }, "2 suspected bugs need you. 1 commit audited, nothing merged."],
+    [{ bugs: bugs(1), pulls: pulls(1, "merged"), commits: commits(1) }, "1 suspected bug needs you. 1 commit audited, 1 test pull request merged."],
     [
       { bugs: bugs(1), pulls: [...pulls(1, "waiting"), ...pulls(7, "merged")], parked: parked(1) },
-      "1 suspected bug and 2 more items need you. 18 commits audited, 7 fixes merged.",
+      "1 suspected bug and 2 more items need you. 18 commits audited, 7 test pull requests merged.",
     ],
-    [{ bugs: bugs(1), parked: parked(1) }, "1 suspected bug and 1 more item need you. 18 commits audited, 0 fixes merged."],
+    [{ bugs: bugs(1), parked: parked(1) }, "1 suspected bug and 1 more item need you. 18 commits audited, nothing merged."],
   ])("names the suspected bugs first: %#", (fields, text) => {
     expect(headline(night(fields))).toBe(text);
   });
@@ -56,14 +56,20 @@ describe("headline", () => {
     expect(headline(night(fields))).toBe(text);
   });
 
-  it("names the fixes merged when nothing needs a person", () => {
+  it("names the pull requests merged when nothing needs a person", () => {
     expect(headline(night({ pulls: pulls(7, "merged"), survivors: survivors(2) }, 9))).toBe(
-      "Nothing needs you. 18 commits audited, 7 fixes merged, 9 test gaps closed.",
+      "Nothing needs you. 18 commits audited, 7 test pull requests merged, 9 test gaps closed.",
     );
     expect(headline(night({ pulls: pulls(1, "merged"), commits: commits(1) }, 1))).toBe(
-      "Nothing needs you. 1 commit audited, 1 fix merged, 1 test gap closed.",
+      "Nothing needs you. 1 commit audited, 1 test pull request merged, 1 test gap closed.",
     );
-    expect(headline(night({ pulls: pulls(1, "merged") }))).toBe("Nothing needs you. 18 commits audited, 1 fix merged.");
+    expect(headline(night({ pulls: pulls(1, "merged") }))).toBe("Nothing needs you. 18 commits audited, 1 test pull request merged.");
+  });
+
+  it("calls only a SonarQube pull request a fix", () => {
+    const fixes = (amount: number): ReportedPull[] => pulls(amount, "merged").map((each) => ({ ...each, source: "analyst" }));
+    expect(headline(night({ pulls: fixes(1) }))).toBe("Nothing needs you. 18 commits audited, 1 fix merged.");
+    expect(headline(night({ pulls: [...pulls(1, "merged"), ...fixes(2)] }))).toBe("Nothing needs you. 18 commits audited, 1 test pull request and 2 fixes merged.");
   });
 
   it("names the survivors that are left", () => {
@@ -81,7 +87,7 @@ describe("headline", () => {
   it("adds the commits that are not finished yet", () => {
     expect(headline(night({ queued: 2 }))).toBe("Nothing needs you. 18 commits audited and no gap found. 2 commits are not finished yet.");
     expect(headline(buildReport(busyNight(), NIGHT))).toBe(
-      "1 suspected bug and 2 more items need you. 3 commits audited, 1 fix merged. 1 commit is not finished yet.",
+      "1 suspected bug and 2 more items need you. 3 commits audited, 1 test pull request merged. 1 commit is not finished yet.",
     );
   });
 });

@@ -1,10 +1,10 @@
 import type { LedgerEntry } from "../ledger/entries.ts";
 import { buildReport } from "../report/build.ts";
-import { agentsSection, omegaLine, type Inline, type Table } from "../report/content.ts";
+import { agentsTable, omegaLine, type Inline, type Table } from "../report/content.ts";
 import { inline, provenanceLine, renderTable } from "../report/markdown.ts";
 import { SLACK_UNCERTAIN } from "../report/needs.ts";
 import { nightOf } from "../report/night.ts";
-import { MAX_SILENCE_MS, type Beat } from "./beats.ts";
+import { isRestart, MAX_SILENCE_MS, restartsOf, type Beat } from "./beats.ts";
 import { clockTime, duration, localTime, utcOffset } from "./format.ts";
 import type { AwakeState } from "./keep-awake.ts";
 import { cleanedText } from "./leftovers.ts";
@@ -47,7 +47,7 @@ function limitText({ hours, until, isEndKept }: Beat): string {
 
 function startText(beat: Beat, previous: Beat | undefined): string {
   const limit = `${limitText(beat)}${beat.cleaned === undefined ? "" : `; ${cleanedText(beat.cleaned)}`}`;
-  if (previous === undefined || previous.event === "end") return `run started, ${limit}`;
+  if (!isRestart(beat, previous)) return `run started, ${limit}`;
   return `**restart**, ${limit}: the run before did not end properly, its last sign of life was at ${localTime(previous.at)}`;
 }
 
@@ -56,7 +56,7 @@ function endText({ problem }: Beat, redact: RunLogInput["redact"]): string {
 }
 
 function readTimeline({ beats, previous, redact }: RunLogInput): Timeline {
-  const timeline: Timeline = { events: [], restarts: 0, gaps: 0, gapMs: 0, longestMs: 0 };
+  const timeline: Timeline = { events: [], restarts: restartsOf(beats, previous).length, gaps: 0, gapMs: 0, longestMs: 0 };
   const add = ({ at }: Beat, text: string): void => {
     timeline.events.push(`- ${localTime(at)}: ${text}`);
   };
@@ -70,10 +70,7 @@ function readTimeline({ beats, previous, redact }: RunLogInput): Timeline {
       timeline.gapMs += silence;
       add(beat, `**gap**: no sign of life for ${duration(silence)}, since ${localTime(before.at)}`);
     }
-    if (beat.event === "start") {
-      if (before !== undefined && before.event !== "end") timeline.restarts += 1;
-      add(beat, startText(beat, before));
-    }
+    if (beat.event === "start") add(beat, startText(beat, before));
     if (beat.event === "end") add(beat, endText(beat, redact));
     if (isGap || beat.event === "start") unbrokenSince = beat;
     if (unbrokenSince !== undefined) timeline.longestMs = Math.max(timeline.longestMs, between(unbrokenSince, beat));
@@ -122,10 +119,10 @@ function redactCells({ head, rows }: Table, redact: RunLogInput["redact"]): Tabl
   return { head, rows: rows.map((row) => row.map(clean)) };
 }
 
-/** The table of agents of the report, under its own heading. Empty when no agent ran. */
+/** The table of agents, under its own heading, also with those that the report leaves out. Empty when no agent ran. */
 function agentsBlocks({ entries, night, redact }: RunLogInput): string[] {
-  const table = agentsSection(buildReport(entries, night))?.table;
-  return table === undefined ? [] : ["## Agents", renderTable(redactCells(table, redact))];
+  const { agentRows } = buildReport(entries, night);
+  return agentRows.length === 0 ? [] : ["## Agents", renderTable(redactCells(agentsTable(agentRows), redact))];
 }
 
 const AWAKE_TEXT: Readonly<Record<AwakeState, string>> = {

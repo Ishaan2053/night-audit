@@ -49,6 +49,8 @@ export function pull(number: number): { number: number; url: string } {
 }
 
 const intake = (subject: string, agent: boolean) => ({ subject, author: agent ? "agent" : "human", base: "b".repeat(40), files: [] });
+/** One file with changed lines in scope. */
+const CODE = { files: [{ path: "src/price.ts", ranges: [{ start: 3, end: 30 }] }] };
 const used = (minutes: number, mutants: number, tirionRuns: number) => ({ minutes, mutants, tirionRuns });
 const NO_FIX = { state: "none", reason: "nothing to fix" };
 
@@ -246,7 +248,7 @@ export function busyNight(text = "", command: string | null = BUG_COMMAND): Ledg
   return [
     ...[GOOD, BUG, FAILED, OPEN].map((sha) => entry({ type: "queued", sha })),
     // New tests merged, and a source fix that waits for a person.
-    done(`${GOOD}:intake`, intake(`Round prices <b>up</b> & @everyone \`now\` ${text}`, true)),
+    done(`${GOOD}:intake`, { ...intake(`Round prices <b>up</b> & @everyone \`now\` ${text}`, true), ...CODE }),
     done(`${GOOD}:analyst`, { issues: [issue(`Smells ${text}`)] }),
     done(`${GOOD}:mutator`, mutation({ killed: 14, survived: 2, flakyKills: 1, unattributed: 1 }, [mutant(3), mutant(9, `"<i>" ${text}`)], {
       baseline: { flaky: [{ file: "test/net.test.ts", name: `times out ${text}` }], failing: [] },
@@ -269,7 +271,7 @@ export function busyNight(text = "", command: string | null = BUG_COMMAND): Ledg
       ],
     }),
     // A new test fails on the current code.
-    done(`${BUG}:intake`, intake("Add discounts", false)),
+    done(`${BUG}:intake`, { ...intake("Add discounts", false), ...CODE }),
     done(`${BUG}:analyst`, { issues: [] }),
     done(`${BUG}:mutator`, mutation({ killed: 4, survived: 1 }, [mutant(30)])),
     done(`${BUG}:fixer`, {

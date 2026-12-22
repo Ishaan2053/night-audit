@@ -5,27 +5,13 @@ import type { FileRanges } from "../adapters/types.ts";
 import type { SonarIssue } from "../sonar/issues.ts";
 import type { SonarMcp } from "../sonar/mcp.ts";
 import { coverageOfChange } from "./coverage-answer.ts";
+import { COVERAGE_TOOL, DUPLICATION_TOOL, type SonarToolCall } from "./sonar-calls.ts";
 
 const MAX_RESULT_BYTES = 8 * 1024;
 
-/** The tools whose results can support a test gap and a duplication. */
-export const COVERAGE_TOOL = "sonar_coverage";
-export const DUPLICATION_TOOL = "sonar_duplication";
+export { COVERAGE_TOOL, DUPLICATION_TOOL, wasAnswered, type SonarToolCall } from "./sonar-calls.ts";
 export const RULE_TOOL = "sonar_rule";
 export const SECURITY_TOOL = "sonar_security";
-
-/** One call of a tool by the agent. A type alias, so that it fits into the ledger. */
-export type SonarToolCall = {
-  /** The name of the tool for the agent. */
-  tool: string;
-  /** The name of the tool of the MCP server. */
-  remote: string;
-  /** The changed file that the call was about, when it named one. */
-  path?: string;
-  /** False when the call threw: the agent asked for something it may not, or the server failed. */
-  answered: boolean;
-  durationMs: number;
-};
 
 /** The tools for the agent, and what it called. */
 export interface SonarToolSet {
@@ -182,11 +168,6 @@ export async function sonarTools(options: SonarToolsOptions): Promise<SonarToolS
   };
   const tools = available.map((known) => wrap(options, known, calls));
   return { tools, calls: () => calls.map((call) => ({ ...call })), run };
-}
-
-/** Whether a call of `tool` about `path` was answered. */
-export function wasAnswered(calls: readonly SonarToolCall[], tool: string, path: string): boolean {
-  return calls.some((call) => call.tool === tool && call.path === path && call.answered);
 }
 
 /** `The analyst read SonarQube: show_rule (2), get_file_coverage_details (1).` Counts every call, in the order of the first. */

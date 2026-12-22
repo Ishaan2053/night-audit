@@ -81,7 +81,7 @@ describe("the outputs", () => {
   it("open with the headline and what needs a person, each problem once", () => {
     const { md, html } = render(busyNight());
     const lines = md.split("\n");
-    const text = "1 suspected bug and 2 more items need you. 3 commits audited, 1 fix merged. 1 commit is not finished yet.";
+    const text = "1 suspected bug and 2 more items need you. 3 commits audited, 1 test pull request merged. 1 commit is not finished yet.";
     expect(lines[2]).toBe(text);
     const [needs, table] = [lines.indexOf("## Needs you"), lines.indexOf("| | |")];
     expect(needs).toBeGreaterThan(2);
@@ -142,9 +142,9 @@ describe("the outputs", () => {
     const report = buildReport(night, NIGHT);
     expect(report.commits.map(({ author }) => author)).toEqual(["agent", "bot", "unknown"]);
     const { md, html } = render(night);
-    expect(md).toContain("| Commits audited | 3 (1 agent-written, 1 bot, 1 unknown), 1 not finished yet |");
+    expect(md).toContain("| Commits audited | 3 (1 agent-written, 1 bot, 1 unknown), 2 with code in scope, 1 not finished yet |");
     expect(md).toContain("- `2222222` (bot) `Add discounts`");
-    expect(html).toContain("<td>3 (1 agent-written, 1 bot, 1 unknown), 1 not finished yet</td>");
+    expect(html).toContain("<td>3 (1 agent-written, 1 bot, 1 unknown), 2 with code in scope, 1 not finished yet</td>");
     const bots = buildReport(night.filter((entry) => !("key" in entry && entry.key.startsWith("1"))), NIGHT);
     expect(renderMarkdown(bots)).not.toContain("agent-written");
   });
@@ -297,7 +297,7 @@ describe("the outputs", () => {
     await expect(`${slackJson(message)}\n`).toMatchFileSnapshot("snapshots/no-link.slack.json");
     const lines = message.text.split("\n");
     expect(lines).toHaveLength(7);
-    expect(lines[0]).toBe("1 suspected bug and 2 more items need you. 3 commits audited, 1 fix merged. 1 commit is not finished yet.");
+    expect(lines[0]).toBe("1 suspected bug and 2 more items need you. 3 commits audited, 1 test pull request merged. 1 commit is not finished yet.");
     expect(lines.at(-1)).toContain("could not be committed");
     expect(JSON.stringify(message.blocks.at(-1))).toContain("could not be committed");
   });

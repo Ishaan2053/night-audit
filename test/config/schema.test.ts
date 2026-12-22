@@ -26,7 +26,7 @@ describe("parseConfig", () => {
     requiredChecks: [],
     pullRequests: { labels: [], reviewers: [] },
     budgets: { minutesPerCommit: 25, mutantsPerCommit: 80, maxAttemptsPerMutant: 2, mutationWorkers: 2, planWaitHours: 6 },
-    report: { branch: "main", markdownDir: "reports", slackWebhookEnv: "NIGHTAUDIT_SLACK_WEBHOOK", html: true, image: true },
+    report: { branch: "main", markdownDir: "reports", slackWebhookEnv: "NIGHTAUDIT_SLACK_WEBHOOK", slackWhen: "always", html: true, image: true },
     agents: { model: "none", claudeModel: "sonnet", timeoutSec: 120, maxCallsPerCommit: 12, review: true, remember: true },
     fuzz: { enabled: false, maxFunctions: 3, runsPerProperty: 1000, minutesPerCommit: 5 },
   };
@@ -54,7 +54,7 @@ describe("parseConfig", () => {
       pullRequests: { labels: ["x", "night-audit", "needs review: yes"], reviewers: ["mona", "mona-lisa_acme", "acme/core.team"] },
       sonar: { organization: "acme", projectKey: "acme:shop", minSeverity: "MAJOR", ignoreRules: ["typescript:S1135", "external_eslint_repo:@typescript-eslint/no-shadow"] },
       budgets: { minutesPerCommit: 1, mutantsPerCommit: 2, maxAttemptsPerMutant: 3, mutationWorkers: 4, planWaitHours: 0 },
-      report: { branch: "night-audit/reports", markdownDir: "docs/audit", slackWebhookEnv: "MY_HOOK", html: false, image: false },
+      report: { branch: "night-audit/reports", markdownDir: "docs/audit", slackWebhookEnv: "MY_HOOK", slackWhen: "needs-you", html: false, image: false },
       agents: { model: "claude-plan", claudeModel: "claude-opus-4-5[1m]", timeoutSec: 60, maxCallsPerCommit: 3, review: false, remember: false },
       fuzz: { enabled: true, maxFunctions: 1, runsPerProperty: 50, minutesPerCommit: 2 },
     };
@@ -124,6 +124,7 @@ describe("parseConfig", () => {
     ["report.markdownDir", { report: { markdownDir: "../reports" } }, "inside the repository"],
     ["report.markdownDir", { report: { markdownDir: "/tmp" } }, "inside the repository"],
     ["report.slackWebhookEnv", { report: { slackWebhookEnv: "https://example.test/hook" } }, "environment variable"],
+    ["report.slackWhen", { report: { slackWhen: "never" } }, "always, needs-you"],
     ["report.html", { report: { html: "yes" } }, "true or false"],
     ["report.image", { report: { image: 1 } }, "true or false"],
     ["agents", { agents: "claude-plan" }, "mapping"],

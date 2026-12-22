@@ -1,5 +1,10 @@
 # Decisions
 
+## T118: Slack only when something needs you
+
+- With `report.slackWhen: needs-you`, a message that is held back is a log line and not an effect in the ledger, because
+  a recorded effect would also hold back the message when a later commit of the same night needs a person.
+
 ## T116: Pull requests reach the right people
 
 - Labels and reviewers go through `gh api` and not `gh pr edit` as the ticket says, because the installed gh 2.45 always

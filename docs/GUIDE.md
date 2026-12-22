@@ -310,6 +310,7 @@ block with the command's output, so it cannot go stale.
 | `report.branch` | `mainBranch` | the branch that gets the reports and the run logs. When it is not on GitHub yet, the first report creates it from the head of `mainBranch`; it is never forced. Use a branch of its own, such as `night-audit-reports`, when `mainBranch` is protected. Names under `nightaudit/` are refused: those branches belong to the fixes and may be replaced |
 | `report.markdownDir` | `reports` | where reports go |
 | `report.slackWebhookEnv` | `NIGHTAUDIT_SLACK_WEBHOOK` | **name** of the variable with the webhook, not the webhook |
+| `report.slackWhen` | `always` | `always`: one Slack message per night. `needs-you`: only when **Needs you** in the report is not empty, or when the report could not be committed |
 | `report.html` | `true` | also write and commit the HTML page |
 | `report.image` | `true` | Draw `<markdownDir>/YYYY-MM-DD.png`, a 1200x630 picture of the night, show it in the report, commit it with the report and, for a public repository, show it in Slack |
 | `agents.model` | `none` | `none` or `claude-plan`: ask Claude through the `claude` command, which must be installed and signed in to a Claude plan. Then the Analyst's brief, the triage, the reviewer and the repair brief can ask it |
@@ -470,7 +471,11 @@ shows the versions at rebuild time and adds `(rebuilt)`.
   **Needs you** when it is not empty, and the time with the link. A quiet night gets the header, one sentence (or
   the card) and the link. There are no buttons:
   a webhook has nobody to answer a click. Notifications show a short text that starts with the same sentence;
-  if Slack refuses the blocks (HTTP 400), that text is posted alone instead.
+  if Slack refuses the blocks (HTTP 400), that text is posted alone instead. With `report.slackWhen: needs-you`, a
+  night is posted only when something needs you or when its report could not be committed. Otherwise the run prints
+  `Slack: nothing needs you, no message (report.slackWhen)`, and the report and the run log are published as always.
+  When a later commit of the same night needs you, the message is still sent, once. No message then also looks the
+  same as a night that did not run: `nightaudit status` shows the last heartbeat.
 - A line **Omega** in the report and the run log, when an agent ran, such as `3 agent runs, 7 model calls, 41k
   tokens, 2 used fixed rules`: the agent runs of the Analyst, the Fixer and the repairs of the commits finished that night, how often
   they started `claude`, the tokens that it reported, and how many runs ended with the fixed rules (no answer, or the

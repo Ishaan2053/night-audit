@@ -323,6 +323,58 @@ describe("the report of a run", () => {
   });
 });
 
+describe("report.slackWhen", () => {
+  const HELD_BACK = "Slack: nothing needs you, no message (report.slackWhen)";
+  const heldBack = (): number => world.lines.filter((line) => line.includes(HELD_BACK)).length;
+  const slackEffects = (): number =>
+    world.ledger.entries().filter((entry) => entry.type === "effect" && entry.key.includes(":reporter:slack-")).length;
+  const slackWhen = (value: string): void => {
+    fork.clone.write("nightaudit.yml", `${CONFIG}report:\n  slackWhen: ${value}\n`);
+  };
+  const pushParked = (): void => {
+    world.tirion = () => parked("failed", "gave up");
+    fork.pushToOrigin(SOURCE_FILE, "weak\n");
+  };
+
+  it.each([
+    { value: "always", needs: "nobody", posts: 1 },
+    { value: "always", needs: "a person", posts: 1 },
+    { value: "needs-you", needs: "nobody", posts: 0 },
+    { value: "needs-you", needs: "a person", posts: 1 },
+  ])("$value: a night that needs $needs gets $posts message(s), and its report", async ({ value, needs, posts }) => {
+    slackWhen(value);
+    if (needs === "nobody") fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    else pushParked();
+    await run();
+    expect([world.slackPosts.length, heldBack()]).toEqual([posts, 1 - posts]);
+    // Started and done, or nothing at all.
+    expect(slackEffects()).toBe(2 * posts);
+    expect(onMain(MD).includes("Nothing needs you.")).toBe(needs === "nobody");
+    expect(lastCommitted()).toEqual([HTML, MD, PNG]);
+    expect(existsSync(join(fork.clone.dir, `reports/runlog-${NIGHT}.md`))).toBe(true);
+  });
+
+  it("needs-you: posts a report that could not be committed", async () => {
+    slackWhen("needs-you");
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    writeFileSync(join(fork.origin, "hooks", "pre-receive"), "#!/bin/sh\necho protected >&2\nexit 1\n", { mode: 0o755 });
+    expect((await world.run()).code).toBe(1);
+    expect(world.slackPosts).toMatchObject([{ text: expect.stringContaining("could not be committed") as string }]);
+    expect(heldBack()).toBe(0);
+  });
+
+  it("needs-you: posts once when a later commit of the same night is parked", async () => {
+    slackWhen("needs-you");
+    fork.pushToOrigin(SOURCE_FILE, "fine\n");
+    await run();
+    expect([world.slackPosts.length, heldBack()]).toEqual([0, 1]);
+    pushParked();
+    await run();
+    await run();
+    expect([world.slackPosts.length, heldBack(), reportCommits()]).toEqual([1, 1, 2]);
+  });
+});
+
 describe("the card of a run", () => {
   const CARD_LINE = "![Night Audit card of ";
   const imageBlocks = (post: { blocks?: unknown[] } | undefined): unknown[] =>

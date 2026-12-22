@@ -19,6 +19,7 @@ a { color: #8fb8ff; }
 code, pre { font-family: ui-monospace, monospace; font-size: 14px; background: #161e3d; border-radius: 4px; }
 code { padding: 1px 5px; overflow-wrap: anywhere; }
 pre { padding: 12px; overflow-x: auto; }
+summary { cursor: pointer; }
 </style>
 </head>
 <body>
@@ -30,7 +31,7 @@ pre { padding: 12px; overflow-x: auto; }
 <rect x="64" y="184" width="276" height="44" rx="22" fill="#3ccf7e"/>
 <text x="86" y="214" font-size="22" font-weight="700" fill="#0b1020">Nothing needs you</text>
 <text x="64" y="340" font-size="112" font-weight="700" fill="#8fb8ff">80% → 99%</text>
-<text x="64" y="390" font-size="22" font-weight="400" fill="#a9b2d3">of mutants caught by the tests</text>
+<text x="64" y="390" font-size="22" font-weight="400" fill="#a9b2d3">of 76 mutants on the changed lines caught by the tests</text>
 <rect x="64" y="422" width="1072" height="8" rx="4" fill="#1f2747"/>
 <rect x="64" y="422" width="1061" height="8" rx="4" fill="#8fb8ff"/>
 <rect x="920" y="416" width="4" height="20" rx="2" fill="#a9b2d3"/>
@@ -42,8 +43,21 @@ pre { padding: 12px; overflow-x: auto; }
 
 </section>
 <main>
+<h2>Merged</h2>
+<ul>
+<li><code>feat: add `filterQuery` utility (#287)</code>: 3 changes at <code>src/utils.ts:289</code> that no test noticed are now caught. <a href="https://github.com/Ishaan2053/ufo/pull/2">#2</a></li>
+<li><code>chore: lint</code>: 7 changes at <code>src/punycode.ts:76</code> that no test noticed are now caught. <a href="https://github.com/Ishaan2053/ufo/pull/3">#3</a></li>
+<li><code>fix: fix `parsePath` return type (#293)</code>: 1 change at <code>src/parse.ts:112</code> that no test noticed is now caught. <a href="https://github.com/Ishaan2053/ufo/pull/4">#4</a></li>
+<li><code>fix(withBase, withoutBase): prevent false prefix matches (#313)</code>: 2 changes at <code>src/utils.ts:298</code> that no test noticed are now caught. <a href="https://github.com/Ishaan2053/ufo/pull/5">#5</a></li>
+<li><code>fix(withoutBase): collapse leading slashes (#335)</code>: 1 change at <code>src/utils.ts:333</code> that no test noticed is now caught. <a href="https://github.com/Ishaan2053/ufo/pull/6">#6</a></li>
+</ul>
+<h2>What went wrong</h2>
+<ul>
+<li>Tirion could not kill 1 mutant: see Surviving mutants.</li>
+<li>SonarQube&#39;s coverage could not be read for 6 commits.</li>
+</ul>
 <table>
-<tr><th>Commits audited</th><td>54 (31 human, 23 bot)</td></tr>
+<tr><th>Commits audited</th><td>54 (31 human, 23 bot), 15 with code in scope</td></tr>
 <tr><th>Mutants</th><td>76 generated, 61 killed, 15 survived</td></tr>
 <tr><th>New tests</th><td>5 pull requests, 5 merged, killing 14 surviving mutants</td></tr>
 <tr><th>SonarQube issues</th><td>0 found, 0 fixed and confirmed closed by SonarQube, 0 waiting</td></tr>
@@ -54,23 +68,15 @@ pre { padding: 12px; overflow-x: auto; }
 <tr><th>Time used</th><td>working 17 min, waiting 13 min</td></tr>
 <tr><th>Omega</th><td>23 agent runs, 37 model calls, 154k tokens, 0 used fixed rules</td></tr>
 </table>
-<h2>Merged</h2>
-<ul>
-<li><a href="https://github.com/Ishaan2053/ufo/pull/2">#2</a> tests for <code>56ddcd6</code>: <code>CI and the quality gate passed, and only tests changed</code>; second agent: <code>approved: the reviewer found no flaw</code></li>
-<li><a href="https://github.com/Ishaan2053/ufo/pull/3">#3</a> tests for <code>7abf313</code>: <code>CI and the quality gate passed, and only tests changed</code>; second agent: <code>approved: the reviewer found no flaw</code></li>
-<li><a href="https://github.com/Ishaan2053/ufo/pull/4">#4</a> tests for <code>6787341</code>: <code>CI and the quality gate passed, and only tests changed</code>; second agent: <code>approved: the reviewer found no flaw</code></li>
-<li><a href="https://github.com/Ishaan2053/ufo/pull/5">#5</a> tests for <code>292a0cf</code>: <code>CI and the quality gate passed, and only tests changed</code>; second agent: <code>approved: the reviewer found no flaw</code></li>
-<li><a href="https://github.com/Ishaan2053/ufo/pull/6">#6</a> tests for <code>03affa9</code>: <code>CI and the quality gate passed, and only tests changed</code>; second agent: <code>approved: the reviewer found no flaw</code></li>
-</ul>
 <h2>Evidence</h2>
 <p>For each fix, what the ledger has, from the finding to the decision. What it does not have reads not recorded.</p>
 <ul>
 <li><code>4a28bd0</code> tests: survivor <code>src/parse.ts:205</code> -&gt; SonarQube MCP: 0 calls -&gt; Omega step <code>4a28bd0-fixer</code> -&gt; Tirion <code>sess_a44fbd293366afcb</code>, <code>sess_34f95891fb9e80a8</code> -&gt; Tirion found nothing it could change: <code>1 mutants unkilled, skipped: tried as often as allowed</code></li>
-<li><code>56ddcd6</code> tests: survivors <code>src/utils.ts:289</code>, <code>src/utils.ts:289</code>, <code>src/utils.ts:289</code> -&gt; SonarQube MCP: 1 call -&gt; Omega step <code>56ddcd6-fixer</code> -&gt; Tirion <code>sess_fc2658a1f14c2c0f</code> -&gt; <a href="https://github.com/Ishaan2053/ufo/pull/2">#2</a> -&gt; CI passed -&gt; gate passed -&gt; merged: <code>CI and the quality gate passed, and only tests changed</code></li>
-<li><code>7abf313</code> tests: survivors <code>src/punycode.ts:76</code> +6 more -&gt; SonarQube MCP: 0 calls -&gt; Omega step <code>7abf313-fixer</code> -&gt; Tirion <code>sess_3b139d738e2a0d53</code> -&gt; <a href="https://github.com/Ishaan2053/ufo/pull/3">#3</a> -&gt; CI passed -&gt; gate passed -&gt; merged: <code>CI and the quality gate passed, and only tests changed</code></li>
-<li><code>6787341</code> tests: survivor <code>src/parse.ts:112</code> -&gt; SonarQube MCP: 2 calls -&gt; Omega step <code>6787341-fixer</code> -&gt; Tirion <code>sess_96bb237388647823</code> -&gt; <a href="https://github.com/Ishaan2053/ufo/pull/4">#4</a> -&gt; CI passed -&gt; gate passed -&gt; merged: <code>CI and the quality gate passed, and only tests changed</code></li>
-<li><code>292a0cf</code> tests: survivors <code>src/utils.ts:298</code>, <code>src/utils.ts:298</code> -&gt; SonarQube MCP: 2 calls -&gt; Omega step <code>292a0cf-fixer</code> -&gt; Tirion <code>sess_996cfe285bb75263</code> -&gt; <a href="https://github.com/Ishaan2053/ufo/pull/5">#5</a> -&gt; CI passed -&gt; gate passed -&gt; merged: <code>CI and the quality gate passed, and only tests changed</code></li>
-<li><code>03affa9</code> tests: survivor <code>src/utils.ts:333</code> -&gt; SonarQube MCP: 2 calls -&gt; Omega step <code>03affa9-fixer</code> -&gt; Tirion <code>sess_57830af043684f58</code> -&gt; <a href="https://github.com/Ishaan2053/ufo/pull/6">#6</a> -&gt; CI passed -&gt; gate passed -&gt; merged: <code>CI and the quality gate passed, and only tests changed</code></li>
+<li><code>56ddcd6</code> tests: survivors <code>src/utils.ts:289</code>, <code>src/utils.ts:289</code>, <code>src/utils.ts:289</code> -&gt; SonarQube MCP: 1 call -&gt; Omega step <code>56ddcd6-fixer</code> -&gt; Tirion <code>sess_fc2658a1f14c2c0f</code> -&gt; <a href="https://github.com/Ishaan2053/ufo/pull/2">#2</a> -&gt; second agent: <code>approved: the reviewer found no flaw</code> -&gt; CI passed -&gt; gate passed -&gt; merged: <code>CI and the quality gate passed, and only tests changed</code></li>
+<li><code>7abf313</code> tests: survivors <code>src/punycode.ts:76</code> +6 more -&gt; SonarQube MCP: 0 calls -&gt; Omega step <code>7abf313-fixer</code> -&gt; Tirion <code>sess_3b139d738e2a0d53</code> -&gt; <a href="https://github.com/Ishaan2053/ufo/pull/3">#3</a> -&gt; second agent: <code>approved: the reviewer found no flaw</code> -&gt; CI passed -&gt; gate passed -&gt; merged: <code>CI and the quality gate passed, and only tests changed</code></li>
+<li><code>6787341</code> tests: survivor <code>src/parse.ts:112</code> -&gt; SonarQube MCP: 2 calls -&gt; Omega step <code>6787341-fixer</code> -&gt; Tirion <code>sess_96bb237388647823</code> -&gt; <a href="https://github.com/Ishaan2053/ufo/pull/4">#4</a> -&gt; second agent: <code>approved: the reviewer found no flaw</code> -&gt; CI passed -&gt; gate passed -&gt; merged: <code>CI and the quality gate passed, and only tests changed</code></li>
+<li><code>292a0cf</code> tests: survivors <code>src/utils.ts:298</code>, <code>src/utils.ts:298</code> -&gt; SonarQube MCP: 2 calls -&gt; Omega step <code>292a0cf-fixer</code> -&gt; Tirion <code>sess_996cfe285bb75263</code> -&gt; <a href="https://github.com/Ishaan2053/ufo/pull/5">#5</a> -&gt; second agent: <code>approved: the reviewer found no flaw</code> -&gt; CI passed -&gt; gate passed -&gt; merged: <code>CI and the quality gate passed, and only tests changed</code></li>
+<li><code>03affa9</code> tests: survivor <code>src/utils.ts:333</code> -&gt; SonarQube MCP: 2 calls -&gt; Omega step <code>03affa9-fixer</code> -&gt; Tirion <code>sess_57830af043684f58</code> -&gt; <a href="https://github.com/Ishaan2053/ufo/pull/6">#6</a> -&gt; second agent: <code>approved: the reviewer found no flaw</code> -&gt; CI passed -&gt; gate passed -&gt; merged: <code>CI and the quality gate passed, and only tests changed</code></li>
 <li>48 commits: nothing found</li>
 </ul>
 <h2>Surviving mutants</h2>
@@ -79,34 +85,27 @@ pre { padding: 12px; overflow-x: auto; }
 <li><code>src/parse.ts:205</code> <code>StringLiteral</code> replaced with <code>&quot;Stryker was here!&quot;</code> in <code>4a28bd0</code>: Tirion tried 2 times and could not kill it</li>
 </ul>
 <h2>Analyst brief</h2>
-<p>The advice that the Analyst&#39;s agent gave Tirion for each commit, and who wrote it.</p>
+<p>The advice that the Analyst&#39;s agent gave Tirion for each commit with a finding, and who wrote it.</p>
 <ul>
-<li><code>028982b</code>: model: <code>No issues were reported for this commit. The only change is src/utils.ts lines 459-462. The coverage lookup failed with a validation error, so I can&#39;t say whether those lines are tested. Keep the change small.</code></li>
-<li><code>bd45823</code>: model: <code>No issues were reported for this commit, so there&#39;s nothing to fix. I ran no coverage or duplication tools, so I can&#39;t report test gaps or duplication. Keep the changes behavior-preserving.</code></li>
-<li><code>0a6cef4</code>: model: <code>No Sonar issues were given for this commit. The coverage tool failed twice with a schema validation error, so I have no coverage data for src/utils.ts. I did not run the duplication tool.</code></li>
-<li><code>674bbed</code>: model: <code>No issues were reported for this commit. Coverage and duplication data could not be retrieved, so no test gaps or duplication are claimed. No repairs are needed.</code></li>
-<li><code>4d53a64</code>: model: <code>No issues were reported for this commit. The duplication check on src/utils.ts found nothing. I couldn&#39;t get coverage data, so I can&#39;t say whether the changed lines 222, 348 and 470 are tested.</code></li>
-<li><code>86756be</code>: model: <code>No Sonar issues were reported for this commit. Only src/utils.ts lines 121 and 160 changed. Coverage and duplication data could not be retrieved, so no gaps are claimed.</code></li>
-<li><code>b189159</code>: model: <code>No Sonar issues were reported for this commit. The duplication check on src/query.ts found no duplicated code. I couldn&#39;t get coverage data, so I can&#39;t say whether the changed lines are tested.</code></li>
 <li><code>4a28bd0</code>: model: <code>No Sonar issues were reported for this commit. Changes are in src/parse.ts (lines 200-209). Coverage and duplication tools were unavailable, so no test gaps or duplication are reported.</code></li>
 <li><code>56ddcd6</code>: model: <code>No issues reported. Duplication check on src/utils.ts found nothing. Coverage data could not be retrieved, so test gaps for lines 274-301 are unknown.</code></li>
-<li><code>c5539f7</code>: model: <code>No Sonar issues were reported for this commit. The duplication check on src/query.ts found nothing. The coverage tool failed with a validation error, so I can&#39;t say which changed lines are untested. No changes are needed.</code></li>
-<li><code>71d1ade</code>: model: <code>No Sonar issues were given for this commit. The coverage tool was unavailable, so I can&#39;t say which changed lines lack tests. No duplication data was gathered either.</code></li>
 <li><code>7abf313</code>: model: <code>No Sonar issues were reported for this commit. Changes in src/punycode.ts (lines 76-94) have no coverage or duplication data, because the coverage and duplication tools were unavailable.</code></li>
 <li><code>6787341</code>: model: <code>No Sonar issues were reported for this commit. The duplication check on src/parse.ts found nothing. The coverage tool failed with a validation error, so I can&#39;t say whether the changed lines (17-18, 112) are covered.</code></li>
 <li><code>292a0cf</code>: model: <code>No Sonar issues were reported for src/utils.ts. The duplication check found nothing. The coverage tool failed with a validation error, so I can&#39;t say which changed lines (296-300, 326-330) are untested.</code></li>
 <li><code>03affa9</code>: model: <code>No Sonar issues on this commit. Duplication check on src/utils.ts found nothing. The coverage tool failed with a validation error, so coverage of changed lines 331-334 is unknown.</code></li>
+<li>9 other commits had nothing to advise on: no SonarQube issue and no surviving mutant was found.</li>
 </ul>
 <h2>Agents</h2>
-<p>Who answered for each agent of Omega: a model, or the fixed rules when there was no answer. An agent that was not needed for a commit is not counted. Guardrail blocks are runs that Omega&#39;s no-secrets guardrail refused; the fixed rules decided those too.</p>
+<p>Who answered for each agent of Omega: a model, or the fixed rules when there was no answer. An agent that was not needed for a commit is not counted, and one that did not run is not listed. Guardrail blocks are runs that Omega&#39;s no-secrets guardrail refused; the fixed rules decided those too.</p>
 <table>
 <tr><th>Agent</th><th>Commits</th><th>Model</th><th>Fixed rules</th><th>Guardrail blocks</th><th>Calls</th><th>Tokens</th><th>Last reason for fixed rules</th></tr>
 <tr><td>analyst</td><td>15</td><td>15</td><td>0</td><td>0</td><td>29</td><td>121k</td><td></td></tr>
 <tr><td>triage</td><td>3</td><td>3</td><td>0</td><td>0</td><td>3</td><td>12k</td><td></td></tr>
 <tr><td>reviewer</td><td>5</td><td>5</td><td>0</td><td>0</td><td>5</td><td>21k</td><td></td></tr>
-<tr><td>repair-brief</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td></td></tr>
 </table>
 <h2>Commits</h2>
+<details>
+<summary>54 commits</summary>
 <ul>
 <li><code>6510f11</code> (human) <code>Set up Night Audit</code></li>
 <li><code>857e548</code> (human) <code>chore: update deps</code></li>
@@ -163,7 +162,8 @@ pre { padding: 12px; overflow-x: auto; }
 <li><code>03affa9</code> (human) <code>fix(withoutBase): collapse leading slashes (#335)</code></li>
 <li><code>55b1680</code> (human) <code>chore(release): v1.6.4</code></li>
 </ul>
+</details>
 </main>
-<footer class="provenance" style="padding: 0 64px 32px; font-size: 12px; color: #a9b2d3;"><small>Night Audit 0.1.0 (681fb74) · Tirion 0.5.0.983 · Omega 1.4.0 · agents: claude-plan (sonnet) (rebuilt)</small></footer>
+<footer class="provenance" style="padding: 0 64px 32px; font-size: 12px; color: #a9b2d3;"><small>Night Audit 0.1.0 (5e92a62) · Tirion 0.5.0.983 · Omega 1.4.0 · agents: claude-plan (sonnet) (rebuilt)</small></footer>
 </body>
 </html>

@@ -10,7 +10,7 @@ lets Tirion write the missing tests and fixes, and merges only what passes CI an
 **The official run**, 8 hours on a fork of [unjs/ufo](https://github.com/unjs/ufo), night of 2026-12-20
 ([recorded in ACCEPTANCE.md](docs/ACCEPTANCE.md#official-run-t20)):
 
-- **It ran all night:** [the run log](reports/runlog-2026-12-20.md) shows 8 h 0 min, 0 restarts and 0 gaps
+- **It ran all night:** [the run log](runs/runlog-2026-12-20.md) shows 8 h 0 min, 0 restarts and 0 gaps
   longer than 3 minutes, for 54 commits audited.
 - **It merged real tests:** [5 merged test pull requests on the ufo fork](https://github.com/Ishaan2053/ufo/pulls?q=is%3Apr+is%3Amerged),
   written by Tirion, killing 14 surviving mutants.
@@ -187,7 +187,7 @@ protected, set `report.branch` to a branch of their own, which Night Audit creat
 - `reports/YYYY-MM-DD.html`, one file that loads nothing, and `reports/YYYY-MM-DD.png`, the card above.
 - One Slack message per night, if a webhook is set.
 - `reports/runlog-YYYY-MM-DD.md`: every step with its times, restarts and every gap of more than three minutes
-  without a heartbeat. See [reports/runlog-2026-12-20.md](reports/runlog-2026-12-20.md).
+  without a heartbeat. See the official run's in [runs/](runs/runlog-2026-12-20.md).
 
 **Do this once in the audited clone**, or `git pull` stops at the HTML page and the run log:
 

@@ -12,7 +12,7 @@ Three minutes or less. The outline is that of `PLAN.md` section 11. Every comman
 | 1:45 | `scripts/pull-the-plug.sh`: the kill, the restart, the PASS table | `kill -9` in the middle of a repair. It continues, and there is one pull request, not two. **GitHub, SonarQube, Tirion and the test tools are fakes here; git, Omega, the ledger and the kill are real** | a terminal with a large font |
 | 2:05 | `nightaudit drill --hostile`, the PASS table only | A fake Tirion cheats once per row; each is parked without a pull request. Same fakes as above | the run finished before recording; cut the wait |
 | 2:20 | Morning report of the official run: the card, the Markdown on GitHub with its **Merged** list and Omega line, the Slack message | 54 commits audited overnight, 5 test pull requests merged, nothing needs a person | [reports/2026-12-20.md](../reports/2026-12-20.md), [the card](../reports/2026-12-20.png), the Slack message of the night |
-| 2:45 | Run log, then the SonarQube project page | 8 hours without a hand on the keyboard: no restart, no gap. The gate is green | [reports/runlog-2026-12-20.md](../reports/runlog-2026-12-20.md), the [project page](https://sonarcloud.io/project/overview?id=Ishaan2053_night-audit) |
+| 2:45 | Run log, then the SonarQube project page | 8 hours without a hand on the keyboard: no restart, no gap. The gate is green | [runs/runlog-2026-12-20.md](../runs/runlog-2026-12-20.md), the [project page](https://sonarcloud.io/project/overview?id=Ishaan2053_night-audit) |
 
 Optional, if time allows: `npx github:Ishaan2053/night-audit demo` in an empty folder (54 s the first time,
 26 s after that). Say that Tirion's answers, GitHub and SonarQube are canned there.

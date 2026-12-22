@@ -223,7 +223,7 @@ nightaudit run --hours 8
 nightaudit replay --upstream upstream/main --from f2857c73037af061718a777f521533432ac52504 --count 53 --interval 7m
 ```
 
-- **Run log:** [reports/runlog-2026-12-20.md](../reports/runlog-2026-12-20.md) (also
+- **Run log:** [runs/runlog-2026-12-20.md](../runs/runlog-2026-12-20.md), an unchanged copy of the one in `reports/` (also
   [on the fork](https://github.com/Ishaan2053/ufo/blob/main/reports/runlog-2026-12-20.md)). Ran for 8 h 0 min,
   0 restarts after an interruption, 0 gaps longer than 3 minutes, 508 heartbeats. Windows was kept awake.
   Nobody touched the machine.
@@ -231,7 +231,8 @@ nightaudit replay --upstream upstream/main --from f2857c73037af061718a777f521533
   and the [card](../reports/2026-12-20.png). Headline: "Nothing needs you. 54 commits audited, 5 fixes merged,
   14 test gaps closed." The night is the 20th because a night runs from noon to noon.
   The report files were rebuilt on Dec 21 with `nightaudit report --date 2026-12-20` after T103 redrew the
-  card; the numbers come from the same ledger, and the footer says `(rebuilt)`.
+  card, and again on Dec 23 after T119 (now "5 test pull requests merged", with a **What went wrong** section); the
+  numbers come from the same ledger and did not change, and the footer says `(rebuilt)`.
 - **Numbers:** 54 commits audited (53 replayed plus the setup commit; 31 by people, 23 by bots). 76 mutants:
   61 killed, 15 survived. 5 pull requests of new tests, all merged after CI, the quality gate and the second
   agent's review, killing 14 surviving mutants. 0 SonarQube issues on new code, 0 suspected bugs, 0 parked.
@@ -293,6 +294,11 @@ refused because it added tests. Two test pull requests merged (pathe#10, #11). T
 - **Report and run log:** [report](https://github.com/Ishaan2053/pathe/blob/main/reports/2026-12-22.md),
   [run log](https://github.com/Ishaan2053/pathe/blob/main/reports/runlog-2026-12-22.md): 1 restart, no gap over 3 minutes. At least
   2.9 GB of memory was free.
+
+## After the last ticket
+
+On 2026-12-23 at `5e92a62` (T119 and T117 merged, nothing parked), in the second clone: `scripts/pull-the-plug.sh` ended with
+`Drill: PASS` in 23 s, and then `nightaudit drill --hostile` with `Drill: PASS` in 14 s, all 10 rows.
 
 ## Open points
 

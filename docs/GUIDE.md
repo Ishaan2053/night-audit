@@ -340,7 +340,11 @@ Every policy needs green CI **and** a passed SonarQube quality gate. These rules
 - Under `tests-only`, the paths in the git diff decide. One path outside the tests, and the pull request
   waits for you. New tests and SonarQube fixes get a pull request each, so one does not hold up the other.
 - A new test that fails on the current code goes into a pull request that is never merged, and the
-  report lists it as a **suspected bug**.
+  report lists it as a **suspected bug**. When a test fails that the baseline does not explain, the suite runs
+  once more: only a test that fails both times, in a file that the new tests added or changed, is a suspected
+  bug. One that fails once in such a file is unstable, and that attempt is not used. A failing test in
+  a file that was not touched is logged and treated as unstable; CI still has to pass before a merge. A
+  SonarQube fix is refused when a test fails both times, in any file.
 - **Property tests** (`fuzz.enabled`) may only add the expected `.fuzz.test` or `_fuzz.py` files. Only a
   property that fails twice in a row is a suspected bug: it gets a pull request on
   `nightaudit/<sha>-fuzzer` that is never merged, since the repository lacks fast-check or Hypothesis, and

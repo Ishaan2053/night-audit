@@ -2169,6 +2169,236 @@ Docs: `docs/DECISIONS.md`, two sentences.
 
 Done when a restart after `kill -9` stops a Tirion whose working directory is hidden.
 
+## T109 · The cleanup after a crash stops only its own processes
+Kind: agent
+Needs: T108
+Verify: `timeout 1200 pnpm check`
+
+`leftoverTest` in `src/heartbeat/leftovers.ts` counts every process whose directory is in a `nightaudit-*` temp folder as a
+leftover, whoever made the folder, and `stopProcesses` then signals its whole process group. Seen on Dec 22: a drill was
+ended with SIGTERM 3 s after it started because another drill started beside it, and an unrelated `sleep` in
+`/tmp/nightaudit-victim-*` was killed. Two repositories that are audited in the same night can stop each other this way:
+mutmut and `claude` work in such folders, and a child started with `execFile` shares the process group of its run.
+
+- The temp folders that a run works in carry the pid of the process that made them: `nightaudit-<pid>-XXXXXX` in
+  `withTempDir` (`src/adapters/shared.ts`) and `nightaudit-worktree-<pid>-XXXXXX` in `withDetachedWorktree`
+  (`src/git/worktree.ts`). One shared helper makes the name and one reads the pid from it.
+- A process in a temp folder is a leftover only when the folder's name has a pid and no process with that pid is in the
+  process table that was just listed. A folder without a pid, such as those of the drill, the demo and the doctor, is never a
+  reason to stop a process. A reused pid only means that something is left running, which is the safe side.
+- `removeTempDirs` never removes a folder whose pid is alive, whatever its age. The other rules stay: this user, older
+  than an hour.
+- Processes in this repository's `.nightaudit/worktrees/` and a Tirion with a prompt file of this repository are found as now.
+- Unit tests with a fake process table: a process in the folder of a dead pid is stopped; one in the folder of a live pid,
+  one in a folder without a pid, and one in another repository's worktree are left alone; an old folder of a live pid is
+  kept. One test on Linux with a real, harmless child in a `nightaudit-*` folder without a pid: it survives
+  `cleanLeftovers`. Do not weaken `NIGHTAUDIT_KEEP_LEFTOVERS`.
+
+Docs: `docs/DECISIONS.md`, two sentences.
+
+Done when two drills can run side by side and both end with `Drill: PASS`.
+
+## T110 · An old test that fails is not a suspected bug
+Kind: agent
+Needs: T108
+Verify: `timeout 1200 pnpm check`
+
+pathe#14 was a false alarm. Tirion had only added `test/_glob.test.ts`, whose tests passed. Two existing tests in
+`test/glob.spec.ts`, a file it did not touch, passed both baseline runs (`flaky: []`, `failing: []`) and then ran into
+vitest's 5 s limit. `classifyNewTestFailure` in `src/pipeline/guardrails.ts` calls every failure `suspected-bug` when only
+tests changed, and `checkNewTests` in `src/pipeline/fix-checks.ts` runs the suite once.
+
+- When tests fail in `checkNewTests` or `checkIssueFix` that are neither flaky nor failing in the baseline, run the suite
+  once more, inside the commit's budget (`meter.time`), and compare the two runs. Without such a failure there is no second run.
+- `checkNewTests`: a failure is a `suspected-bug` only when the test failed in both runs and its file is one that the
+  diff added or changed. A test in a changed file that failed once is unstable: the attempt is `stopped` with a reason that
+  names it, and no pull request claims a bug.
+- A failing test in a file that the diff did not touch says nothing about the new tests, as no source changed. It is
+  handled like a flaky test of the baseline for the rest of this check, also when the kills are counted, and one log line
+  names it. CI still has to pass before anything merges.
+- `checkIssueFix`: the source did change, so an existing test that fails in both runs still refuses the fix, as now. One that
+  passes in the second run does not.
+- `lost` tests are judged as now. The property tests (`src/pipeline/fuzz.ts`) keep their own rule.
+- Unit tests with fakes for each case, among them the one of pathe#14: a new passing test file and an old, untouched test
+  that fails in both runs gives a `ready` fix, not a suspected bug. A new test that fails twice is still a suspected bug,
+  and the demo and the hostile drill still end as before.
+
+Docs: `docs/GUIDE.md` where it explains suspected bugs, and `docs/DECISIONS.md`, at most three sentences.
+
+Done when pathe#14 would not have been opened, and a new test that really fails still is.
+
+## T111 · SonarQube is asked again about a fixed issue
+Kind: agent
+Needs: T108
+Verify: `timeout 1200 pnpm check`
+
+The report of pathe's scene says `6 found, 0 fixed and confirmed closed by SonarQube`, although SonarQube closed both issues of
+pathe#13. `confirmFixes` in `src/pipeline/confirm.ts` asked 44 s before the analysis of the merge was done, recorded
+`open`, and does not ask again that night because the effect key `<night>:<issue>:confirmed` is done. `src/cli/run.ts` calls it
+again right before the report, but that call finds nothing to ask.
+
+- An answer other than `closed` does not settle an issue: a later call in the same night asks again. `closed` is final.
+  Each recorded answer keeps an effect key of its own (such as `...:confirmed`, then `...:confirmed-2`), the readers of
+  these keys use the newest answer of a night, and ledgers with the old key still work. An answer equal to the last one
+  of the night is not recorded again, so a long night does not fill the ledger.
+- The call before the report in `src/cli/run.ts` first waits for SonarQube's analysis of the newest merge commit of the
+  night that merged a SonarQube fix, with `sonar.waitForAnalysis({ branch: mainBranch }, mergeCommit, 10 minutes)`, and only when
+  an issue of the night is not confirmed yet. A timeout or an error is one log line; then it asks anyway. The calls in the
+  Reporter step do not wait.
+- What goes to **Needs you** stays: only an issue that is still open the night after its fix was merged.
+- Unit tests with a fake SonarQube and clock: `open` then `closed` in one night is reported as closed; `closed` is not asked
+  again; two times `open` is recorded once; a timeout of the wait still asks and never fails the run; an old ledger is read.
+
+Docs: `docs/GUIDE.md` (it says "once per night" in the report section and in Limits) and `docs/DECISIONS.md`, two sentences.
+
+Done when the report of a night like pathe's says that 2 issues are fixed and confirmed closed.
+
+## T112 · The guide says what has been shown
+Kind: agent
+Needs: T108
+Verify: `timeout 1200 pnpm check`
+
+Documentation only; no source changes. `docs/GUIDE.md` and `docs/ACCEPTANCE.md` disagree, and a judge reads both.
+
+- `docs/GUIDE.md`, Limits, says that no run on a real repository has fixed a SonarQube issue. One has: pathe#13 on Dec 22
+  (`docs/ACCEPTANCE.md`, "SonarQube scene on pathe"). Say so with the link, and that it was a two-hour run and not the
+  official one. Keep that no run on a real repository has found a real suspected bug.
+- The guide says that the **Agents** table has one row each for `analyst`, `triage` and `reviewer`. It has four; add
+  `repair-brief`. Correct other places in the guide that name only three agents.
+- Replay section: the pathe window is 45 commits replayed with `--from c885fe6`, since `--from` names the last commit that is
+  already there. Say that the scene of Dec 22 used only the last 5 (`docs/FORKS.md`).
+- Python: say in Limits that the Python adapter has been run on the sample project with real tools, and not yet on a
+  real repository.
+- Check every other statement in the guide's Limits against the code and `docs/ACCEPTANCE.md`, and correct what is no longer
+  true. Do not change recorded results.
+
+Done when no statement in the guide contradicts `docs/ACCEPTANCE.md` or the code.
+
+## T113 · Reports can go to a branch of their own
+Kind: agent
+Needs: T108
+Verify: `timeout 1200 pnpm check`
+
+The report and the run log are pushed straight to `main`. On a protected `main` that fails, so many teams cannot publish them.
+
+- New key `report.branch`, a branch name, by default `mainBranch`. Validate it like `mainBranch`; a name under `nightaudit/` is
+  refused with a reason, since those branches belong to the fixes and may be replaced.
+- `src/report/files.ts` and `src/report/publish.ts`: `reportCommitter` works on that branch. When it is not on the remote yet
+  (`remoteHead` in `src/git/remote.ts`), the first report creates it from the head of `mainBranch`. It is never forced.
+  After a kill or a lost connection, the same report is still committed only once.
+- Links to the report and the run log (`linkTo`) point to that branch. The picture in Slack uses the commit's SHA and stays
+  as it is. `src/pipeline/intake.ts` needs no change: with another branch, `main` has no report commits.
+- The error of a push that a protected branch refuses names `report.branch` as the way out.
+- Unit tests with a local bare repository: the default behaves as before; a missing branch is created and gets the report
+  and then the run log; `main` stays unchanged; a repeated call makes no second commit; the refused names.
+- Add the key to `configTemplate` in `src/init/templates.ts`, the guide's configuration table, the README's sentence about pushing to
+  `main`, and the guide's limit on a protected `main`. `docs/DECISIONS.md`: two sentences, why a branch and not a
+  pull request per night (nobody has to merge anything, and `main` gets no noise).
+
+Done when a repository with a protected `main` gets its report, its run log and working links.
+
+## T114 · Files can be left out of the audit
+Kind: agent
+Needs: T108
+Verify: `timeout 1200 pnpm check`
+
+`scope.include` can only add files. Generated code, vendored code and migrations inside `src/` cannot be left out.
+
+- New key `scope.exclude`, a list of globs, empty by default. A file that matches it is out of scope, also when `scope.include`
+  matches it. The same matching as `include` (`posix.matchesGlob` in `src/config/scope.ts`).
+- `isInScope` and `scopedFiles` take the scope (`include` and `exclude`) instead of the list, and every caller passes both:
+  `src/pipeline/intake.ts`, `src/replay/plan.ts`, `src/replay/replay.ts`, `src/cli/replay.ts` and `src/doctor/supply.ts`. No place may look
+  at `include` alone.
+- Unit tests: exclude wins over include; an empty list changes nothing; a commit that changes only excluded files has no code
+  in scope, in the audit and in `replay --plan`.
+- Add the key to `configTemplate`, the guide's configuration table, and `docs/DECISIONS.md` in one sentence.
+
+Done when an excluded file is never mutated, never handed to Tirion as a file to fix and never counted as in scope.
+
+## T115 · Teams choose which SonarQube issues are fixed
+Kind: agent
+Needs: T108
+Verify: `timeout 1200 pnpm check`
+
+Every SonarQube issue on the changed lines goes to Tirion. A team may not want fixes for minor issues or for one rule.
+
+- New keys: `sonar.minSeverity`, one of `INFO`, `MINOR`, `MAJOR`, `CRITICAL`, `BLOCKER`, by default `INFO` (everything); and
+  `sonar.ignoreRules`, a list of rule keys such as `typescript:S1135`, compared exactly, empty by default.
+- The filter is one pure function used in `analystStage` (`src/pipeline/analyst.ts`), after `sonar.newIssues`. Issues that it leaves
+  out are not given to the agent or to Tirion and are not counted as found. An issue with a severity that is not in the
+  list is kept: never drop what is not understood.
+- Nothing is hidden: the stage's result has the number of issues left out, optional so that old ledgers still work, and the
+  report's "Limits of this report" says for example `3 SonarQube issues left out by sonar.minSeverity or sonar.ignoreRules`.
+- The quality gate, the hotspots and the issues that a failed gate names in a repair are not filtered. The gate still
+  decides what merges; say so in the guide.
+- Unit tests: each severity limit, an ignored rule, an unknown severity, the count in the report, an old ledger without the count.
+- Add both keys to `configTemplate`, the guide's configuration table, and `docs/DECISIONS.md` in two sentences.
+
+Done when a team can leave out minor issues or a rule, and the report says how many were left out.
+
+## T116 · Pull requests reach the right people
+Kind: agent
+Needs: T108
+Verify: `timeout 1200 pnpm check`
+
+Pull requests of Night Audit have no labels, and nobody is asked to look at those that wait for a person.
+
+- New section `pullRequests` with `labels` and `reviewers`, both lists, empty by default. A reviewer is a login or
+  `organization/team`; validate the form of both, since they become arguments of `gh`.
+- Labels are added to every pull request after it was opened: `gh pr edit <number> --add-label <name>`. Reviewers are requested
+  with `--add-reviewer <login>` only when the pull request is left for a person: the Gatekeeper's decision is anything other than
+  a merge, a suspected bug included. A merged pull request asks nobody.
+- Not in `gh pr create`: there a label that does not exist, or a reviewer who is the author, would stop the pull request itself.
+  A failure here is one redacted log line that names the setting. It never parks a commit or changes a merge.
+- Both go through the ledger with effect keys of their own in `PullRequests` (`src/git/github.ts`), such as `<step>:labels`, so that a
+  restart does not repeat them. Adding the same label or reviewer twice does no harm, so an interrupted try may run again.
+- Unit tests with a fake `gh`: the arguments; reviewers only on a pull request that waits; empty lists call nothing; a
+  failure changes no decision; a restart does not repeat a finished one.
+- Add the keys to `configTemplate`, the guide's configuration table (with the notes that labels must exist and that GitHub does not
+  let the author review), and `docs/DECISIONS.md` in two sentences.
+
+Done when a waiting pull request has its labels and asks the configured reviewers, and a wrong name breaks nothing.
+
+## T117 · The night's model and the wait for CI are settings
+Kind: agent
+Needs: T108
+Verify: `timeout 1200 pnpm check`
+
+Tirion's model at night is whatever is saved on the machine, and CI that needs more than 30 minutes always parks a commit.
+
+- New key `tirion.model`, a model name, by default not set: then Tirion's own saved setting counts, as now. When set, `buildArgs` in
+  `src/tirion/run.ts` adds `--build-base-model <name>` (checked in `tirion --help`; `autobuild.sh` uses it too), also when a
+  session is resumed. Validate it like `agents.claudeModel`, so that it cannot look like an option, and allow a `/`.
+- New key `budgets.ciWaitMinutes`, a whole number of 1 or more, by default 30. It replaces the constant `CI_TIMEOUT_MS` in
+  `src/pipeline/analyst.ts` and `src/pipeline/gatekeeper.ts`, for CI and for SonarQube's analysis. The reasons that name the minutes show
+  the configured number.
+- The report's small print names the model of Tirion when it is set (`src/report/provenance.ts`).
+- Unit tests: the arguments with and without a model, also on a resume; a name such as `--yolo` is refused; the wait ends
+  after the configured minutes, in both stages, and the reason names them.
+- Add the keys to `configTemplate` (`tirion.model` as a comment, since it has no default), the guide's configuration table, the places in
+  the guide that say 30 minutes, and `docs/DECISIONS.md` in one sentence. `test/docs/readme.test.ts` finds keys by their defaults, so
+  check there that `tirion.model` is documented too.
+
+Done when a slow CI and a choice of model need a line in `nightaudit.yml` and no change of the code.
+
+## T118 · Slack only when something needs you
+Kind: agent
+Needs: T108
+Verify: `timeout 1200 pnpm check`
+
+A message every morning that says "nothing needs you" is soon muted, and then the one that matters is missed.
+
+- New key `report.slackWhen`, `always` (the default, as now) or `needs-you`. With `needs-you`, a night is posted only when
+  `needsCount(needsYou(report))` is above 0 (`src/report/needs.ts`), or when the report could not be committed, since then nobody would find it.
+- In `publishNight` (`src/report/publish.ts`). A message that is not sent is one log line, `Slack: nothing needs you, no message
+  (report.slackWhen)`, and records no effect, so that a report of the same night that needs somebody later is still posted once.
+- The report and the run log are published as always.
+- Unit tests: both values on a night that needs nobody and one that does; a report that could not be committed; a second publish
+  in the same night after a commit was parked.
+- Add the key to `configTemplate`, the guide's configuration table and its Slack section, and `docs/DECISIONS.md` in one sentence.
+
+Done when a team can choose to hear from Night Audit only on nights that need a person.
+
 ## T20 · Official run, video, submission
 Kind: manual
 

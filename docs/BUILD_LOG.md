@@ -108,3 +108,4 @@ Every ticket below was implemented by Tirion, run headless by `autobuild.sh`.
 | T105 | The card says what made it, and counts only new issues | 2026-12-21 10:03:00 | sess_1477185a29ac7db3 | 1 |
 | T106 | The analyst gets coverage from code, not from a choice | 2026-12-21 11:37:39 | sess_67d6470fd3cb6f56 | 1 |
 | T107 | Unfinished Tirion work is judged by our own checks | 2026-12-22 07:26:35 | sess_1f0284b5e6c71a63 | 1 |
+| T108 | The cleanup after a crash finds Tirion itself | 2026-12-22 07:47:21 | sess_9e9e03c09a457c73 | 1 |

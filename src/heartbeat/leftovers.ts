@@ -1,10 +1,11 @@
 import { readdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, sep } from "node:path";
+import { dirname, isAbsolute, join, sep } from "node:path";
 import type { Clock } from "../clock.ts";
 import type { Git } from "../git/command.ts";
 import { WORKTREE_DIR } from "../git/worktree.ts";
+import { PROMPT_DIR } from "../pipeline/ask-tirion.ts";
 
 /** The prefix of the temp folders of `src/adapters/shared.ts` and `src/git/worktree.ts`. */
 const TEMP_PREFIX = "nightaudit-";
@@ -18,8 +19,10 @@ const POLL_MS = 250;
 export interface Proc {
   pid: number;
   pgid: number;
-  /** The working directory. */
-  cwd: string;
+  /** The working directory. Undefined when it cannot be read: Tirion hides its own. */
+  cwd: string | undefined;
+  /** The command line. Never log it: arguments can hold secrets. */
+  args: readonly string[];
 }
 
 /** The processes of the machine. Injected, so that no test kills a real process. */
@@ -73,12 +76,26 @@ function pgidOf(stat: string): number {
   return Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[2]);
 }
 
+function readCwd(pid: number): string | undefined {
+  try {
+    return cleanCwd(readlinkSync(`/proc/${String(pid)}/cwd`));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Each argument in `/proc/<pid>/cmdline` ends with a NUL byte. */
+function argsOf(cmdline: string): string[] {
+  return (cmdline.endsWith("\0") ? cmdline.slice(0, -1) : cmdline).split("\0");
+}
+
 function readProc(pid: number): Proc[] {
   try {
-    const cwd = cleanCwd(readlinkSync(`/proc/${String(pid)}/cwd`));
-    return [{ pid, pgid: pgidOf(readFileSync(`/proc/${String(pid)}/stat`, "utf8")), cwd }];
+    const pgid = pgidOf(readFileSync(`/proc/${String(pid)}/stat`, "utf8"));
+    const args = argsOf(readFileSync(`/proc/${String(pid)}/cmdline`, "utf8"));
+    return [{ pid, pgid, cwd: readCwd(pid), args }];
   } catch {
-    // Gone since the listing, or a process of another user.
+    // Gone since the listing, or hidden from this user.
     return [];
   }
 }
@@ -106,12 +123,25 @@ function isInside(path: string, dir: string): boolean {
   return path === dir || path.startsWith(`${dir}${sep}`);
 }
 
-/** Inside `.nightaudit/worktrees/`, or inside a `nightaudit-*` temp folder. */
-function leftoverTest(deps: LeftoverDeps): (cwd: string) => boolean {
+/** `--prompt @<file>` with a file inside `prompts`, as `src/tirion/run.ts` starts Tirion. */
+function hasPromptIn(args: readonly string[], prompts: string): boolean {
+  return args.some((arg, index) => {
+    if (args[index - 1] !== "--prompt" || !arg.startsWith("@")) return false;
+    const file = arg.slice(1);
+    return isAbsolute(file) && isInside(realDir(dirname(file)), prompts);
+  });
+}
+
+/**
+ * Works inside `.nightaudit/worktrees/` or a `nightaudit-*` temp folder, or is a Tirion with a prompt
+ * file of this repository.
+ */
+function leftoverTest(deps: LeftoverDeps): (proc: Proc) => boolean {
   const worktrees = realDir(join(deps.repo, WORKTREE_DIR));
+  const prompts = realDir(join(deps.repo, PROMPT_DIR));
   const tmp = deps.tmpDir === undefined ? undefined : realDir(deps.tmpDir);
   const isTemp = (cwd: string): boolean => tmp !== undefined && isInside(cwd, tmp) && cwd.slice(tmp.length + 1).startsWith(TEMP_PREFIX);
-  return (cwd) => isInside(cwd, worktrees) || isTemp(cwd);
+  return ({ cwd, args }) => (cwd !== undefined && (isInside(cwd, worktrees) || isTemp(cwd))) || hasPromptIn(args, prompts);
 }
 
 /** The process groups to stop, without those of this process and its parent. */
@@ -121,7 +151,7 @@ function leftoverGroups(deps: LeftoverDeps, all: readonly Proc[]): Map<number, n
   const ours = new Set(all.filter((proc) => proc.pid === pid || proc.pid === ppid).map(({ pgid }) => pgid));
   const groups = new Map<number, number>();
   for (const proc of all) {
-    if (proc.pid === pid || proc.pid === ppid || !isLeftover(proc.cwd)) continue;
+    if (proc.pid === pid || proc.pid === ppid || !isLeftover(proc)) continue;
     if (ours.has(proc.pgid) || proc.pgid <= 1) {
       deps.log(`left process ${String(proc.pid)} running: its process group is that of this run`);
       continue;

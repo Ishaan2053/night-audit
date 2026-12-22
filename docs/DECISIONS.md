@@ -1,5 +1,12 @@
 # Decisions
 
+## T108: The cleanup after a crash finds Tirion itself
+
+- Tirion hides its working directory (`/proc/<pid>/cwd` cannot be read), so the cleanup after a kill also takes a
+  process for a leftover when its arguments hold `--prompt @<file>` with a file inside `.nightaudit/prompts/` of
+  this repository, which only a Tirion started by Night Audit has. The arguments are only compared and never
+  logged, and the process groups that are never signalled stay the same.
+
 ## T107: Unfinished Tirion work is judged by our own checks
 
 - Tirion ends with `incomplete: recovery_exhausted` when a check that it chose itself still fails, even one that failed

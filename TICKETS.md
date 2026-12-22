@@ -2399,27 +2399,91 @@ A message every morning that says "nothing needs you" is soon muted, and then th
 
 Done when a team can choose to hear from Night Audit only on nights that need a person.
 
-## T20 · Official run, video, submission
+## T119 · A morning report worth reading over coffee
+Kind: agent
+Needs: T108
+Verify: `timeout 1200 pnpm check`
+
+The hackathon judges the morning report as "clear, useful, honest about what went wrong and fun to read", and advises to keep
+it short. Ours starts well and then reads like an audit log: `tests for 03affa9` does not say what is protected now, 15
+briefs say that there was nothing to fix, 54 commits are listed one by one, and a failing test shows the runner's internals.
+All of this comes from the ledger as it is: a report rebuilt from the ledger of Dec 21 must profit too, so a field that an
+older ledger lacks is left out, never guessed. No model writes any of it.
+
+- **Merged** (`pullItem` in `src/report/content.ts`) says what each merge protects, first the subject of the audited commit, then the
+  effect, then the link, such as: `fix(withoutBase): collapse leading slashes (#335)`: 1 change at `src/utils.ts:333` that
+  no test noticed is now caught. [#6](...). For a SonarQube fix: the number of issues, their rule and places. At most three
+  places, then `+N more`. `ReportedPull` gets what it needs from the fix in the ledger (`killed`, `issues`). The reason of the
+  merge and the reviewer's verdict stay in **Evidence**; an objection of the reviewer or a repair is still shown here too.
+- **Scope:** `Commits audited` says how many had code to check, such as `54 (31 human, 23 bot), 15 with code in scope`: those whose
+  intake has a file with changed lines. The headline stays short, but calls merged test pull requests `test pull requests`, not
+  `fixes`; `fixes` is only for SonarQube fixes.
+- **What went wrong**, a new section after **Merged**, short plain lines, only what happened: the run was killed and continued, with
+  both times (from the heartbeats, as `src/heartbeat/run-log.ts` finds them, through `ReportContext`); mutants that Tirion could not
+  kill; for how many commits SonarQube's coverage could not be read (the failed calls in the briefs' `sonarCalls`); agents that fell
+  back to the fixed rules; waits for a plan limit only if the ledger has them. When nothing of this happened the section is left out.
+  What needs a person stays in **Needs you** and is not repeated here.
+- **Less noise:** **Analyst brief** lists only commits with a SonarQube issue or a surviving mutant, and says how many others had
+  nothing to advise on. **Commits** is folded: in Markdown and HTML a `<details>` block with the number in its `<summary>`. The
+  **Agents** table leaves out agents that did not run. Everything stays in the report or the run log; nothing is hidden silently.
+- **Suspected bugs:** the output drops stack lines inside `node_modules` and Node's internals and shows paths relative to the
+  repository instead of the worktree. When only an artefact such as `STACK_TRACE_ERROR` is left as the message, say `the test runner gave
+  no message` instead. Pull request texts (`src/pipeline/pull-text.ts`) use the same function.
+- **The card** (`src/report/card.ts`): under the big number, `of 76 mutants on the changed lines caught by the tests`, with the real
+  number. Update the alt text. `test PRs merged` counts only pull requests of tests; SonarQube fixes are not test PRs.
+- Slack uses the same facts and headline; keep it as short as it is.
+- Text from commits, tools and models stays escaped, redacted and shown as code. Nothing may break out of `<details>`.
+- Unit tests for each point, in Markdown and HTML, with an older ledger without the new fields, a night with a kill, a quiet night and
+  a night without anything wrong. Update the snapshots.
+
+Docs: the README's example sentence and its morning section, the guide's section on the report, and `docs/DECISIONS.md` in at most
+three sentences. Do not touch the files in `reports/`: the operator rebuilds the official report from its ledger.
+
+Done when a stranger can tell from the first screen what is protected now, what went wrong and what they must do.
+
+## T20 · Video and submission
 Kind: manual
 
-Live checks that became possible after T55. Skip what was not merged. Run them from the second clone, with `autobuild.sh` stopped.
+What is left for the owner. Deadline: Wed Dec 23, 2026, 11:59 PM IST. Everything here can be done without T109–T119, so a
+ticket that is parked does not hold up the submission.
 
-- [ ] One real Slack message with blocks and the report card (T60, T62).
-- [ ] `nightaudit demo`, once with an empty cache and once again, with the times (T66). `npx github:Ishaan2053/night-audit --version` in an empty folder (T67). Start the workflow `action-demo` on GitHub (T68).
-- [ ] The live tests for Mocha and node:test (T72, T73).
-- [ ] Set up the pathe fork (T93): `scripts/setup-forks.sh --only pathe`, then fill its row in `docs/FORKS.md`.
-- [ ] Rehearsal of 2 hours or more on the pathe fork, with one `kill -9`: `nightaudit run --hours 3`, then `nightaudit replay --upstream upstream/main --from c885fe6adf89b7e54b445a219d54f7602ca92e84 --count 45 --interval 4m`. Expected: SonarQube reports `typescript:S8786` on the changed lines of `1492827` and `55a21be`, the analyst agent reads them and Tirion opens fix pull requests with the gate result. This is the video's SonarQube scene; if SonarQube reports nothing there, write that down.
-- [ ] Then the 6-hour rehearsal on ufo. Write the results of both into `docs/ACCEPTANCE.md`. Humanize is left out: nothing in its history raises a SonarQube issue.
-- [ ] Self-audit from the second clone: `node src/cli/index.ts run --since 554bb25 --hours 7`. It merges pull requests that change only tests.
+Done, with the record in `docs/ACCEPTANCE.md` unless named otherwise:
 
-Official run, night of Monday Dec 21:
+- [x] Official run: night of Dec 21 on ufo, 8 h 0 min, no restart, no gap, nobody at the machine, 5 pull requests merged. This is the
+      qualifying run; no other run is needed.
+- [x] SonarQube scene on pathe, Dec 22: a `kill -9` during the fix, a restart, 2 issues fixed in pathe#13 and closed by SonarQube.
+- [x] `nightaudit demo` through `npx`, with an empty cache and again. Slack message with the card.
+- [x] The pathe fork is set up (`docs/FORKS.md`). Humanize is left out: nothing in its history raises a SonarQube issue.
 
-- [ ] Sleep is off, WSL stays alive, nothing else runs. `nightaudit doctor --probe --hours 8` in the ufo fork has no FAIL. Choose the interval with `nightaudit replay --plan`: only about 6 of the 53 upstream commits leave surviving mutants, so feed as many as the rehearsals could keep up with.
-- [ ] In the ufo fork, start `nightaudit run --hours 8` first, then in a second terminal `nightaudit replay --count 53 --interval 8m`, with the count and interval that the rehearsals confirmed. If commits are used up by rehearsals, do `scripts/reset-forks.sh --yes --only ufo` before the run. Hands off for the whole run.
-- [ ] Fuzzing stays off. Run humanize or night-audit on another night, not at the same time.
+Not done and not needed. Do not claim these in the video or the form: a self-audit of this repository since `554bb25`, a run on a
+real Python repository, the live tests for Mocha and node:test, the workflow `Action demo`, a trace in Future AGI (waitlist).
 
-Submission:
+After the build has stopped:
 
-- [ ] Copy the report and the run log of the official run into `reports/` here. `GH_HOST=github.com pnpm evidence`, then commit. The quality gate is Passed on `main` of `night-audit`.
-- [ ] Record the video (3 minutes or less) following `docs/DEMO.md`. Reset the fork again if a retake needs it.
-- [ ] Submit on the WeMakeDevs project page: repo, SonarQube project link, run log, video. Before Dec 23, 11:59 PM IST.
+- [ ] `./autobuild.sh --list`: note what is parked. CI is green and the quality gate has passed on `main`.
+- [ ] Update the run clone (`~/code/night-audit-run`) to `main` and install. Run `scripts/pull-the-plug.sh` and
+      `nightaudit drill --hostile` once, one after the other; both end with `Drill: PASS`.
+- [ ] If T119 is merged, rebuild the official report in `~/code/forks/ufo` with `nightaudit report --date 2026-12-20`; it reads the
+      ledger of the night and marks the report `(rebuilt)`. Compare the numbers with `reports/2026-12-20.md`: they must be the same. Copy the
+      `.md`, `.html` and `.png` into `reports/`. The run log is never rebuilt or edited.
+- [ ] Copy `reports/runlog-2026-12-20.md` unchanged to `runs/`, where the organisers ask for the log, and point the run log links of
+      the README and `docs/SUBMISSION.md` there.
+- [ ] `GH_HOST=github.com pnpm evidence`, since `docs/EVIDENCE.md` stops at 95 pull requests. Commit and push all of this, then check CI
+      and the gate again.
+
+Video, 3 minutes or less, following `docs/DEMO.md`:
+
+- [ ] It shows Tirion building with SonarQube checks, the agents at work, the pull-the-plug test and the morning report. Say that
+      the commits are replayed, that the drill uses fakes for GitHub, SonarQube and Tirion, and that the 8 hours were
+      unattended but mostly waiting (17 minutes of work).
+- [ ] Do not reset the ufo or pathe fork before the video is final.
+- [ ] Public or unlisted, checked in a private window. No secret on screen.
+
+Submission, https://www.wemakedevs.org/hackathons/nightshift/submit :
+
+- [ ] Bring the draft `.autobuild/submission-draft.md` up to date first. It says that no SonarQube fix was merged on a real repository, but
+      pathe#13 was; its number of tickets is old; and its answer on `recovery_exhausted` is from before T107.
+- [ ] Repository, SonarQube project, run log in `runs/`, video, morning report, and the feedback on Tirion and Omega.
+- [ ] The README's section "AI tools used" lists everything that was used.
+- [ ] Optional: posts on X and LinkedIn that tag Sonar, Future AGI and WeMakeDevs and name the Night Shift hackathon, before the deadline.
+- [ ] Submit, open the entry once more and check every link. Then tick the boxes in `docs/SUBMISSION.md`.

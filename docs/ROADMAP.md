@@ -167,7 +167,7 @@ Then, by the owner's choice instead of the pathe rehearsal: T102 makes a timeout
 machine's load, T103 redesigns the morning card and trims the Slack message, T104 gives the README a first
 screen and moves the reference into `docs/GUIDE.md`. A one-hour pathe run afterwards checks T99 and the new card live.
 
-# Tuesday Dec 22: T109–T118
+# Tuesday Dec 22: T109–T119
 
 An audit of the finished project found three bugs, statements in the guide that are no longer true, and settings that a
 real team would miss. The owner chose to ticket all of them after the freeze. The bugs come first, so that the build can
@@ -178,6 +178,7 @@ stop after any ticket.
 | T109–T111 bugs | The cleanup after a crash stopped processes of another run; old tests that time out were reported as suspected bugs (pathe#14); fixed SonarQube issues were reported as not confirmed (pathe#13) |
 | T112 guide | It said that no real run had fixed a SonarQube issue |
 | T113–T118 settings | Reports on a branch of their own for a protected `main`, `scope.exclude`, which SonarQube issues are fixed, labels and reviewers, Tirion's model and the wait for CI, Slack only when something needs a person |
+| T119 report | What each merge protects, what went wrong, less noise. The official report is rebuilt from its ledger afterwards |
 
 Until T109 is merged, only one Night Audit command may run at a time on a machine. The official run stays the one of
-Dec 21, made before these changes. Every new setting keeps today's behaviour by default.
+Dec 21, made before these changes. Every new setting keeps today's behaviour by default. T20 now lists only what is left: the evidence, the video and the submission.

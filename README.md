@@ -43,24 +43,19 @@ More proof: [acceptance results](docs/ACCEPTANCE.md) · [how each ticket was bui
 Each night is a checkpointed Omega workflow, with one step per commit and stage.
 
 ```mermaid
-flowchart TB
-  main[("Commits merged to main")] --> intake
-  subgraph night["Omega workflow, for each commit"]
-    direction TB
-    intake["<b>Intake</b><br/>finds the commit's lines"] --> analyst["<b>Analyst</b><br/>collects issues on those lines"]
-    analyst --> mutator["<b>Mutator</b><br/>breaks those lines: do tests notice?"]
-    mutator --> fixer["<b>Fixer</b><br/>gets tests and fixes written, checks the diff"]
-    fixer --> gate["<b>Gatekeeper</b><br/>opens the PR, waits, applies the policy"]
-  end
-  sonar{"SonarQube"} -- issues --> analyst
-  stryker{"StrykerJS or mutmut"} -- surviving mutants --> mutator
-  tirion{"Tirion"} -- tests and fixes --> fixer
-  checks{"GitHub CI and SonarQube quality gate"} -- pass or fail --> gate
-  gate -- "red: one repair" --> tirion
-  gate -- "green, policy allows" --> merged(["Merged"])
-  gate -- "anything else" --> waits(["Waits for you, with a reason"])
-  merged --> reporter["<b>Reporter</b><br/>morning report"]
-  waits --> reporter
+flowchart LR
+  intake["<b>Intake</b><br/>new commits<br/>on main<br/><i>git</i>"]
+  analyst["<b>Analyst</b><br/>issues on the<br/>changed lines<br/><i>SonarQube</i>"]
+  mutator["<b>Mutator</b><br/>breaks the lines:<br/>do tests notice?<br/><i>StrykerJS, mutmut</i>"]
+  fixer["<b>Fixer</b><br/>writes tests and fixes,<br/>code checks the diff<br/><i>Tirion</i>"]
+  gate{"<b>Gatekeeper</b><br/>CI and<br/>quality gate<br/><i>GitHub, SonarQube</i>"}
+  merged(["Merged"])
+  waits(["Waits for you"])
+  reporter["<b>Reporter</b><br/>morning<br/>report"]
+  intake --> analyst --> mutator --> fixer --> gate
+  gate -- "red: one repair" --> fixer
+  gate -- "green and<br/>policy allows" --> merged --> reporter
+  gate -- "anything else" --> waits --> reporter
 ```
 
 **Agents advise, fixed code decides.** Four Omega agents may ask a model for advice. They are off unless

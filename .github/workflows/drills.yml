@@ -1,0 +1,53 @@
+name: Drills
+
+# Kills real runs with SIGKILL and lets a fake Tirion cheat, on both supported systems.
+# No secret, account or model is needed: GitHub, SonarQube and Tirion are fakes.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "30 20 * * 0" # weekly, Monday 02:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: drills-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  drill:
+    name: drill (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash # with pipefail, so `tee` cannot hide a failed drill
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Pull the plug
+        run: node src/cli/index.ts drill | tee "$RUNNER_TEMP/plug.txt"
+      - name: Hostile Tirion
+        if: ${{ !cancelled() }}
+        run: node src/cli/index.ts drill --hostile | tee "$RUNNER_TEMP/hostile.txt"
+      - name: Job summary
+        if: ${{ !cancelled() }}
+        run: |
+          for drill in plug hostile; do
+            [ -f "$RUNNER_TEMP/$drill.txt" ] || continue
+            { echo "### Drill: $drill"; echo '```text'; cat "$RUNNER_TEMP/$drill.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done

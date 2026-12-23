@@ -5,6 +5,7 @@ The reference for [Night Audit](../README.md): what the README keeps short is he
 - [What it does](#what-it-does)
 - [Six stages, four agents in detail](#six-stages-four-agents-in-detail)
 - [The demo](#the-demo) and the [GitHub Action](#github-action)
+- [Commands](#commands)
 - [Running a night](#running-a-night)
 - [Doctor](#doctor)
 - [Every night](#every-night)
@@ -133,6 +134,36 @@ This runs the demo only, on a GitHub runner and with no secret. The report appea
 the artifact `nightaudit-demo`. The workflow `Action demo` in this repository starts it by hand. It does not
 run the nightly audit.
 
+## Commands
+
+| Command | What it does |
+|---|---|
+| `nightaudit init` | writes the config, the SonarQube properties and a CI workflow |
+| `nightaudit demo [--dir <dir>] [--open]` | audits a small sample repository; needs no accounts. See [the demo](#the-demo) |
+| `nightaudit run [--hours N] [--since <sha>] [--fresh]` | audits the queue; `--since` adds every commit of `main` after the given one; after a kill, the same `--hours` keep the planned end, unless `--fresh` is given |
+| `nightaudit doctor [--probe] [--hours N]` | checks the config, secrets, Node, git, gh, Tirion, the language's tool, disk, memory, the ledger and whether a run is alive, then reads GitHub and SonarQube, asks Tirion about its provider and, on a demo fork, counts the commits left to replay; exit 1 on a failure, 2 on a wrong option. See [Doctor](#doctor) |
+| `nightaudit status` | shows whether a run is alive, its last heartbeat, the step in progress, the queue and what was parked |
+| `nightaudit retry <sha>` | puts a parked commit back in the queue; the next `run` audits it. At least 7 characters of the SHA |
+| `nightaudit retry --machine` | the same for every commit that was parked because the machine or a service failed |
+| `nightaudit report [--date YYYY-MM-DD]` | writes the report files again; publishes nothing |
+| `nightaudit replay` | feeds upstream commits to a fork, see [Replay mode](#replay-mode-in-detail) |
+| `nightaudit replay --plan` | shows which upstream commits are left and which will be skipped; changes nothing |
+| `nightaudit drill [--repo <dir>]` | runs the [pull-the-plug drill](#the-pull-the-plug-drill) |
+| `nightaudit drill --hostile` | shows that the guardrails hold when Tirion cheats |
+| `nightaudit schedule install --at 23:00 --hours 7` | starts a run every night, see [Every night](#every-night) |
+| `nightaudit schedule status` | shows the schedule, the last night and whether cron runs |
+| `nightaudit schedule remove` | removes the schedule |
+| `nightaudit schedule tick` | what cron calls every 15 minutes; starts or continues the night when it is due |
+| `nightaudit workflow --diagram [--commits N]` | prints the Omega workflow of a batch as Mermaid |
+
+Three ways to run them:
+
+- **npx**, without a clone: `npx github:Ishaan2053/night-audit <command>`. npm fetches the repository from GitHub
+  and builds it once into its cache; nothing is published to the npm registry. `schedule install` refuses to run
+  from that cache, because npm can delete it; use a clone for that.
+- **The package of a [release](https://github.com/Ishaan2053/night-audit/releases)**, installed with `npm install -g`.
+- **A clone**, which needs no build step: `node src/cli/index.ts` runs the TypeScript in `src/` directly.
+
 ## Running a night
 
 The steps before the first run are in the README's [Quick start](../README.md#quick-start).
@@ -160,8 +191,7 @@ nightaudit run --since <sha> # every commit of main after this one, such as thos
   publishes the report and ends. `--fresh` plans new hours from now, and so do other `--hours`.
 - It works in `.nightaudit/`, not in your checkout, so add `.nightaudit/` to `.gitignore`. What it cannot
   finish is parked, with the reason in the report.
-- To start it every night, see [Every night](#every-night). Every command is in the README's
-  [command table](../README.md#quick-start).
+- To start it every night, see [Every night](#every-night). Every command is in [Commands](#commands).
 
 ## Doctor
 

@@ -2,156 +2,154 @@
 
 **Your agents ship all day. This checks their work all night.**
 
-Night Audit is a CLI that audits each commit merged to `main` overnight, with SonarQube and mutation testing,
-lets Tirion write the missing tests and fixes, and merges only what passes CI and the SonarQube quality gate.
+[![CI](https://github.com/Ishaan2053/night-audit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Ishaan2053/night-audit/actions/workflows/ci.yml)
+[![Drills](https://github.com/Ishaan2053/night-audit/actions/workflows/drills.yml/badge.svg?branch=main)](https://github.com/Ishaan2053/night-audit/actions/workflows/drills.yml)
+[![Quality gate](https://sonarcloud.io/api/project_badges/measure?project=Ishaan2053_night-audit&metric=alert_status)](https://sonarcloud.io/project/overview?id=Ishaan2053_night-audit)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=Ishaan2053_night-audit&metric=coverage)](https://sonarcloud.io/project/overview?id=Ishaan2053_night-audit)
+[![Release](https://img.shields.io/github/v/release/Ishaan2053/night-audit)](https://github.com/Ishaan2053/night-audit/releases)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 
-[![The card of the official run on Ishaan2053/ufo: nothing needs you; the tests caught 80% of mutants before the night and 99% after; 54 commits audited, 5 test pull requests merged.](reports/2026-12-20.png)](reports/2026-12-20.md)
+Night Audit is a CLI that audits each commit merged to `main` overnight, with SonarQube and mutation testing.
+Tirion writes the missing tests and fixes, and only what passes CI and the SonarQube quality gate merges.
 
-**The official run**, 8 hours on a fork of [unjs/ufo](https://github.com/unjs/ufo), night of 2026-12-20
-([recorded in ACCEPTANCE.md](docs/ACCEPTANCE.md#official-run-t20)):
+**Watch the video (3 min):** https://youtu.be/s9qFLoJVBQs
 
-- **It ran all night:** [the run log](runs/runlog-2026-12-20.md) shows 8 h 0 min, 0 restarts and 0 gaps
-  longer than 3 minutes, for 54 commits audited.
-- **It merged real tests:** [5 merged test pull requests on the ufo fork](https://github.com/Ishaan2053/ufo/pulls?q=is%3Apr+is%3Amerged),
-  written by Tirion, killing 14 surviving mutants.
-- **SonarQube had the last word:** each merged only after CI and a passed quality gate of the
-  [SonarQube project](https://sonarcloud.io/project/overview?id=ishaan2053_ufo).
-
-The fork's commits are replayed upstream history, not new work ([Replay mode disclosure](#replay-mode-disclosure)).
-Built for the WeMakeDevs Night Shift hackathon.
-
-**Try it** with no account and no config:
+**Try it** in about a minute, with no account and no config:
 
 ```sh
 npx github:Ishaan2053/night-audit demo
 ```
 
 Git, the Omega workflow, the ledger, StrykerJS and the sample's tests are real; Tirion's answers, GitHub and
-SonarQube are canned. More in [the demo](docs/GUIDE.md#the-demo).
+SonarQube are canned ([the demo](docs/GUIDE.md#the-demo)).
 
-**Contents:** [Six stages, four agents](#six-stages-four-agents) · [Install](#install) ·
-[Quick start](#quick-start) · [Merge policies and guardrails](#merge-policies-and-guardrails) ·
-[What you get in the morning](#what-you-get-in-the-morning) · [Replay mode disclosure](#replay-mode-disclosure) ·
-[AI tools used](#ai-tools-used) · [Guide](docs/GUIDE.md)
+## The official run
 
-**Reference in [docs/GUIDE.md](docs/GUIDE.md):** [What it does](docs/GUIDE.md#what-it-does) ·
-[Doctor](docs/GUIDE.md#doctor) · [Every night](docs/GUIDE.md#every-night) ·
-[Configuration](docs/GUIDE.md#configuration) · [Traces](docs/GUIDE.md#traces) ·
-[Evaluating the agents](docs/GUIDE.md#evaluating-the-agents) · [The pull-the-plug drill](docs/GUIDE.md#the-pull-the-plug-drill) ·
-[Windows (WSL2)](docs/GUIDE.md#windows-wsl2) · [Limits](docs/GUIDE.md#limits) ·
-[Auditing this repository](docs/GUIDE.md#auditing-this-repository) · [Development](docs/GUIDE.md#development)
+[![The card of the official run on Ishaan2053/ufo: nothing needs you; the tests caught 80% of mutants before the night and 99% after; 54 commits audited, 5 test pull requests merged.](reports/2026-12-20.png)](reports/2026-12-20.md)
 
-**More evidence:** [SonarQube projects](https://sonarcloud.io/organizations/ishaan2053/projects) ·
-[Acceptance results](docs/ACCEPTANCE.md) · [Demo forks](docs/FORKS.md) · [Decisions](docs/DECISIONS.md) ·
-[Build log](docs/BUILD_LOG.md) · [Evidence](docs/EVIDENCE.md) · an earlier
-[two-hour rehearsal report](https://github.com/Ishaan2053/ufo/blob/main/reports/2026-12-17.md)
-([recorded](docs/ACCEPTANCE.md#two-hours-on-ufo): 31 commits audited, 18 mutants, 1 survivor, 16 model calls).
+8 hours on a fork of [unjs/ufo](https://github.com/unjs/ufo), the night of 2026-12-20:
+
+- **It ran all night:** 54 commits audited in 8 h 0 min, with 0 restarts ([run log](runs/runlog-2026-12-20.md)).
+- **It merged real tests:** [5 pull requests](https://github.com/Ishaan2053/ufo/pulls?q=is%3Apr+is%3Amerged) written by
+  Tirion, killing 14 surviving mutants.
+- **SonarQube had the last word:** each merged only after CI and a passed quality gate
+  ([project](https://sonarcloud.io/project/overview?id=ishaan2053_ufo)).
+
+The fork's commits are replayed upstream history, not new work ([disclosure](#replay-mode-disclosure)).
+More proof: [acceptance results](docs/ACCEPTANCE.md) · [how each ticket was built](docs/EVIDENCE.md).
 
 ## Six stages, four agents
 
-Each night is a checkpointed Omega workflow with one step per commit and stage. Six stages:
+Each night is a checkpointed Omega workflow, with one step per commit and stage.
 
-| Stage | Job | Works with |
+```mermaid
+flowchart TB
+  main[("Commits merged to main")] --> intake
+  subgraph night["Omega workflow, for each commit"]
+    direction TB
+    intake["<b>Intake</b><br/>finds the commit's lines"] --> analyst["<b>Analyst</b><br/>collects issues on those lines"]
+    analyst --> mutator["<b>Mutator</b><br/>breaks those lines: do tests notice?"]
+    mutator --> fixer["<b>Fixer</b><br/>gets tests and fixes written, checks the diff"]
+    fixer --> gate["<b>Gatekeeper</b><br/>opens the PR, waits, applies the policy"]
+  end
+  sonar{"SonarQube"} -- issues --> analyst
+  stryker{"StrykerJS or mutmut"} -- surviving mutants --> mutator
+  tirion{"Tirion"} -- tests and fixes --> fixer
+  checks{"GitHub CI and SonarQube quality gate"} -- pass or fail --> gate
+  gate -- "red: one repair" --> tirion
+  gate -- "green, policy allows" --> merged(["Merged"])
+  gate -- "anything else" --> waits(["Waits for you, with a reason"])
+  merged --> reporter["<b>Reporter</b><br/>morning report"]
+  waits --> reporter
+```
+
+**Agents advise, fixed code decides.** Four Omega agents may ask a model for advice. They are off unless
+`agents.model: claude-plan`, and when a model fails, the fixed rules go on alone.
+
+| Agent | May decide | May not decide |
 |---|---|---|
-| Intake | Lists the commits on `main` since the last audited one and finds their lines in the current `main` | git |
-| Analyst | Collects the SonarQube issues on those lines | SonarQube |
-| Mutator | Runs the tests twice to find unstable ones, then mutates the changed lines | StrykerJS or mutmut |
-| Fixer | Writes tests and fixes on a branch of its own; code then checks what it changed | Tirion, started through Omega |
-| Gatekeeper | Opens the pull request, waits for CI and the quality gate, applies the merge policy | GitHub, SonarQube |
-| Reporter | Sums up each batch; at the end of the run the morning report is published | git, Slack |
+| Analyst brief (`analyst`) | The order of the issues and an approach | Which issues are fixed |
+| Mutant triage (`triage`) | The order of the surviving mutants, which are likely equivalent | To hide or drop a survivor |
+| Reviewer (`reviewer`) | To object to a finished fix and send it back to Tirion once | To block or allow a merge |
+| Repair brief (`repair-brief`) | The likely cause of a red check and up to five steps | Whether a repair happens |
 
-Four Omega agents ask a model for advice, and only those four. They are off unless `agents.model: claude-plan`:
+None of them can change which lines may be edited or what merges.
+More: [Six stages, four agents in detail](docs/GUIDE.md#six-stages-four-agents-in-detail).
 
-| Agent | May decide | May not decide | File |
-|---|---|---|---|
-| Analyst brief (`analyst`) | The order of the issues, why each matters and an approach | Which issues are fixed, which lines may change | `src/agents/analyst-brief.ts` |
-| Mutant triage (`triage`) | The order of the surviving mutants, what each may break, which are likely equivalent | To hide or drop a survivor, which lines may change | `src/agents/triage.ts` |
-| Reviewer (`reviewer`) | Approve, object or be unsure about a finished fix; with an objection, send it back to Tirion once | To block or allow a merge, to relax a rule | `src/review/reviewer.ts` |
-| Repair brief (`repair-brief`) | After red CI or a failed gate: the likely cause and up to five steps | Whether a repair happens, which lines may change, what merges | `src/agents/repair-brief.ts` |
+### Pull the plug
 
-The decisions that matter are fixed code: which lines may change and what merges. The same commit, tests and
-quality gate give the same merge, whatever a model says. When a model fails, the fixed rules decide. The
-ledger (`.nightaudit/ledger.jsonl`) gives each external effect a key, so a killed run repeats none.
-Details, the Omega guardrail and what each tool does: [Six stages, four agents in detail](docs/GUIDE.md#six-stages-four-agents-in-detail).
+A killed run continues where it stopped and repeats nothing. The ledger notes each external effect before and
+after it happens, and looks up whatever was cut off in between:
+
+```mermaid
+sequenceDiagram
+  participant N as Night Audit
+  participant L as Ledger on disk
+  participant G as GitHub
+  N->>L: opening the pull request: started
+  N->>G: open the pull request
+  Note over N: kill -9
+  N->>L: restart: what is unfinished?
+  L-->>N: the pull request, no result yet
+  N->>G: does it exist already?
+  G-->>N: yes
+  N->>L: done, no second pull request
+```
+
+[The drill](docs/GUIDE.md#the-pull-the-plug-drill) does this with a real `SIGKILL`, and CI runs it on Linux and
+macOS: `npx github:Ishaan2053/night-audit drill`.
 
 ## Install
 
-You need Linux or macOS (Windows: see [WSL2](docs/GUIDE.md#windows-wsl2)) and:
-
-- Node.js 22.18 or newer, pnpm and git
-- [`gh`](https://cli.github.com) and `tirion`, both signed in
-- a SonarQube Cloud project for the repository, with automatic analysis switched off
-- for Python repositories, and for the tests of this one: `python3` 3.10 or newer (on Debian and Ubuntu
-  with `python3-venv`)
-
-To try it without a clone, run any command through npx. npm fetches the repository from GitHub and builds
-it once into its cache (nothing is published to the npm registry):
-
-```sh
-npx github:Ishaan2053/night-audit --help
-npx github:Ishaan2053/night-audit drill
-```
-
-`schedule install` refuses to run from the npx cache, which npm can delete; use a clone for that. A clone
-needs no build step: it runs the TypeScript in `src/` directly.
+You need Linux or macOS ([Windows: WSL2](docs/GUIDE.md#windows-wsl2)), Node.js 22.18 or newer, pnpm, git,
+[`gh`](https://cli.github.com) and `tirion`, both signed in, and a SonarQube Cloud project with automatic analysis
+switched off. Python repositories, and the tests of this one, also need `python3` 3.10 or newer with `venv`.
 
 ```sh
 git clone https://github.com/Ishaan2053/night-audit.git
 cd night-audit
 pnpm install --registry=https://registry.npmjs.org/
-node src/cli/index.ts --help        # there is no build step
-```
-
-Omega comes with the dependencies. The examples below use this alias, set in the same directory:
-
-```sh
 alias nightaudit="node $PWD/src/cli/index.ts"
 ```
 
+There is no build step. Other ways, npx and the release package: [Commands](docs/GUIDE.md#commands).
+
 ## Quick start
 
-1. In the root of the repository to audit, run `nightaudit init`. It detects the language and test runner and
-   writes `nightaudit.yml`, `sonar-project.properties` and a CI workflow that runs the tests with coverage and
-   the SonarQube scan. Existing files are never changed. Check the SonarQube organization and project key:
-   upper and lower case matter. All keys: [Configuration](docs/GUIDE.md#configuration).
-2. Add `SONAR_TOKEN` as a GitHub Actions secret, then commit and push the files to `main`. CI must run
-   the scan on `main` and on pull requests.
-3. Set the secrets. They are read from the environment only:
+1. In the repository to audit, run `nightaudit init`. It writes `nightaudit.yml`, `sonar-project.properties` and a
+   CI workflow, and never changes existing files. Check the SonarQube organization and project key: upper and
+   lower case matter.
+2. Add `SONAR_TOKEN` as a GitHub Actions secret, add `.nightaudit/` to `.gitignore`, then commit and push to `main`.
+3. Set the secrets in your environment; they are read from nowhere else:
 
    | Variable | Needed for |
    |---|---|
    | `SONAR_TOKEN` | reading issues and the quality gate |
    | `GITHUB_TOKEN` | `gh`, unless it is signed in another way |
    | `NIGHTAUDIT_SLACK_WEBHOOK` | the Slack message; optional |
-   | `FI_API_KEY` and `FI_SECRET_KEY` | sending Omega traces to Future AGI; optional |
+   | `FI_API_KEY` and `FI_SECRET_KEY` | sending Omega traces to Future AGI; optional, off without both |
 
-   Without both `FI_` keys, no trace is sent anywhere.
-4. Check the machine and the repository with `nightaudit doctor` ([Doctor](docs/GUIDE.md#doctor)).
-5. Run it: `nightaudit run`, or `nightaudit run --hours 7` to look for new commits every five minutes until
-   the time is up. The first run audits only the newest commit of `main`; `--since <sha>` audits every commit
-   after that one. Add `.nightaudit/` to `.gitignore`. After a kill, start it again: it continues at the step
-   that was interrupted. More in [Running a night](docs/GUIDE.md#running-a-night); to start it every night,
-   see [Every night](docs/GUIDE.md#every-night).
+4. Check everything with `nightaudit doctor`.
+5. Start it with `nightaudit run --hours 7`. The first run audits only the newest commit; `--since <sha>` audits
+   every commit after that one. After a kill, run the same command again.
 
 | Command | What it does |
 |---|---|
-| `nightaudit init` | writes the config, the SonarQube properties and a CI workflow |
-| `nightaudit demo [--dir <dir>] [--open]` | audits a small sample repository; needs no accounts. See [the demo](docs/GUIDE.md#the-demo) |
-| `nightaudit run [--hours N] [--since <sha>] [--fresh]` | audits the queue; `--since` adds every commit of `main` after the given one; after a kill, the same `--hours` keep the planned end, unless `--fresh` is given |
-| `nightaudit doctor [--probe] [--hours N]` | checks the config, secrets, Node, git, gh, Tirion, the language's tool, disk, memory, the ledger and whether a run is alive, then reads GitHub and SonarQube, asks Tirion about its provider and, on a demo fork, counts the commits left to replay; exit 1 on a failure, 2 on a wrong option. See [Doctor](docs/GUIDE.md#doctor) |
-| `nightaudit status` | shows whether a run is alive, its last heartbeat, the step in progress, the queue and what was parked |
-| `nightaudit retry <sha>` | puts a parked commit back in the queue; the next `run` audits it. At least 7 characters of the SHA |
-| `nightaudit retry --machine` | the same for every commit that was parked because the machine or a service failed |
-| `nightaudit report [--date YYYY-MM-DD]` | writes the report files again; publishes nothing |
-| `nightaudit replay` | feeds upstream commits to a fork, see [Replay mode disclosure](#replay-mode-disclosure) |
-| `nightaudit replay --plan` | shows which upstream commits are left and which will be skipped; changes nothing |
-| `nightaudit drill [--repo <dir>]` | runs the [pull-the-plug drill](docs/GUIDE.md#the-pull-the-plug-drill) |
-| `nightaudit drill --hostile` | shows that the guardrails hold when Tirion cheats |
-| `nightaudit schedule install --at 23:00 --hours 7` | starts a run every night, see [Every night](docs/GUIDE.md#every-night) |
-| `nightaudit schedule status` | shows the schedule, the last night and whether cron runs |
-| `nightaudit schedule remove` | removes the schedule |
-| `nightaudit schedule tick` | what cron calls every 15 minutes; starts or continues the night when it is due |
-| `nightaudit workflow --diagram [--commits N]` | prints the Omega workflow of a batch as Mermaid |
+| `nightaudit init` | writes the config and a CI workflow |
+| `nightaudit demo` | audits a small sample repository; needs no accounts |
+| `nightaudit doctor` | checks the machine, the secrets, GitHub, SonarQube and Tirion |
+| `nightaudit run` | audits the queue |
+| `nightaudit status` | shows the run, the queue and what was parked |
+| `nightaudit retry` | puts a parked commit back in the queue |
+| `nightaudit report` | writes the report files again |
+| `nightaudit schedule` | starts a run [every night](docs/GUIDE.md#every-night) |
+| `nightaudit drill` | kills a run and checks that nothing is lost or repeated |
+| `nightaudit replay` | feeds upstream commits to a demo fork |
+| `nightaudit workflow` | prints the Omega workflow as Mermaid |
+
+In the guide: [every option](docs/GUIDE.md#commands) · [configuration](docs/GUIDE.md#configuration) ·
+[running a night](docs/GUIDE.md#running-a-night) · [limits](docs/GUIDE.md#limits) ·
+[development](docs/GUIDE.md#development).
 
 ## Merge policies and guardrails
 
@@ -163,54 +161,44 @@ alias nightaudit="node $PWD/src/cli/index.ts"
 
 Every policy needs green CI **and** a passed SonarQube quality gate. These rules are code, not prompts:
 
-- At least one check must really run and pass; with `requiredChecks`, only checks of those job names count.
-- Under `tests-only`, the paths in the git diff decide: one path outside the tests, and the pull request waits.
-- A new test that fails on the current code goes into a pull request that is never merged: a **suspected bug**.
-- New tests are kept only if they kill a mutant. **Existing tests are append-only**: a changed, moved or removed
-  line, or a new `.skip`, `.only` or mock, parks the commit without a pull request.
+- One changed path outside the tests, and a `tests-only` pull request waits for you.
+- New tests are kept only if they kill a mutant. **Existing tests are append-only**: a changed or removed line, or
+  a new `.skip`, `.only` or mock, parks the commit.
+- A new test that fails on the current code is a **suspected bug**: its pull request is never merged by itself.
 - A SonarQube fix may change only lines of the audited commit.
-- The reviewer's verdict is shown, but no policy reads it. A red pull request gets one repair by Tirion
-  (`repair: false` turns it off).
-- Tirion does not get the GitHub, SonarQube or Slack secrets. Nobody is asked anything during a run: what is
-  refused or uncertain is parked with a reason.
+- Tirion never gets the GitHub, SonarQube or Slack secrets.
 
-With every policy, also `none`, Night Audit pushes its report and its run log straight to `main`; if yours is
-protected, set `report.branch` to a branch of their own, which Night Audit creates. Every rule, the waits for plan limits and the retries: [Merge policies and guardrails in detail](docs/GUIDE.md#merge-policies-and-guardrails-in-detail).
+With every policy, Night Audit pushes its report and run log straight to `main`; if yours is protected, set
+`report.branch`. Every rule:
+[Merge policies and guardrails in detail](docs/GUIDE.md#merge-policies-and-guardrails-in-detail).
 
 ## What you get in the morning
 
-- `reports/YYYY-MM-DD.md`, committed to `main`. It opens with one sentence, written by fixed code, that says
-  what you must do, such as `Nothing needs you. 54 commits audited, 5 test pull requests merged, 14 test gaps closed.`
-  **Needs you** lists suspected bugs, pull requests waiting and parked commits; **Merged** says what each merge
-  protects now; **What went wrong** names a kill, mutants that Tirion could not kill and data that could not be
-  read; **Evidence** shows one chain per fix, from the finding to the merge. See [reports/2026-12-20.md](reports/2026-12-20.md).
-- `reports/YYYY-MM-DD.html`, one file that loads nothing, and `reports/YYYY-MM-DD.png`, the card above.
-- One Slack message per night, if a webhook is set.
-- `reports/runlog-YYYY-MM-DD.md`: every step with its times, restarts and every gap of more than three minutes
-  without a heartbeat. See the official run's in [runs/](runs/runlog-2026-12-20.md).
+- **A report** in `reports/`, committed to `main` as Markdown, HTML and the card above. It opens with one sentence
+  that says what you must do, then lists what needs you, what merged, what went wrong and the evidence for each fix.
+  See [the official run's](reports/2026-12-20.md).
+- **A run log** with every step, restart and gap. See [the official run's](runs/runlog-2026-12-20.md).
+- **One Slack message**, if a webhook is set.
 
-**Do this once in the audited clone**, or `git pull` stops at the HTML page and the run log:
+Do this once in the audited clone, or `git pull` stops at the HTML page and the run log:
 
 ```sh
 echo 'reports/' >> .git/info/exclude      # your report.markdownDir
 ```
 
-Every section of the report, the trend, the card and Slack:
-[What you get in the morning in detail](docs/GUIDE.md#what-you-get-in-the-morning-in-detail).
+More: [What you get in the morning in detail](docs/GUIDE.md#what-you-get-in-the-morning-in-detail).
 
 ## Replay mode disclosure
 
-`nightaudit replay` gives a fork a steady flow of "daily merges" for demos. It takes the next commit from the
-upstream project, cherry-picks it onto the fork's `main` and pushes it, once per interval.
+For demos, `nightaudit replay` gives a fork a steady flow of "daily merges": it cherry-picks the next upstream commit
+onto the fork's `main`, once per interval.
 
-**Replayed commits are real upstream history, not new work.** The code, message and author are those of
-the upstream commit. Only the timing and the commit SHA are ours, and each message ends with
-`(cherry picked from commit <upstream sha>)`, so every commit can be traced. Any demo that uses replay
-says so.
+**Replayed commits are real upstream history, not new work.** The code, message and author are those of the upstream
+commit. Only the timing and the commit SHA are ours, and each message ends with
+`(cherry picked from commit <upstream sha>)`. Any demo that uses replay says so.
 
-The demo uses three forks ([docs/FORKS.md](docs/FORKS.md)): `unjs/ufo`, `python-humanize/humanize` and
-`unjs/pathe`. The options `--upstream`, `--from`, `--count`, `--interval`, `--once`, `--plan` and
-`--skip-unscoped`: [Replay mode in detail](docs/GUIDE.md#replay-mode-in-detail).
+The forks are of `unjs/ufo`, `python-humanize/humanize` and `unjs/pathe` ([docs/FORKS.md](docs/FORKS.md)). Options:
+[Replay mode in detail](docs/GUIDE.md#replay-mode-in-detail).
 
 ## AI tools used
 
@@ -230,7 +218,9 @@ The demo uses three forks ([docs/FORKS.md](docs/FORKS.md)): `unjs/ufo`, `python-
   the build, the rehearsals and the official run, with its own scripts under `.autobuild/` (not in the repository).
   It wrote the operator's records: the results in `docs/ACCEPTANCE.md`, `docs/FORKS.md`, `docs/DEMO.md`,
   `docs/SUBMISSION.md`, and the reports copied into `reports/`. It wrote no product code or tests. It made two small
-  changes to `autobuild.sh` (one line, and the setting for Tirion's model) and added `.gitattributes`.
+  changes to `autobuild.sh` (one line, and the setting for Tirion's model) and added `.gitattributes`. On Dec 23, 2026, after the
+  build, it rewrote this README with its diagrams, and wrote `CHANGELOG.md` and the workflows `drills.yml` and
+  `release.yml`.
 
 ## Licence
 
